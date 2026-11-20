@@ -1,0 +1,24 @@
+# The file stem is the firm's id.
+email        = "auftrag@elektro-meier.example"
+jobs         = ["zaehlerwechsel"]
+answer_within_working_days = 5
+
+# Abnahme: working days from the day of submission until silence accepts (1–15;
+# more than 30 calendar days would need an express agreement, § 271a Abs. 3 BGB).
+acceptance_working_days = 10
+# The share of submitted jobs a person is asked to look at, in percent (0–20).
+sample_percent = 5
+
+# Money: which failed visits earn the job type's failed-visit item, by responsible party.
+paid_failed_visits  = ["customer", "client"]   # subset of customer | client | nobody | firm
+statement           = "weekly"                 # the only rhythm
+review_working_days = 4                        # the firm reads the statement this long after its week (1–10)
+payment_days        = 14                       # calendar days from sealing to the due day (1–30)
+
+[[lot]]
+id        = "innenstadt"
+postcodes = ["48143-48149", "48151"]
+
+[prices.zaehlerwechsel]
+done        = "38.50"
+wasted-trip = "12.00"

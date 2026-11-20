@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block body_class %}doc index{% endblock %}
+
+{% block scripts %}<script defer src="{{ get_url(path='js/enhance.js', cachebust=true) | safe }}"></script>{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "CollectionPage",
+      "name": {{ section.title | json_encode() | safe }},
+      "description": {{ section.description | default(value=config.description) | json_encode() | safe }},
+      "url": {{ section.permalink | json_encode() | safe }},
+      "inLanguage": "en",
+      "isPartOf": { "@type": "WebSite", "name": {{ config.title | json_encode() | safe }}, "url": {{ get_url(path="@/_index.md") | json_encode() | safe }} }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Home", "item": {{ get_url(path="@/_index.md") | json_encode() | safe }} },
+        { "@type": "ListItem", "position": 2, "name": {{ section.title | json_encode() | safe }}, "item": {{ section.permalink | json_encode() | safe }} }
+      ]
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+{%- set joined %}{{ <doc_group_names docs={section} /> }}{% endset -%}
+<div class="doclayout wrap">
+  {% include "docs/nav.html" %}
+
+  <article class="doccontent">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <ol>
+        <li><a href="{{ get_url(path='@/_index.md') | safe }}">Home</a></li>
+        <li><span aria-current="page">{{ section.title }}</span></li>
+      </ol>
+    </nav>
+
+    <header class="dochead">
+      <h1>{{ section.title }}</h1>
+      {%- if section.description %}<p class="lede">{{ section.description }}</p>{% endif %}
+    </header>
+
+    <div class="prose">
+    {{ section.content | safe }}
+    </div>
+
+    <h2 id="pages">Every page</h2>
+    {%- for name in joined | trim | split(pat="|") %}
+    {%- if name %}
+    <section class="pagegroup" aria-labelledby="group-{{ name | slugify }}">
+      <h3 id="group-{{ name | slugify }}">{{ name }}</h3>
+      <ul class="pagelist">
+        {%- for p in section.pages %}
+        {%- set g %}{{ <doc_group p={p} docs={section} /> }}{% endset %}
+        {%- if g | trim == name %}
+        <li>
+          <a href="{{ p.permalink | safe }}">{{ p.title }}</a>
+          {%- if p.description %}<span>{{ p.description }}</span>{% endif %}
+        </li>
+        {%- endif %}
+        {%- endfor %}
+      </ul>
+    </section>
+    {%- endif %}
+    {%- endfor %}
+  </article>
+</div>
+{% endblock %}

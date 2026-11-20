@@ -1,0 +1,49 @@
+<header class="verify-head">
+  <h1>Akte prüfen</h1>
+  <p class="lede">Akte (ZIP) hierher ziehen oder auswählen. Die Datei verlässt diesen Rechner nicht.</p>
+</header>
+
+<p id="refusal" class="notice" role="alert" hidden></p>
+<noscript><p class="notice">Die Prüfung braucht JavaScript und WebAssembly.</p></noscript>
+
+<div id="drop" class="drop">
+  <p>Akte (ZIP) hierher ziehen</p>
+  <label class="btn primary file-button">
+    <input id="bundle" class="file-input" type="file" accept=".zip,application/zip">
+    <span>Akte auswählen</span>
+  </label>
+</div>
+
+<div class="field keys">
+  <label for="keys">Veröffentlichter Schlüssel (freiwillig)</label>
+  <textarea id="keys" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off"
+            placeholder="Schlüsselliste, Fingerabdruck oder öffentlicher Schlüssel"></textarea>
+  <label class="btn quiet file-button">
+    <input id="keys-file" class="file-input" type="file" accept=".json,application/json,text/plain">
+    <span>Datei laden</span>
+  </label>
+</div>
+
+<section id="result" class="result" aria-live="polite" hidden>
+  <p id="verdict" class="verdict-line" data-state="none"><span id="verdict-mark" class="mark" aria-hidden="true"></span> <span id="verdict-text"></span></p>
+  <p id="job" class="job-line"></p>
+  <dl id="answers" class="answers-list" hidden>
+    <dt>Durfte er?</dt><dd id="a-allowed"></dd>
+    <dt>Erledigt?</dt><dd id="a-done"></dd>
+    <dt>Was ist geschuldet?</dt><dd id="a-owed"></dd>
+  </dl>
+  <h2>Dateien</h2>
+  <div class="table-scroll">
+    <table class="files">
+      <thead><tr><th scope="col">Datei</th><th scope="col">Größe</th><th scope="col">Ergebnis</th></tr></thead>
+      <tbody id="files"></tbody>
+    </table>
+  </div>
+  <h2>Schlüssel</h2>
+  <p><code id="fingerprint" class="num"></code></p>
+  <details>
+    <summary>Wo wird der Schlüssel verglichen?</summary>
+    <p>Jeder Auftraggeber veröffentlicht seinen Schlüssel unter https://{Adresse des Dienstes}/.well-known/fieldlink-keys.json. Den Fingerabdruck dort vergleichen oder die Liste oben einfügen.</p>
+  </details>
+  <button id="again" class="btn" type="button">Andere Akte prüfen</button>
+</section>

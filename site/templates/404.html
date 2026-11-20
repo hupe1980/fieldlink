@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block seo %}
+<title>Page not found · {{ config.title }}</title>
+<meta name="description" content="This address has no page. Search the documentation or pick a page from the list.">
+<meta name="robots" content="noindex">
+{% endblock seo %}
+
+{% block body_class %}notfound{% endblock %}
+
+{% block content %}
+{%- set docs = get_section(path="docs/_index.md") -%}
+<div class="wrap lost">
+  <p class="eyebrow">Error 404</p>
+  <h1>This address has no page</h1>
+  <p class="lede">
+    The page may have moved, or the link has a typo. Nothing is broken on your
+    side.
+  </p>
+  <div class="cta">
+    <button class="btn primary" type="button" hidden data-search-open data-search-from-path>Search the documentation</button>
+    <a class="btn" href="{{ get_url(path='@/_index.md') | safe }}">Go to the home page</a>
+    <a class="btn" href="{{ get_url(path='@/playground.md') | safe }}">Open the playground</a>
+  </div>
+
+  <h2>Pages of the documentation</h2>
+  <ul class="pagelist">
+    <li>
+      <a href="{{ docs.permalink | safe }}">{{ docs.title }}</a>
+      <span>Where to start, by what you want to do.</span>
+    </li>
+    {%- for p in docs.pages %}
+    <li>
+      <a href="{{ p.permalink | safe }}">{{ p.title }}</a>
+      {%- if p.description %}<span>{{ p.description }}</span>{% endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+  <p class="edit">
+    Followed a link on this site to get here?
+    <a href="{{ config.extra.repository }}/issues" rel="noopener">Report the broken link on GitHub</a>
+  </p>
+</div>
+{% endblock content %}

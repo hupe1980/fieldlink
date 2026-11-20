@@ -1,0 +1,46 @@
+name  = "Elektro Meier GmbH"
+
+[[nachweis]]
+kind       = "handwerksrolle"
+issuer     = "HWK Münster"
+valid_from = 2019-03-01
+scopes     = ["elektrotechniker"]
+review     = { by = "s.schmidt", on = 2026-11-02 }
+
+[[nachweis]]
+kind        = "installateurverzeichnis"
+issuer      = "Stadtwerke Musterstadt Netz"
+valid_from  = 2024-01-01
+valid_until = 2027-12-31
+review      = { by = "s.schmidt", on = 2026-11-02 }
+
+[[person]]
+id   = "kemal-aydin"
+name = "Kemal Aydın"
+  [[person.nachweis]]
+  kind       = "elektrofachkraft"
+  issuer     = "Elektro Meier GmbH"
+  valid_from = 2025-06-01
+  scopes     = ["niederspannung"]
+  review     = { by = "s.schmidt", on = 2026-11-02 }
+
+[[person]]
+id   = "jonas-keller"
+name = "Jonas Keller"
+  [[person.nachweis]]
+  kind       = "elektrofachkraft"
+  issuer     = "Elektro Meier GmbH"
+  valid_from = 2024-02-01
+  scopes     = ["niederspannung"]
+  review     = { by = "s.schmidt", on = 2026-11-02 }
+
+[[person]]
+id   = "lea-brandt"
+name = "Lea Brandt"
+  [[person.nachweis]]
+  kind        = "elektrofachkraft"
+  issuer      = "Elektro Meier GmbH"
+  valid_from  = 2023-11-01
+  valid_until = 2026-10-31
+  scopes      = ["niederspannung"]
+  review      = { by = "s.schmidt", on = 2025-11-03 }

@@ -1,0 +1,127 @@
+/* Acceptance, statements and the Akte: the Desk's and the firm's. */
+@layer components {
+  .strong { font-weight: 650; }
+  .cell-note { display: block; color: var(--ink-faint); font-size: var(--text-xs); font-weight: 400; white-space: normal; }
+  .digest { font-family: var(--mono); font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--ink); }
+  .quote { margin: var(--space-2) 0 0; padding-inline-start: var(--space-4); border-inline-start: 2px solid var(--line); color: var(--ink-soft); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .copy { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .c-money, .table td.c-money, .table th.c-money { text-align: end; white-space: nowrap; }
+  .money { font-variant-numeric: tabular-nums; }
+  .chip-count { min-width: 1.25rem; padding: 0 var(--space-1); border-radius: var(--radius-pill); background: var(--warn-soft); color: var(--ink); font-size: var(--text-xs); text-align: center; }
+  .chip[data-selected] .chip-count { background: var(--bg); color: var(--ink); }
+  .filters { align-items: flex-start; justify-content: space-between; }
+  .firm-select { min-width: 12rem; }
+
+  /* ── A table of selectable rows ──────────────────────────────────────── */
+  .mtable td, .mtable th { vertical-align: middle; }
+  .mtable .c-check { width: var(--target); padding-inline: var(--space-2) 0; }
+  .mtable .c-num { text-align: end; }
+  .mtable .c-ref, .mtable .c-date { white-space: nowrap; }
+  .mtable .c-actions { text-align: end; }
+  /* Three actions take two lines on a narrow desk rather than leave the card. */
+  .mtable .c-actions .btn { margin: var(--space-1) 0 0 var(--space-1); white-space: nowrap; }
+  .mtable .c-marks .status + .status { margin-inline-start: var(--space-2); }
+  .mtable tr[data-picked] td { background: var(--accent-soft); }
+  .pick { display: inline-grid; place-items: center; width: var(--target); height: var(--target); cursor: pointer; }
+  .pick input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); cursor: inherit; }
+  .pick-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .selection-bar {
+    position: sticky; inset-block-start: calc(var(--offset, 0rem) + var(--space-2)); z-index: 5;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-3); padding: var(--space-2) var(--space-4);
+    border: var(--hairline) solid var(--accent); border-radius: var(--radius); background: var(--accent-soft); font-weight: 650;
+  }
+  @media (max-width: 61.99rem) {
+    .table.mtable thead tr > :not(.c-check) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .table.mtable, .table.mtable tbody, .table.mtable thead { display: block; }
+    .table.mtable tr {
+      display: grid; grid-template-columns: var(--target) minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3);
+      grid-template-areas: "check ref date" "check address address" "check firm firm" "check submitted submitted" "check marks marks" "check returns returns" "check actions actions";
+      padding: var(--space-3) var(--space-4) var(--space-3) var(--space-2); border-bottom: var(--hairline) solid var(--line); align-items: start;
+    }
+    .table.mtable thead tr { grid-template-columns: auto; grid-template-areas: none; padding-block: var(--space-1); }
+    .table.mtable tbody tr:last-child { border-bottom: 0; }
+    .table.mtable td, .table.mtable th { display: block; padding: 0; border: 0; background: none; }
+    .table.mtable td:empty { display: none; }
+    .table.mtable td[data-label]::before { content: attr(data-label) " "; color: var(--ink-faint); font-size: var(--text-xs); }
+    .table.mtable tr[data-picked] { background: var(--accent-soft); }
+    .mtable thead .pick { display: inline-flex; width: auto; gap: var(--space-3); padding-inline: var(--space-3); font-size: var(--text-s); font-weight: 600; color: var(--ink-soft); }
+    .mtable thead .pick-text { position: static; width: auto; height: auto; clip-path: none; }
+    .abnahme-table .c-check { grid-area: check; }
+    .abnahme-table .c-ref { grid-area: ref; font-size: var(--text-m); }
+    .abnahme-table .c-address { grid-area: address; }
+    .abnahme-table .c-firm { grid-area: firm; color: var(--ink-soft); }
+    .abnahme-table td.c-date:nth-child(5) { grid-area: submitted; color: var(--ink-soft); }
+    .abnahme-table td.c-date:nth-child(6) { grid-area: date; justify-self: end; text-align: end; }
+    .abnahme-table .c-marks { grid-area: marks; }
+    .abnahme-table td.c-num { grid-area: returns; text-align: start; }
+    .abnahme-table .c-actions { grid-area: actions; text-align: start; white-space: normal; }
+    .abnahme-table .c-actions .btn { margin: var(--space-1) var(--space-2) 0 0; }
+  }
+
+  /* ── The job's acceptance, money and results ─────────────────────────── */
+  .returns { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+  .returns .status { white-space: normal; align-items: flex-start; }
+  .money-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+  .money-lines li { display: grid; gap: var(--space-1); padding-bottom: var(--space-3); border-bottom: var(--hairline) solid var(--line); }
+  .money-lines li:last-child { padding-bottom: 0; border-bottom: 0; }
+  .results-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+  .results-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+  .rework { align-items: flex-start; }
+  .rework .btn { justify-self: start; background: var(--bg); }
+
+  /* ── The Akte ────────────────────────────────────────────────────────── */
+  .akte-answers { margin-bottom: var(--space-4); }
+  .akte-answers dl { margin: 0; }
+  .akte-answer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); padding: var(--space-4) var(--space-5); }
+  .akte-answer + .akte-answer { border-top: var(--hairline) solid var(--line); }
+  .akte-answer dt { font-weight: 650; font-size: var(--text-m); }
+  .akte-mark { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 700; font-size: var(--text-l); justify-self: end; }
+  .akte-mark .icon { width: var(--icon-l); height: var(--icon-l); }
+  .akte-answer[data-state="yes"] .akte-mark { color: var(--yes); }
+  .akte-answer[data-state="no"] .akte-mark { color: var(--no); }
+  .akte-answer[data-state="open"] .akte-mark { color: var(--ink-soft); }
+  .akte-sentence { grid-column: 1 / -1; margin: 0; font-size: var(--text-m); text-wrap: pretty; }
+  @media (min-width: 48rem) {
+    .akte-answer { grid-template-columns: 12rem 7rem minmax(0, 1fr); align-items: baseline; }
+    .akte-mark { justify-self: start; }
+    .akte-sentence { grid-column: auto; }
+  }
+  .akte-file { display: grid; gap: var(--space-2); margin-bottom: var(--space-5); }
+  .akte-download { display: grid; gap: var(--space-2); justify-items: start; }
+  .akte-section { margin-bottom: var(--space-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .akte-section h2 { margin: 0; }
+  .akte-section .status, .money-lines .status, .statement-lines .status { white-space: normal; align-items: flex-start; }
+  .akte-section h3 { margin: var(--space-3) 0 0; font-size: var(--text-m); }
+  .akte-section h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-xs); font-weight: 600; color: var(--ink-faint); }
+  .akte-visit + .akte-visit { padding-top: var(--space-4); border-top: var(--hairline) solid var(--line); }
+  .akte-nachweise li, .akte-list li { padding-block: var(--space-1); overflow-wrap: anywhere; }
+  .akte-list li { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .akte-statement { display: grid; gap: var(--space-3); }
+  .facts .wide { grid-column: 1 / -1; }
+
+  /* ── A statement ─────────────────────────────────────────────────────── */
+  .statement-notice { border-inline-start: 3px solid var(--edge); }
+  .statement-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: var(--space-3) var(--space-5); margin: 0; }
+  .statement-facts dt { font-size: var(--text-xs); font-weight: 600; color: var(--ink-faint); }
+  .statement-facts dd { margin: 0; }
+  .statement-facts .wide { grid-column: 1 / -1; }
+  .statement-lines .c-actions { white-space: nowrap; text-align: end; }
+  .table.why th { width: 40%; color: var(--ink-soft); font-weight: 600; }
+  .objections { display: grid; gap: var(--space-4); }
+  .objection + .objection { padding-top: var(--space-4); border-top: var(--hairline) solid var(--line); }
+  .objection .btn { margin-top: var(--space-2); }
+  .answer-text { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--surface); }
+
+  /* The Akte and a statement on paper: the content without the frame, the answers on the first page. */
+  @media print {
+    .rail, .tabs, .top, .dev-bar, .firm-top, .skip, .akte-download, .copy, .c-actions, .selection-bar { display: none !important; }
+    .shell { display: block; }
+    .content, .firm-content { padding: 0; width: auto; }
+    .card { border-color: var(--edge); break-inside: avoid; }
+    .akte-section { break-inside: auto; }
+    .akte-answers { break-after: avoid; }
+    a { color: inherit; text-decoration: none; }
+    @page { size: A4; margin: 15mm; }
+  }
+}

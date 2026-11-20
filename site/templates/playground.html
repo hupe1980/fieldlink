@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block policy %}<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; base-uri 'none'">{% endblock %}
+
+{% block scripts %}<script type="module" src="{{ get_url(path='playground/playground.js', cachebust=true) | safe }}"></script>{% endblock %}
+
+{% block body_class %}play{% endblock %}
+
+{% block content %}
+{% include "icons.html" %}
+<div class="playground wrap">
+  <header class="play-head">
+    <h1>{{ page.title }}</h1>
+    <p class="lede">{{ page.description }}</p>
+  </header>
+
+  <p id="notice" class="notice" role="status" hidden></p>
+  <noscript><p class="notice">The playground needs JavaScript and WebAssembly.</p></noscript>
+
+  <div class="bench">
+    <section class="pane editor" aria-labelledby="editor-h">
+      <header class="pane-head">
+        <h2 id="editor-h">Job type</h2>
+        <p class="pane-note"><code>jobs/zaehlerwechsel.toml</code></p>
+      </header>
+      <label class="sr-only" for="source">Job type as TOML</label>
+      <textarea id="source" class="source" rows="24" wrap="off" spellcheck="false"
+                autocomplete="off" autocapitalize="off" aria-describedby="errors"></textarea>
+      <div class="editor-foot">
+        <p class="version">Catalogue <span id="version" class="num">–</span></p>
+        <button id="reset" class="btn quiet" type="button">Reset to the sample</button>
+      </div>
+      <div id="errors" class="errors" aria-live="polite" lang="de"></div>
+    </section>
+
+    <section class="pane device" aria-labelledby="phone-h">
+      <header class="pane-head">
+        <h2 id="phone-h">The Monteur's steps</h2>
+        <p class="pane-note">Fill in the visit.</p>
+      </header>
+      <div class="phone" lang="de">
+        <div class="screen">
+          <header class="screen-head">
+            <p id="job-name" class="job-name">–</p>
+            <p id="job-facts" class="job-facts num"></p>
+          </header>
+          <ol id="stepper" class="stepper" aria-label="Schritte"></ol>
+          <div id="step" class="step"></div>
+          <footer class="screen-foot">
+            <button id="prev" class="btn" type="button" disabled>Zurück</button>
+            <button id="next" class="btn primary" type="button" disabled>Weiter</button>
+          </footer>
+        </div>
+      </div>
+      <div class="visit-tools" lang="de">
+        <label id="nobody-present-row" class="check" hidden>
+          <input id="nobody-present" type="checkbox">
+          <span>Niemand anwesend</span>
+        </label>
+        <div class="visit-buttons">
+          <button id="fill" class="btn quiet" type="button">Beispiel ausfüllen</button>
+          <button id="clear" class="btn quiet" type="button">Leeren</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="answers" lang="de">
+      <section id="darf-er" class="answer" aria-labelledby="eligible-h">
+        <h2 id="eligible-h">Darf er?</h2>
+        <div id="eligible" class="verdict" aria-live="polite" data-state="none"></div>
+        <div class="inputs">
+          <div class="field">
+            <label for="on">Stichtag</label>
+            <input id="on" class="num" type="date" value="2027-01-12" required>
+          </div>
+          <fieldset class="group">
+            <legend>Elektro Meier GmbH</legend>
+            <label class="check">
+              <input id="has-handwerksrolle" type="checkbox" checked>
+              <span>Eintrag in der Handwerksrolle <small class="num">seit 01.03.2019</small></span>
+            </label>
+            <label class="check">
+              <input id="has-installateurverzeichnis" type="checkbox" checked>
+              <span>Eintrag im Installateurverzeichnis <small class="num">01.01.2024 bis 31.12.2027</small></span>
+            </label>
+          </fieldset>
+          <fieldset class="group">
+            <legend>Kemal Aydın</legend>
+            <label class="check">
+              <input id="with-person" type="checkbox" checked>
+              <span>Mit Monteur prüfen</span>
+            </label>
+            <label class="check">
+              <input id="has-elektrofachkraft" type="checkbox" checked>
+              <span>Elektrofachkraft (Erklärung des Arbeitgebers) <small class="num">seit 01.06.2025</small></span>
+            </label>
+          </fieldset>
+        </div>
+      </section>
+
+      <section id="fertig" class="answer" aria-labelledby="complete-h">
+        <h2 id="complete-h">Ist es fertig?</h2>
+        <div id="complete" class="verdict" aria-live="polite" data-state="none"></div>
+      </section>
+    </div>
+  </div>
+
+  <nav class="summary" aria-label="Antworten" lang="de">
+    <a href="#darf-er"><span>Darf er?</span> <strong id="sum-eligible">–</strong></a>
+    <a href="#fertig"><span>Ist es fertig?</span> <strong id="sum-complete">–</strong></a>
+  </nav>
+</div>
+{% endblock %}

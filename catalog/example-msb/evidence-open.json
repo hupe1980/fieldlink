@@ -1,0 +1,9 @@
+{ "captures": {
+    "old-serial":  { "scan": "1ESY1160999999" },
+    "old-reading": { "reading": { "1.8.1": "45210.5" } },
+    "old-photo":   { "photo": { "digest": "sha256:aa", "findings": { "sharp": true }, "kept": null } },
+    "new-serial":  { "scan": "1ESY1160777001" },
+    "new-reading": { "reading": { "1.8.1": "0", "1.8.2": "0" } },
+    "new-photo":   { "photo": { "digest": "sha256:bb", "findings": { "sharp": false }, "kept": null } },
+    "marks":       { "choice": "intact" }
+} }

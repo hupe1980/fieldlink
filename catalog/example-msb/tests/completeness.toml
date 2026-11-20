@@ -1,0 +1,191 @@
+# „Ist es fertig?" for the sample job type: one test per unmet item, the mark, the
+# order of the steps and a refusal.
+
+[test.complete-visit]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = true }
+
+  [test.complete-visit.evidence]
+  old-serial  = { scan = "1ESY1160123456" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+[test.wrong-meter]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = false, because = ["old-meter/old-serial: mismatch"] }
+
+  [test.wrong-meter.evidence]
+  old-serial  = { scan = "1ESY1160999999" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+[test.missing-register-reading]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = false, because = ["new-meter/new-reading[1.8.2]: missing"] }
+
+  [test.missing-register-reading.evidence]
+  old-serial  = { scan = "1ESY1160123456" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+[test.reading-for-another-register]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = false, because = ["new-meter/new-reading[2.8.0]: unknown-register"] }
+
+  [test.reading-for-another-register.evidence]
+  old-serial  = { scan = "1ESY1160123456" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0", "2.8.0" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+[test.reading-not-a-number]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = false, because = ["old-meter/old-reading[1.8.1]: not-a-number"] }
+
+  [test.reading-not-a-number.evidence]
+  old-serial  = { scan = "1ESY1160123456" }
+  old-reading = { reading = { "1.8.1" = "45.21o", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+[test.unsharp-photo]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = false, because = ["old-meter/old-photo: check-failed"] }
+
+  [test.unsharp-photo.evidence]
+  old-serial  = { scan = "1ESY1160123456" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = false } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+[test.kept-photo]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = true, marks = ["old-meter/old-photo: photo-kept"] }
+
+  [test.kept-photo.evidence]
+  old-serial  = { scan = "1ESY1160123456" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = false }, kept = "Zählerraum zu dunkel" } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+# A meter's label holds a frame with the identification number in its field AA; the
+# scan is compared by that number and stored as it was read.
+[test.scanned-label]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = true }
+
+  [test.scanned-label.evidence]
+  old-serial  = { scan = "{V1\r\nAA1ESY1160123456\r\n}" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "{V1\r\nAA1ESY1160777001\r\n}" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+[test.scanned-label-other-meter]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = false, because = ["old-meter/old-serial: mismatch"] }
+
+  [test.scanned-label-other-meter.evidence]
+  old-serial  = { scan = "{V1\r\nAA1ESY1160999999\r\n}" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+[test.unknown-capture]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = false, because = ["meter-room: unknown-capture"] }
+
+  [test.unknown-capture.evidence]
+  old-serial  = { scan = "1ESY1160123456" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+  meter-room  = { photo = { digest = "sha256:dd" } }
+
+[test.choice-not-an-option]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = false, because = ["new-meter/marks: not-an-option"] }
+
+  [test.choice-not-an-option.evidence]
+  old-serial  = { scan = "1ESY1160123456" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "missing" }
+
+[test.empty-visit]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = false, because = [
+  "old-meter/old-serial: missing",
+  "old-meter/old-reading: missing",
+  "old-meter/old-photo: missing",
+  "new-meter/new-serial: missing",
+  "new-meter/new-reading: missing",
+  "new-meter/new-photo: missing",
+  "new-meter/marks: missing",
+] }
+
+# A per-register reading needs the job's registers: without them there is no answer.
+[test.job-without-registers]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" } }
+expect = { refused = "inconsistent-facts" }

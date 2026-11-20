@@ -1,0 +1,6 @@
+id           = "stadtwerke-musterstadt"
+name         = "Stadtwerke Musterstadt"
+bundesland   = "NW"
+sender_name  = "Stadtwerke Musterstadt, Messwesen"
+sender_email = "messwesen@stadtwerke-musterstadt.example"
+anrede       = "sie"                       # sie | du, for customer text

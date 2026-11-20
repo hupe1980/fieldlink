@@ -1,0 +1,2 @@
+# German domain terms read as words, not code.
+doc-valid-idents = ["..", "WebAssembly", "OBIS", "OpenAPI", "CloudEvents", "PostgreSQL"]

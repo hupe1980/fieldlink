@@ -1,0 +1,40 @@
+{
+  "paths": {
+    "/api/v1/jobs": {
+      "get": {
+        "parameters": [
+          { "name": "person", "in": "query" },
+          { "name": "state", "in": "query" }
+        ],
+        "responses": { "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobList" } } } } }
+      }
+    },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "parameters": [{ "name": "id", "in": "path" }],
+        "responses": { "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } } } }
+      }
+    },
+    "/api/v1/firm/jobs": {
+      "get": {
+        "parameters": [{ "name": "person", "in": "query" }],
+        "responses": { "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FirmJob" } } } } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobList": { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/JobListItem" } } } },
+      "JobListItem": { "type": "object", "properties": { "id": { "type": "string" }, "monteur": { "type": "string" } } },
+      "Job": {
+        "allOf": [
+          { "$ref": "#/components/schemas/JobListItem" },
+          { "type": "object", "properties": { "assignment": { "$ref": "#/components/schemas/Assigned" }, "visits": { "type": "array", "items": { "$ref": "#/components/schemas/VisitView" } } } }
+        ]
+      },
+      "Assigned": { "type": "object", "properties": { "day": { "type": "string" } } },
+      "VisitView": { "type": "object", "properties": { "person": { "type": "object" } } },
+      "FirmJob": { "type": "object", "properties": { "assignment": { "type": "object" } } }
+    }
+  }
+}

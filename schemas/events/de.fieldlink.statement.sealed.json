@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/de.fieldlink.statement.sealed.json",
+  "title": "A statement was sealed",
+  "description": "A firm's weekly statement was sealed and signed. It names the statement by id, address and digest; the amounts are read with a system credential. `subject` is the statement's id.",
+  "type": "object",
+  "properties": {
+    "statement_id": {
+      "type": "string",
+      "description": "The statement: the firm's id and the week."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm's id."
+    },
+    "week": {
+      "type": "object",
+      "description": "The ISO week.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-w[0-9]{2}$",
+          "description": "The week as `2026-w50`."
+        },
+        "from": {
+          "type": "string",
+          "format": "date",
+          "description": "Its Monday."
+        },
+        "to": {
+          "type": "string",
+          "format": "date",
+          "description": "Its Sunday."
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to"
+      ]
+    },
+    "line_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many lines it has."
+    },
+    "sealed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When it was sealed, by the service's clock."
+    },
+    "due_on": {
+      "type": "string",
+      "format": "date",
+      "description": "The due day: the sealing day plus the framework's payment days."
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "`sha256:` and 64 hex digits over the signed document."
+    },
+    "href": {
+      "type": "string",
+      "format": "uri",
+      "description": "Where it is read: `GET /api/v1/statements/{id}` under the service's public origin."
+    },
+    "development": {
+      "type": "boolean",
+      "description": "Whether the development key signed it."
+    }
+  },
+  "required": [
+    "statement_id",
+    "firm",
+    "week",
+    "line_count",
+    "sealed_at",
+    "due_on",
+    "digest",
+    "href",
+    "development"
+  ]
+}

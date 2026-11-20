@@ -1,0 +1,23 @@
+{
+  "firm": {
+    "name": "Elektro Meier GmbH",
+    "nachweise": [
+      { "kind": "handwerksrolle", "issuer": "HWK Münster", "number": "0815",
+        "valid_from": "2019-03-01", "valid_until": null,
+        "scopes": ["elektrotechniker"],
+        "review": { "by": "j.schmidt", "on": "2026-11-02" } },
+      { "kind": "installateurverzeichnis", "issuer": "Stadtwerke Musterstadt Netz", "number": "IV-2024-117",
+        "valid_from": "2024-01-01", "valid_until": "2027-12-31",
+        "review": { "by": "j.schmidt", "on": "2026-11-02" } }
+    ]
+  },
+  "person": {
+    "name": "Kemal Aydın",
+    "nachweise": [
+      { "kind": "elektrofachkraft", "issuer": "Elektro Meier GmbH",
+        "valid_from": "2025-06-01",
+        "scopes": ["niederspannung"],
+        "review": { "by": "j.schmidt", "on": "2026-11-02" } }
+    ]
+  }
+}

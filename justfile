@@ -1,0 +1,214 @@
+# fieldlink — task runner (https://just.systems)
+#
+# `just` with no arguments lists every recipe.
+
+set shell := ["bash", "-uc"]
+
+# MSRV — keep in sync with `rust-version` in Cargo.toml and rust-toolchain.toml.
+msrv := "1.94"
+
+wasm_out := "site/static/playground/fieldlink.wasm"
+# The same module where the screens load it from.
+wasm_web := "web/public/fieldlink.wasm"
+
+# The development database of compose.yaml: the owner applies the schema, the
+# service runs as the role that owns nothing.
+owner_url := "postgres://fieldlink_owner:fieldlink_owner@127.0.0.1:55433/fieldlink"
+app_url   := "postgres://fieldlink_app:fieldlink_app@127.0.0.1:55433/fieldlink"
+
+# 📋 List all recipes
+default:
+    @just --list
+
+# ✅ Everything CI runs, in CI order
+ci: fmt-check lint purity test test-db doc wasm catalog guards parity site-check site-e2e web-check deny
+    @echo "✅ all checks passed"
+
+# 🎨 Format the workspace
+fmt:
+    cargo fmt --all
+
+# 🎨 Check formatting
+fmt-check:
+    cargo fmt --all -- --check
+
+# 📎 Clippy, pedantic, warnings are errors
+lint:
+    cargo clippy --workspace --all-targets -- -D warnings
+
+# 🧊 The domain crate reads no clock, file, environment or network, has no hash
+#    order, no unsafe and no float (the guard has a must-fail fixture in xtask)
+purity:
+    cargo run -q -p xtask -- check-purity
+
+# 🧪 Tests, doctests and properties
+test:
+    cargo test --workspace
+
+# 🧪 Release-mode properties and the performance budgets (the import of 5,400 rows
+#    needs the database: `just db-up`)
+test-release: db-up
+    FIELDLINK_TEST_DATABASE_URL={{owner_url}} cargo test --workspace --release -- --include-ignored
+
+# 🐘 Start PostgreSQL for development and the database tests (Docker, port 55433)
+db-up:
+    docker compose up -d --wait postgres
+
+# 🐘 Stop PostgreSQL
+db-down:
+    docker compose down
+
+# 🐘 Throw the database away and start an empty one: the schema has no migrations
+db-reset:
+    docker compose down --volumes
+    docker compose up -d --wait postgres
+
+# Only `fieldlink_t_` and 32 hex digits, only on the compose server, and only one no
+# session uses: a test that runs keeps its database.
+# 🐘 Drop the databases interrupted test runs left behind
+db-clean:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    psql() { docker compose exec -T postgres psql -U fieldlink_owner -d postgres -qAtX "$@"; }
+    names=$(psql -c "SELECT d.datname FROM pg_database d WHERE d.datname ~ '^fieldlink_t_[0-9a-f]{32}$' AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname = d.datname)")
+    count=0
+    for name in $names; do
+        if psql -c "DROP DATABASE IF EXISTS \"$name\"" 2>/dev/null; then count=$((count + 1)); fi
+    done
+    echo "🐘 dropped $count test database(s)"
+
+# 🧪 The service and CLI tests against PostgreSQL (one fresh database per test;
+#    without the variable these tests say that they were skipped)
+test-db: db-up
+    FIELDLINK_TEST_DATABASE_URL={{owner_url}} cargo test -p fieldlinkd -p fieldlink-cli
+
+# 🚀 Run fieldlinkd in development mode on http://127.0.0.1:8080/dev: the sample
+#    Stadtwerk, a simulated clock, no mail server
+dev: db-up wasm web
+    FIELDLINK_ENVIRONMENT=development \
+    FIELDLINK_DATABASE_URL={{app_url}} \
+    FIELDLINK_MIGRATION_URL={{owner_url}} \
+    FIELDLINK_DATA_DIR=examples/musterstadt \
+    FIELDLINK_CATALOG_DIR=catalog/example-msb \
+    FIELDLINK_CLOCK=simulated:2026-11-19T08:00:00+01:00 \
+    FIELDLINK_BLOB_DIR=.blobs \
+    FIELDLINK_LOG=pretty \
+    cargo run -p fieldlinkd
+
+# 🖥️ Build the screens into web/dist, which fieldlinkd serves
+web:
+    npm --prefix web run build
+
+# Packages come exactly from web/package-lock.json and run no install script
+# (web/.npmrc): a script in a dependency would run with the developer's rights.
+# 📦 Install the screens' packages
+web-install:
+    npm --prefix web ci
+
+# 🖥️ The screens' checks: no known advisory, types, lint, tests, guards, the
+#    generated client, the build
+web-check:
+    npm --prefix web audit --audit-level=high
+    npm --prefix web run check
+
+# Not part of `ci`: needs a browser. Drives the road against a service in development mode.
+# 🎭 The road end to end in a browser
+e2e:
+    npm --prefix web run e2e
+
+# 📜 Write services/fieldlinkd/openapi.json from the routes and types that serve it
+openapi:
+    cargo run -q -p xtask -- openapi
+
+# 📚 Rustdoc, warnings are errors
+doc:
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+
+# 🕸️ Build the WebAssembly module (at most 512 kB) for the playground and the screens
+wasm:
+    cargo build -q -p fieldlink-wasm --profile wasm --target wasm32-unknown-unknown
+    mkdir -p site/static/playground web/public
+    cp target/wasm32-unknown-unknown/wasm/fieldlink_wasm.wasm {{wasm_out}}
+    cp {{wasm_out}} {{wasm_web}}
+    @# 640 kB raw: Ed25519 and the bundle reader for the Akte verifier took the module
+    @# from 407 kB to about 520 kB; what travels is the brotli size, held to 150 kB.
+    @size=$(wc -c < {{wasm_out}}); echo "🕸️ wasm: $size bytes"; test "$size" -le 655360
+    @br=$(node -e 'const z=require("node:zlib");const b=require("node:fs").readFileSync(process.argv[1]);process.stdout.write(String(z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11,[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}).length))' {{wasm_out}}); echo "🕸️ wasm brotli: $br bytes"; test "$br" -le 153600
+
+# 📒 Check the sample catalogue with the CLI
+catalog:
+    cargo run -q -p fieldlink-cli -- catalog check catalog/example-msb
+
+# 🛡️ Repository guards (pointers, citations, the service's SQL, event types, what
+#    an event may carry, the form of address, the committed OpenAPI document) with
+#    their must-fail fixtures
+guards:
+    cargo run -q -p xtask -- check-pointers
+    cargo run -q -p xtask -- check-citations
+    cargo run -q -p xtask -- check-queries
+    cargo run -q -p xtask -- check-event-literals
+    cargo run -q -p xtask -- check-event-data
+    cargo run -q -p xtask -- check-anrede
+    cargo run -q -p xtask -- check-person-view
+    cargo run -q -p xtask -- openapi --check
+    cargo test -q -p xtask
+
+# ⚖️ Native and WebAssembly answers are the same bytes
+parity: wasm
+    node scripts/wasm-parity.mjs
+
+# Not part of `ci`: a CI machine may have no browser. Needs Playwright with its
+# Chromium on NODE_PATH; `--screenshots <dir>` keeps pictures at 390 px and 1280 px.
+# 🎭 Drive the playground in a headless browser against the real module
+playground-e2e *args: wasm
+    node scripts/playground-e2e.mjs {{args}}
+
+# 📣 Put the event and result schemas where the docs site publishes them
+schemas:
+    mkdir -p site/static/schemas/events site/static/schemas/results
+    cp schemas/events/*.json site/static/schemas/events/
+    cp schemas/results/*.json site/static/schemas/results/
+
+# 🔎 Write the verifier page as one file with its module (needs `just wasm`)
+verifier-file: wasm
+    cargo run -q -p xtask -- verifier-file
+
+# 🗂️ Write the docs site's sample Akte and its changed copy
+sample-akte:
+    cargo run -q -p xtask -- sample-akte
+
+# 🌐 Build the docs site
+site: wasm verifier-file sample-akte schemas
+    zola --root site build
+
+# 🌐 Check the docs site (links, templates), the single file's module digest and the
+#    policies of the pages that must run no foreign script
+site-check: wasm verifier-file sample-akte schemas
+    zola --root site check --skip-external-links
+    cargo run -q -p xtask -- verifier-file --check
+    cargo run -q -p xtask -- check-pages
+
+# 🌐 Serve the docs site locally
+site-serve: wasm verifier-file sample-akte schemas
+    zola --root site serve
+
+# 🔎 Drive the verifier page and its single file in a headless Chromium (needs
+#    Playwright with its Chromium on NODE_PATH, and zola)
+site-e2e: site
+    NODE_PATH="${NODE_PATH:-web/node_modules}" node scripts/verifier-e2e.mjs
+
+# ⏱️ The release-mode performance budgets of the domain crate and the service
+perf: db-up
+    FIELDLINK_TEST_DATABASE_URL={{owner_url}} cargo test --release -p fieldlink -p fieldlinkd --test perf -- --include-ignored --nocapture
+
+# ⏱️ The road from the sample list to a verified bundle through the interface, timed
+first-job *args: db-up
+    cargo run -q -p xtask -- first-job {{args}}
+
+# 🛡️ Licences, sources, bans and known vulnerabilities
+deny:
+    cargo deny check
+
+# 🦀 Build on the MSRV
+msrv:
+    cargo +{{msrv}} check --workspace --all-targets

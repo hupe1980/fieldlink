@@ -1,0 +1,98 @@
+name: CI
+
+# Started by hand only (Actions → Run workflow), so pushes spend no runner minutes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    name: just ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The version, components and target of rust-toolchain.toml.
+      - uses: dtolnay/rust-toolchain@1.94
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,zola@0.23.6,cargo-deny
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The lock files decide what is built; neither may need a change.
+      - run: cargo fetch --locked
+      - run: just web-install
+      # The verifier page and its single file run in Chromium (`site-e2e`).
+      - run: npx --prefix web playwright install --with-deps chromium
+      # Starts PostgreSQL with Docker Compose for the service's tests.
+      - run: just ci
+
+  perf:
+    name: just perf
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.94
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: cargo fetch --locked
+      # Release builds: the budgets hold for what is shipped.
+      - run: just perf
+
+  first-job:
+    name: just first-job
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.94
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: cargo fetch --locked
+      # From the sample list to a verified bundle within 300 seconds, build included.
+      - run: just first-job
+
+  e2e:
+    name: just e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Einsatz loads the domain module, so the browser run needs its target too.
+      - uses: dtolnay/rust-toolchain@1.94
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo fetch --locked
+      - run: just web-install
+      # Chromium only: the run gives it a fake camera, which the photo screens film.
+      - run: npx --prefix web playwright install --with-deps chromium
+      # The module before the screens: the build copies it from `web/public`.
+      - run: just wasm
+      - run: cargo build -p fieldlinkd
+      - name: Start the service in development mode
+        run: |
+          just dev > fieldlinkd.log 2>&1 &
+          for _ in $(seq 60); do curl -fs http://127.0.0.1:8080/health/ready && exit 0; sleep 2; done
+          cat fieldlinkd.log; exit 1
+      - run: just e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces
+          path: |
+            web/test-results
+            fieldlinkd.log

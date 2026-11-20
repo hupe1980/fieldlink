@@ -1,0 +1,18 @@
+# Development and test database. The owner role applies the schema; fieldlinkd runs
+# as fieldlink_app, which deploy/postgres/init.sql creates without any ownership.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: fieldlink_owner
+      POSTGRES_PASSWORD: fieldlink_owner
+      POSTGRES_DB: fieldlink
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fieldlink_owner -d fieldlink"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

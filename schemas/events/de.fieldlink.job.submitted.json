@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/de.fieldlink.job.submitted.json",
+  "title": "A job's visit was submitted",
+  "description": "A visit was submitted and its evidence is complete. The event names the result and does not carry it. `subject` is the client's reference.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    },
+    "visit_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The visit."
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Which visit of the job it is."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm's id."
+    },
+    "firm_name": {
+      "type": "string",
+      "description": "The firm's name."
+    },
+    "result": {
+      "type": "object",
+      "description": "The result document, named and not carried: a system credential reads it.",
+      "properties": {
+        "shape": {
+          "type": "string",
+          "description": "The document's shape.",
+          "enum": [
+            "device-change.v1"
+          ]
+        },
+        "href": {
+          "type": "string",
+          "description": "Where the document is read: `GET /api/v1/jobs/{id}/result` under the service's public origin.",
+          "format": "uri"
+        },
+        "digest": {
+          "type": "string",
+          "description": "`sha256:` and 64 hex digits over the stored document's bytes.",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "shape",
+        "href",
+        "digest"
+      ]
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the visit began, by the service's clock."
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the submission was accepted, by the service's clock."
+    },
+    "held": {
+      "type": "boolean",
+      "description": "Whether the job carries a mark that somebody has yet to look at."
+    },
+    "marks": {
+      "type": "array",
+      "description": "The marks of the visit.",
+      "items": {
+        "type": "object",
+        "description": "One mark.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The stable code.",
+            "enum": [
+              "photo-kept"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "The German label of the code."
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ]
+      }
+    },
+    "accept_by": {
+      "type": "string",
+      "format": "date",
+      "description": "The acceptance date of the completion notice: without an objection the job counts as accepted at the end of this day in Europe/Berlin."
+    },
+    "returns": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How often the job was returned before this submission."
+    }
+  },
+  "required": [
+    "job_id",
+    "visit_id",
+    "attempt",
+    "firm",
+    "firm_name",
+    "result",
+    "started_at",
+    "ended_at",
+    "held",
+    "marks",
+    "accept_by",
+    "returns"
+  ]
+}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block lang %}de{% endblock %}
+
+{% block policy %}<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">{% endblock %}
+
+{% block scripts %}<script type="module" src="{{ get_url(path='pruefen/verify.js', cachebust=true) | safe }}"></script>{% endblock %}
+
+{% block body_class %}verify-page{% endblock %}
+
+{% block content %}
+<div class="verify wrap">
+  {% include "verify-body.html" %}
+  <section class="verify-more" aria-labelledby="more-h">
+    <h2 id="more-h">Zum Mitnehmen</h2>
+    <ul>
+      <li><a href="{{ get_url(path='pruefen/fieldlink-pruefen.html') | safe }}" download="fieldlink-pruefen.html">Prüfseite als Datei speichern (funktioniert ohne Internet)</a>
+        <br><small>Modul SHA-256: <code class="num">{{ get_hash(path="playground/fieldlink.wasm", sha_type=256, base64=false) }}</code></small></li>
+      <li><a href="{{ get_url(path='pruefen/beispiel-akte.zip') | safe }}" download>Beispiel-Akte</a></li>
+      <li><a href="{{ get_url(path='pruefen/beispiel-akte-veraendert.zip') | safe }}" download>Beispiel-Akte, verändert</a></li>
+      <li><a href="{{ get_url(path='@/docs/akte.md') | safe }}" lang="en">The Akte and its format (English)</a></li>
+    </ul>
+  </section>
+</div>
+{% endblock %}

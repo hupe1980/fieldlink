@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="{% block lang %}{{ lang | default(value="en") }}{% endblock %}">
+<head>
+<meta charset="utf-8">
+{% block policy %}<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'">{% endblock %}
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% block seo -%}
+{#- Title and description come from the page or section itself: Tera does not
+    carry a child template's `set` into the parent. #}
+{%- if page -%}
+  {%- set page_title = page.extra.head_title | default(value=page.title) -%}
+  {%- set page_desc = page.description | default(value=config.description) -%}
+  {%- set canonical = page.permalink -%}
+{%- elif section and not section.extra.is_home -%}
+  {%- set page_title = section.extra.head_title | default(value=section.title) -%}
+  {%- set page_desc = section.description | default(value=config.description) -%}
+  {%- set canonical = section.permalink -%}
+{%- else -%}
+  {%- set page_title = config.title -%}
+  {%- set page_desc = config.description -%}
+  {%- set canonical = get_url(path="@/_index.md") -%}
+{%- endif -%}
+{%- if page_title == config.title -%}
+  {%- set full_title = config.title ~ ": " ~ config.extra.tagline -%}
+{%- elif page and page.ancestors | length > 1 -%}
+  {%- set full_title = page_title ~ " · " ~ config.title ~ " docs" -%}
+{%- else -%}
+  {%- set full_title = page_title ~ " · " ~ config.title -%}
+{%- endif -%}
+{%- set social = get_url(path=config.extra.og_image) -%}
+<title>{{ full_title }}</title>
+<meta name="description" content="{{ page_desc }}">
+<link rel="canonical" href="{{ canonical | safe }}">
+<meta name="author" content="{{ config.extra.author }}">
+<meta name="keywords" content="{{ config.extra.keywords }}">
+<meta name="robots" content="index, follow, max-image-preview:large">
+
+<meta property="og:type" content="{% if page and page.ancestors | length > 1 %}article{% else %}website{% endif %}">
+<meta property="og:site_name" content="{{ config.title }}">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="{{ full_title }}">
+<meta property="og:description" content="{{ page_desc }}">
+<meta property="og:url" content="{{ canonical | safe }}">
+<meta property="og:image" content="{{ social | safe }}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ config.extra.og_image_alt }}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ full_title }}">
+<meta name="twitter:description" content="{{ page_desc }}">
+<meta name="twitter:image" content="{{ social | safe }}">
+<meta name="twitter:image:alt" content="{{ config.extra.og_image_alt }}">
+{%- endblock seo %}
+
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="{{ config.extra.theme_light }}">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="{{ config.extra.theme_dark }}">
+<link rel="icon" href="{{ get_url(path='favicon.svg') | safe }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ get_url(path='apple-touch-icon.png') | safe }}">
+<link rel="manifest" href="{{ get_url(path='site.webmanifest') | safe }}">
+<link rel="stylesheet" href="{{ get_url(path='style.css', cachebust=true) | safe }}">
+<script defer src="{{ get_url(path='js/search.js', cachebust=true) | safe }}"></script>
+{% block scripts %}{% endblock %}
+{% block structured_data %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{%- set here = current_path | default(value="") %}
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="{{ get_url(path='@/_index.md') | safe }}">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect class="brand-a" x="3" y="3" width="11" height="11" rx="3.5"/>
+        <rect class="brand-b" x="10" y="10" width="11" height="11" rx="3.5"/>
+      </svg>
+      <span class="brand-name">{{ config.title }}</span>
+      <span class="sr-only">home</span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="{{ get_url(path='@/playground.md') | safe }}"{% if here is starting_with(pat="/playground") %} aria-current="page"{% endif %}>Playground</a>
+      <a href="{{ get_url(path='@/docs/_index.md') | safe }}"{% if here == "/docs/" %} aria-current="page"{% elif here is starting_with(pat="/docs/") %} aria-current="true"{% endif %}>Docs</a>
+      <a href="{{ config.extra.repository }}" rel="noopener">GitHub</a>
+    </nav>
+    {#- The script removes `hidden`: without it there is nothing to open. #}
+    <button class="search-open" type="button" hidden aria-haspopup="dialog" aria-keyshortcuts="/" data-search-open>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle class="i-line" cx="10.5" cy="10.5" r="6.5"/><path class="i-line" d="M15.5 15.5L21 21"/></svg>
+      <span class="search-open-text">Search the docs</span>
+      <kbd aria-hidden="true">/</kbd>
+    </button>
+  </div>
+</header>
+
+<main id="main">{% block content %}{% endblock %}</main>
+
+<footer class="site-foot">
+  <div class="wrap foot-grid">
+    <div class="foot-about">
+      <p class="foot-brand">{{ config.title }}</p>
+      <p>Open source, licensed under MIT or Apache-2.0, at your option.</p>
+      <p class="fine">
+        Not legal advice. The rules a catalogue cites are named with their source;
+        verify against the current text for your use case.
+      </p>
+    </div>
+    <nav aria-label="Product">
+      <h2>Product</h2>
+      <ul>
+        <li><a href="{{ get_url(path='@/playground.md') | safe }}">Playground</a></li>
+        <li><a href="{{ get_url(path='@/docs/_index.md') | safe }}">Documentation</a></li>
+        <li><a href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Getting started</a></li>
+      </ul>
+    </nav>
+    <nav aria-label="Project">
+      <h2>Project</h2>
+      <ul>
+        <li><a href="{{ config.extra.repository }}" rel="noopener">Source on GitHub</a></li>
+        <li><a href="{{ config.extra.repository }}/issues" rel="noopener">Issues</a></li>
+        <li><a href="{{ get_url(path='llms.txt') | safe }}">llms.txt</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+
+<dialog id="search" class="search" aria-label="Search the documentation" data-index="{{ get_url(path='search_index.en.json') | safe }}">
+  <form class="search-form" method="dialog" role="search">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle class="i-line" cx="10.5" cy="10.5" r="6.5"/><path class="i-line" d="M15.5 15.5L21 21"/></svg>
+    <label class="sr-only" for="search-q">Search the documentation</label>
+    <input id="search-q" class="search-q" type="search" name="q" role="combobox"
+           aria-expanded="false" aria-controls="search-results" aria-autocomplete="list"
+           aria-describedby="search-hint" autocomplete="off" autocapitalize="off"
+           spellcheck="false" enterkeyhint="go" placeholder="Search the documentation">
+    <button class="search-close" type="submit" value="close">Close <kbd aria-hidden="true">Esc</kbd></button>
+  </form>
+  <p id="search-status" class="search-status" role="status"></p>
+  <div id="search-results" class="search-results" role="listbox" aria-label="Results"></div>
+  <p id="search-hint" class="search-hint">Arrow keys move, Enter opens, Esc closes.</p>
+</dialog>
+</body>
+</html>

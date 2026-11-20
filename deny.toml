@@ -1,0 +1,41 @@
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked  = "deny"
+
+[licenses]
+version = 2
+# Permissive only. The service's graph (TLS for mail, deliveries and the CLI, zip
+# for workbooks, the schema validator) brings the ones below MIT and Apache-2.0.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Unicode-3.0",
+    "ISC",
+    "BSD-3-Clause",
+    "Zlib",
+    "0BSD",
+    "CDLA-Permissive-2.0",
+    "MIT-0",
+]
+# The encoder of the sample photos and of the service's smaller pictures derives
+# its transform from the Independent JPEG Group's code; README.md carries the
+# acknowledgement the licence asks of a distributed binary.
+exceptions = [{ name = "jpeg-encoder", allow = ["IJG"] }]
+
+[bans]
+multiple-versions = "warn"
+wildcards         = "deny"
+deny = [
+    { name = "openssl-sys" },
+    { name = "openssl" },
+    # Before 2.0 a public key was not checked for small order: a forged signature
+    # could verify.
+    { name = "ed25519-dalek", version = "<2.0" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git      = "deny"

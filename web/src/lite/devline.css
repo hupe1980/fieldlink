@@ -1,0 +1,12 @@
+/* The one-line bar of development mode on the light entries. */
+@layer components {
+  .dev-line {
+    position: sticky; inset-block-start: 0; z-index: 40; display: flex; align-items: center; gap: var(--space-3);
+    height: var(--dev-line); padding: 0 var(--gutter); background: var(--warn-soft); color: var(--ink);
+    border-bottom: var(--hairline) solid var(--line); font-size: 0.75rem; white-space: nowrap; overflow: hidden;
+  }
+  .dev-line a { color: inherit; font-weight: 650; text-decoration: none; line-height: var(--dev-line); }
+  .dev-line time { margin-inline-start: auto; }
+  .dev-line button { height: 1.5rem; min-width: 1.5rem; padding: 0 var(--space-2); border: var(--hairline) solid var(--edge); border-radius: var(--radius-s); background: transparent; color: inherit; font: 600 0.75rem / 1 var(--sans); cursor: pointer; }
+  .has-dev-line { --offset: var(--dev-line); }
+}

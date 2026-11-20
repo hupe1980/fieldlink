@@ -1,0 +1,58 @@
+[package]
+name         = "fieldlinkd"
+description  = "The fieldlink daemon: jobs arrive by REST or as a spreadsheet, fall into lots, form Pakete, are called off to a firm by e-mail and taken from a link. PostgreSQL, one clock, an OpenAPI document."
+readme       = "README.md"
+publish      = false
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+repository.workspace   = true
+homepage.workspace     = true
+rust-version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "fieldlinkd"
+path = "src/main.rs"
+
+[dependencies]
+fieldlink         = { workspace = true }
+fieldlink-service = { workspace = true }
+axum        = { workspace = true }
+tokio       = { workspace = true }
+sqlx        = { workspace = true }
+utoipa      = { workspace = true }
+utoipa-axum = { workspace = true }
+serde       = { workspace = true }
+serde_json  = { workspace = true }
+sha2        = { workspace = true }
+time        = { workspace = true, features = ["parsing", "formatting", "macros"] }
+uuid        = { workspace = true }
+tracing     = { workspace = true }
+csv         = { workspace = true }
+encoding_rs = { workspace = true }
+calamine    = { workspace = true }
+zip         = { workspace = true }
+lettre      = { workspace = true }
+metering    = { workspace = true }
+rust-embed  = { workspace = true }
+tower-http  = { workspace = true }
+tower       = { workspace = true }
+getrandom   = { workspace = true }
+base64      = { workspace = true }
+reqwest     = { workspace = true }
+zune-jpeg   = { workspace = true }
+jpeg-encoder = { workspace = true }
+jsonschema  = { workspace = true }
+
+[dev-dependencies]
+tower          = { workspace = true }
+http-body-util = { workspace = true }
+tracing-subscriber = { workspace = true }
+rustls         = { workspace = true }
+
+[lints]
+workspace = true

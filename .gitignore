@@ -22,3 +22,45 @@ rustc-ice-*.txt
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# The planning trees are local, as in mako, esales, emob, hems and telco:
+# concepts/ (the design notes, the research and the local library of the
+# sources they cite, which are third-party) and specs/ (the Spec Kit features:
+# spec, plan, tasks and the ThreatSpec threat-model.yaml), with the Spec Kit
+# scaffolding, the ThreatSpec extension and the local agent configuration
+# beside them. A tracked file never points in here.
+/concepts/
+/specs/
+/.specify/
+/.claude/
+
+# Bug reports and feature requests for sibling crates — always internal, sent
+# to their maintainers.
+*_FEEDBACK.md
+/FEEDBACK_*.md
+
+.DS_Store
+
+# The built docs site and the playground's WebAssembly module (`just wasm`).
+/site/public/
+/site/static/playground/fieldlink.wasm
+# The event and result schemas as the site publishes them (`just schemas`), copied
+# from schemas/.
+/site/static/schemas/
+# The verifier as one file and the sample bundles, built from the module and the
+# sample road (`just verifier-file`, `just sample-akte`).
+/site/static/pruefen/fieldlink-pruefen.html
+/site/static/pruefen/beispiel-akte*.zip
+# The same module where the screens load it from (`just wasm`).
+/web/public/fieldlink.wasm
+# Photos of development mode.
+/.blobs/
+
+# The screens: installed packages, the build, test output.
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+
+# Renditions Zola makes of the screenshots on every build.
+/site/static/processed_images/

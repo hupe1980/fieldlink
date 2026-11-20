@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/de.fieldlink.job.failed.json",
+  "title": "A job failed",
+  "description": "The last allowed visit failed, or an outcome ended the job. Written directly after that visit's `de.fieldlink.visit.failed`. `subject` is the client's reference.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    },
+    "failed_visits": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many visits of the job failed."
+    },
+    "outcome": {
+      "type": "object",
+      "description": "The outcome of the visit that ended the job.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable code.",
+          "enum": [
+            "no-access",
+            "nobody-home",
+            "finding",
+            "aborted"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ]
+    },
+    "responsible": {
+      "type": "object",
+      "description": "Who is responsible for that visit.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable code.",
+          "enum": [
+            "customer",
+            "firm",
+            "client",
+            "nobody"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ]
+    },
+    "result": {
+      "type": "object",
+      "description": "The result document, named and not carried: a system credential reads it.",
+      "properties": {
+        "shape": {
+          "type": "string",
+          "description": "The document's shape.",
+          "enum": [
+            "device-change.v1"
+          ]
+        },
+        "href": {
+          "type": "string",
+          "description": "Where the document is read: `GET /api/v1/jobs/{id}/result` under the service's public origin.",
+          "format": "uri"
+        },
+        "digest": {
+          "type": "string",
+          "description": "`sha256:` and 64 hex digits over the stored document's bytes.",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "shape",
+        "href",
+        "digest"
+      ]
+    }
+  },
+  "required": [
+    "job_id",
+    "failed_visits",
+    "outcome",
+    "responsible",
+    "result"
+  ]
+}

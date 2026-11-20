@@ -1,0 +1,41 @@
+Auftragsnr.;Straße;Hausnr.;PLZ;Ort;Kunde;Zählernummer;Zählwerke;Fällig bis
+PM-4711;Hauptstraße;12;48143;Musterstadt;A. Albers;1ESY1160123456;;15.12.2026
+PM-4712;Hauptstraße;12;48143;Musterstadt;B. Brinkmann;1ESY1160131375;1.8.1, 1.8.2;18.12.2026
+PM-4713;Hauptstraße;12 a;48143;Musterstadt;C. Czerny;1ESY1160139294;;15.01.2027
+PM-4714;Hauptstraße;12;48143;Musterstadt;D. Dierkes;1ESY1160147213;;22.01.2027
+PM-4715;Hauptstraße;12;48143;Musterstadt;E. Engelke;1ESY1160155132;1.8.1, 1.8.2;31.01.2027
+PM-4716;Am Markt;1;48143;Musterstadt;F. Feldhaus;1ESY1160163051;;15.12.2026
+PM-4717;Am Markt;5;48143;Musterstadt;G. Grothues;1ESY1160170970;;18.12.2026
+PM-4718;Am Markt;7;48143;Musterstadt;H. Hülsmann;1ESY1160178889;1.8.1, 1.8.2;15.01.2027
+PM-4719;Rosenstraße;8;48143;Musterstadt;I. Ihlenfeld;1ESY1160186808;;22.01.2027
+PM-4720;Bahnhofstraße;2;48145;Musterstadt;J. Jostmeier;1ESY1160194727;;31.01.2027
+PM-4721;Hauptstraße;31;4814;Musterstadt;K. Kleine-Bley;1ESY1160202646;1.8.1, 1.8.2;15.12.2026
+PM-4722;Bahnhofstraße;9;48145;Musterstadt;L. Lütke Wöstmann;1ESY1160210565;;18.12.2026
+PM-4723;Bahnhofstraße;11;48145;Musterstadt;M. Möllers;1ESY1160218484;;15.01.2027
+PM-4724;Bahnhofstraße;18-20;48145;Musterstadt;N. Niehues;1ESY1160226403;1.8.1, 1.8.2;22.01.2027
+PM-4725;Gartenweg;4;48145;Musterstadt;O. Overkamp;1ESY1160234322;;31.01.2027
+PM-4726;Gartenweg;6;48145;Musterstadt;P. Pohlschröder;1ESY1160242241;;15.12.2026
+PM-4727;Lindenallee;15;48147;Musterstadt;Q. Quante;1ESY1160250160;1.8.1, 1.8.2;18.12.2026
+PM-4728;Lindenallee;17;48147;Musterstadt;R. Rüschoff;1ESY1160258079;;15.01.2027
+PM-4729;Lindenallee;33;48147;Musterstadt;S. Schulze Dieckhoff;1ESY1160265998;;22.01.2027
+PM-4730;Kanalstraße;21;48147;Musterstadt;T. Tenbrink;1ESY1160273917;1.8.1, 1.8.2;31.01.2027
+PM-4731;Kanalstraße;23;48147;Musterstadt;U. Uphoff;1ESY1160281836;;15.12.2026
+PM-4732;Bahnhofstraße;25;48145;Musterstadt;V. Vennemann;1ESY1160289755;;31.02.2027
+PM-4733;Kanalstraße;40;48147;Musterstadt;W. Wüllner;1ESY1160297674;1.8.1, 1.8.2;15.01.2027
+PM-4734;Schulstraße;5;48149;Musterstadt;X. Xanten;1ESY1160305593;;22.01.2027
+PM-4735;Schulstraße;9;48149;Musterstadt;Y. Yilmaz;1ESY1160313512;;31.01.2027
+PM-4736;Schulstraße;10;48149;Musterstadt;Z. Zumbusch;1ESY1160321431;1.8.1, 1.8.2;15.12.2026
+PM-4737;Mühlenweg;2;48149;Musterstadt;A. Averbeck;1ESY1160329350;;18.12.2026
+PM-4738;Mühlenweg;2 b;48149;Musterstadt;B. Böckmann;1ESY1160337269;;15.01.2027
+PM-4739;Kirchplatz;1;48149;Musterstadt;C. Cordes;1ESY1160345188;1.8.1, 1.8.2;22.01.2027
+;Lindenallee;41;48147;Musterstadt;D. Deitermann;1ESY1160353107;;31.01.2027
+PM-4741;Kirchplatz;6;48149;Musterstadt;E. Eilers;1ESY1160361026;;15.12.2026
+PM-4742;Wiesengrund;13;48151;Musterstadt;F. Frönd;1ESY1160368945;1.8.1, 1.8.2;18.12.2026
+PM-4743;Wiesengrund;19;48151;Musterstadt;G. Große Kleimann;1ESY1160376864;;15.01.2027
+PM-4744;Wiesengrund;24;48151;Musterstadt;H. Hagedorn;1ESY1160384783;;22.01.2027
+PM-4745;Am Stadtgraben;7;48151;Musterstadt;I. Isfort;1ESY1160392702;1.8.1, 1.8.2;31.01.2027
+PM-4746;Am Stadtgraben;30;48151;Musterstadt;J. Jürgens;1ESY1160400621;;15.12.2026
+PM-4747;Dorfstraße;5;48231;Warendorf;K. Kortmann;1ESY1160408540;;18.12.2026
+PM-4748;Am Stadtgraben;31;48151;Musterstadt;L. Lohmann;1ESY1160416459;1.8.1, 1.8.2;15.01.2027
+PM-4749;Goethestraße;44;48151;Musterstadt;M. Mersmann;1ESY1160424378;;22.01.2027
+PM-4750;Uhlandstraße;16;48151;Musterstadt;N. Naber;1ESY1160432297;;31.01.2027

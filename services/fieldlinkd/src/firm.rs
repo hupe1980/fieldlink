@@ -1,0 +1,1009 @@
+//! The firm's workspace: its jobs by street, its people, their links and who does
+//! what on which day. Every query takes the firm from the credential.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use fieldlink::limits::{Limit, MAX_ASSIGN_JOBS};
+use fieldlink::{Date, FirmFile, Person, explain};
+use fieldlink_service::auth::{Coordinator, FirmOffice};
+use fieldlink_service::links::{self, Kind};
+use fieldlink_service::{Fault, Problem, ProblemCode, tx};
+use sqlx::postgres::PgRow;
+use sqlx::{PgConnection, Row as _};
+use time::format_description::well_known::Rfc3339;
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::api::{self, ApiId, ApiJson, ApiQuery};
+use crate::jobs::page_size;
+use crate::mail;
+use crate::state::{ApiResult, AppState, berlin_day, domain_day, rfc3339, sql_date};
+use crate::visits::{self, decide, eligibility_view, job_type_at, not_eligible};
+
+/// How long a firm's link opens its workspace.
+pub const FIRM_LINK_LIFE: Duration = Duration::days(90);
+/// How long a Monteur's link opens Einsatz.
+pub const MONTEUR_LINK_LIFE: Duration = Duration::days(30);
+/// How long after its end a job stays in the workspace, and a workspace without
+/// work stays open.
+pub const SHOWN_AFTER_END: Duration = Duration::days(14);
+
+// ── The firm's link ──────────────────────────────────────────────────────────
+
+/// Serialises the changes of one firm's link: two takes at once make one link.
+async fn lock_firm(conn: &mut PgConnection, firm: &str) -> ApiResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("firm-link:{firm}"))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Ends the firm's link and the links of its people, makes a new one and writes its
+/// e-mail to the outbox, in the caller's transaction, which holds [`lock_firm`]. The key exists in the message
+/// and nowhere else. Answers when the link ends.
+async fn mint_link(
+    conn: &mut PgConnection,
+    state: &AppState,
+    now: OffsetDateTime,
+    firm: &str,
+) -> ApiResult<OffsetDateTime> {
+    let gone = || Problem::new(ProblemCode::Conflict, explain::firm_gone(firm));
+    let framework = state.framework(firm).ok_or_else(gone)?;
+    let ended: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE firm_link SET ended_at = $2
+         WHERE firm = $1 AND ended_at IS NULL AND NOT development RETURNING id",
+    )
+    .bind(firm)
+    .bind(now)
+    .fetch_all(&mut *conn)
+    .await?;
+    // Whoever held the firm's key could make keys for its people: they end with it.
+    sqlx::query(
+        "UPDATE monteur_link l SET ended_at = $2 FROM monteur m
+         WHERE m.id = l.monteur_id AND m.firm = $1 AND l.ended_at IS NULL AND NOT l.development",
+    )
+    .bind(firm)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    // A message not yet sent would hand out a key that opens nothing.
+    sqlx::query(
+        "UPDATE mail SET text = '', html = '', error = 'superseded'
+         WHERE firm_link_id = ANY($1) AND sent_at IS NULL AND error IS NULL",
+    )
+    .bind(&ended)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE job_flag SET seen_at = $2
+         WHERE kind = 'firm-link-not-sent' AND seen_at IS NULL AND detail ->> 'firm' = $1",
+    )
+    .bind(firm)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    let paket = sqlx::query(
+        "SELECT count, job_type, summary -> 'postcodes' AS postcodes FROM paket
+         WHERE firm = $1 AND state = 'taken' ORDER BY answered_at DESC, id DESC LIMIT 1",
+    )
+    .bind(firm)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or_else(|| Problem::new(ProblemCode::WrongState, explain::firm_without_jobs()))?;
+    let count = usize::try_from(paket.try_get::<i32, _>("count")?).unwrap_or(0);
+    let postcodes: Vec<String> = paket
+        .try_get::<Option<serde_json::Value>, _>("postcodes")?
+        .and_then(|postcodes| serde_json::from_value(postcodes).ok())
+        .unwrap_or_default();
+    let (key, digest) = links::mint(Kind::Firm).map_err(|_| Problem::internal())?;
+    let (id, expires) = (Uuid::now_v7(), now + FIRM_LINK_LIFE);
+    sqlx::query(
+        "INSERT INTO firm_link (id, key_digest, firm, created_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(id)
+    .bind(digest)
+    .bind(firm)
+    .bind(now)
+    .bind(expires)
+    .execute(&mut *conn)
+    .await?;
+    let auftraggeber = &state.directory.auftraggeber;
+    let message = mail::workspace(&mail::Workspace {
+        auftraggeber: &auftraggeber.name,
+        sender: &auftraggeber.sender_name,
+        to: &framework.email,
+        paket: &format!(
+            "{} {}, {}",
+            explain::thousands(count),
+            state.job_type_name(&paket.try_get::<String, _>("job_type")?),
+            mail::postcode_span(&postcodes)
+        ),
+        link: &format!("{}/f#{key}", state.config.public_url),
+        until: berlin_day(expires),
+    })?;
+    mail::store(conn, now, &message, None, Some(id)).await?;
+    Ok(expires)
+}
+
+/// Gives a firm that has just taken a Paket its workspace, unless it has one.
+pub async fn link_on_take(
+    conn: &mut PgConnection,
+    state: &AppState,
+    now: OffsetDateTime,
+    firm: &str,
+) -> ApiResult<()> {
+    lock_firm(conn, firm).await?;
+    let live: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM firm_link
+                        WHERE firm = $1 AND ended_at IS NULL AND NOT development
+                          AND expires_at > $2)",
+    )
+    .bind(firm)
+    .bind(now)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !live {
+        mint_link(conn, state, now, firm).await?;
+    }
+    Ok(())
+}
+
+/// Ends the links that are past their end, and the links of firms with nothing left
+/// to see: no placed or submitted job, no money not yet paid (an accepted or settled
+/// job off a paid statement, a sealed statement without a paid date), and neither a
+/// job that ended nor a statement paid within the last 14 days.
+pub async fn end_links(state: &AppState) -> ApiResult<u64> {
+    let now = state.clock.now();
+    let firms = sqlx::query(
+        "UPDATE firm_link l SET ended_at = $1
+         WHERE l.ended_at IS NULL
+           AND (l.expires_at <= $1
+                OR NOT (
+                    EXISTS (SELECT 1 FROM job j WHERE j.firm = l.firm
+                              AND (j.state IN ('placed', 'submitted')
+                                   OR (j.state IN ('accepted', 'settled')
+                                       AND NOT EXISTS (
+                                           SELECT 1 FROM statement_line sl
+                                           JOIN statement_payment p
+                                             ON p.statement_id = sl.statement_id
+                                           WHERE sl.job_id = j.id))
+                                   OR j.ended_at > $2))
+                    OR EXISTS (SELECT 1 FROM statement s
+                               LEFT JOIN statement_payment p ON p.statement_id = s.id
+                               WHERE s.firm = l.firm
+                                 AND (p.statement_id IS NULL OR p.recorded_at > $2))))",
+    )
+    .bind(now)
+    .bind(now - SHOWN_AFTER_END)
+    .execute(&state.pool)
+    .await?
+    .rows_affected();
+    let people = sqlx::query(
+        "UPDATE monteur_link SET ended_at = $1 WHERE ended_at IS NULL AND expires_at <= $1",
+    )
+    .bind(now)
+    .execute(&state.pool)
+    .await?
+    .rows_affected();
+    Ok(firms + people)
+}
+
+/// Ends a firm's workspace link, makes a new one and writes its e-mail.
+#[utoipa::path(
+    post, path = "/api/v1/firms/{firm}/link", operation_id = "firm_link_send", tag = "firms",
+    params(("firm" = String, Path, description = "The firm's id."), ("Idempotency-Key" = Option<String>, Header, description = "Names the request, so that a repetition gets the first answer.")),
+    request_body = api::Empty,
+    responses(
+        (status = 200, description = "The link is made and its e-mail is in the outbox. `wrong-state` when the firm has no placed job.", body = api::FirmLinkSent),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+pub async fn firm_link_send(
+    State(state): State<AppState>,
+    _: Coordinator,
+    Path(firm): Path<String>,
+    ApiJson(_request): ApiJson<api::Empty>,
+) -> ApiResult<Json<api::FirmLinkSent>> {
+    if state.firm(&firm).is_none() {
+        return Err(Problem::not_found());
+    }
+    let mut tx = tx::begin(&state.pool).await?;
+    lock_firm(&mut tx, &firm).await?;
+    let placed: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM job WHERE firm = $1 AND state = 'placed')",
+    )
+    .bind(&firm)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !placed {
+        return Err(Problem::new(
+            ProblemCode::WrongState,
+            explain::firm_without_jobs(),
+        ));
+    }
+    let expires = mint_link(&mut tx, &state, state.clock.now(), &firm).await?;
+    tx.commit().await?;
+    tracing::info!(firm, "firm link sent");
+    Ok(Json(api::FirmLinkSent {
+        firm,
+        expires_at: rfc3339(expires),
+    }))
+}
+
+// ── The firm's jobs ──────────────────────────────────────────────────────────
+
+/// The firm's jobs within its reach: the placed ones, and those that ended within
+/// the last 14 days. `$3` to `$8` narrow, `$9` to `$12` are where the page before
+/// ended.
+const JOBS: &str = "
+    SELECT j.id, j.job_type, j.catalog_version, j.street, j.house_number, j.addition,
+           j.postcode, j.town, j.customer_name, j.serial, j.not_before, j.due, j.state,
+           j.failed_visits, j.returns, a.day AS assigned_day, m.person AS assigned_person,
+           m.name AS assigned_name, (v.id IS NOT NULL) AS started,
+           ob.rework_defects, ob.rework_note, ob.rework_at
+    FROM job j
+    LEFT JOIN assignment a ON a.job_id = j.id
+    LEFT JOIN monteur m ON m.id = a.monteur_id
+    LEFT JOIN visit v ON v.job_id = j.id AND v.state = 'open'
+    LEFT JOIN LATERAL (SELECT o.defects AS rework_defects, o.note AS rework_note,
+                              o.created_at AS rework_at
+                       FROM objection o WHERE o.job_id = j.id
+                       ORDER BY o.created_at DESC, o.id DESC LIMIT 1) ob ON true
+    WHERE j.firm = $1
+      AND (j.state = 'placed'
+           OR (j.state IN ('submitted', 'failed', 'accepted', 'settled') AND j.ended_at > $2))
+      AND ($3::uuid IS NULL OR j.id = $3)
+      AND ($4::text IS NULL OR j.postcode = $4)
+      AND ($5::text IS NULL OR j.street = $5)
+      AND ($6::text IS NULL OR $6 = CASE
+              WHEN j.state IN ('submitted', 'accepted', 'settled') THEN 'done'
+              WHEN j.state = 'failed' THEN 'failed'
+              WHEN v.id IS NOT NULL THEN 'started'
+              WHEN a.job_id IS NOT NULL THEN 'assigned'
+              ELSE 'open' END)
+      AND ($7::text IS NULL OR m.person = $7)
+      AND ($8::date IS NULL OR a.day = $8)
+      AND ($9::text IS NULL
+           OR (j.postcode, j.street, lpad(substring(j.house_number from '^[0-9]*'), 20, '0'),
+               j.house_number, j.id)
+            > ($9, $10, lpad(substring($11 from '^[0-9]*'), 20, '0'), $11, $12::uuid))
+    ORDER BY j.postcode, j.street, lpad(substring(j.house_number from '^[0-9]*'), 20, '0'),
+             j.house_number, j.id
+    LIMIT $13";
+
+/// Which of the firm's jobs to read.
+#[derive(Debug, Default)]
+struct Narrow {
+    id: Option<Uuid>,
+    postcode: Option<String>,
+    street: Option<String>,
+    state: Option<String>,
+    person: Option<String>,
+    day: Option<Date>,
+    after: Option<(String, String, String, Uuid)>,
+}
+
+async fn jobs(
+    state: &AppState,
+    conn: &mut PgConnection,
+    who: &FirmOffice,
+    narrow: Narrow,
+    limit: i64,
+) -> ApiResult<Vec<api::FirmJob>> {
+    let (postcode, street, house_number, id) = match narrow.after {
+        Some((postcode, street, house_number, id)) => {
+            (Some(postcode), Some(street), Some(house_number), Some(id))
+        }
+        None => (None, None, None, None),
+    };
+    let rows = sqlx::query(JOBS)
+        .bind(&who.firm)
+        .bind(state.clock.now() - SHOWN_AFTER_END)
+        .bind(narrow.id)
+        .bind(narrow.postcode)
+        .bind(narrow.street)
+        .bind(narrow.state)
+        .bind(narrow.person)
+        .bind(narrow.day.map(sql_date))
+        .bind(postcode)
+        .bind(street)
+        .bind(house_number)
+        .bind(id)
+        .bind(limit)
+        .fetch_all(&mut *conn)
+        .await?;
+    let firm = state.firm(&who.firm);
+    let mut out = Vec::with_capacity(rows.len());
+    for row in &rows {
+        out.push(job(state, &mut *conn, firm, row).await?);
+    }
+    Ok(out)
+}
+
+async fn job(
+    state: &AppState,
+    conn: &mut PgConnection,
+    firm: Option<&FirmFile>,
+    row: &PgRow,
+) -> ApiResult<api::FirmJob> {
+    let job_type: String = row.try_get("job_type")?;
+    let version: String = row.try_get("catalog_version")?;
+    let (_, found) = job_type_at(state, &version, &job_type).await?;
+    let job_state: String = row.try_get("state")?;
+    let person: Option<String> = row.try_get("assigned_person")?;
+    let day: Option<time::Date> = row.try_get("assigned_day")?;
+    let assignment = match (person, day) {
+        (Some(person), Some(day)) => Some(api::FirmAssignment {
+            name: match firm.and_then(|firm| firm.person(&person)) {
+                Some(known) => known.holder.name.clone(),
+                None => row.try_get("assigned_name")?,
+            },
+            person,
+            day: domain_day(day).iso(),
+        }),
+        _ => None,
+    };
+    let (code, word) = match job_state.as_str() {
+        "submitted" | "accepted" | "settled" => (api::FirmJobState::Done, "done"),
+        "failed" => (api::FirmJobState::Failed, "failed"),
+        _ if row.try_get("started")? => (api::FirmJobState::Started, "started"),
+        _ if assignment.is_some() => (api::FirmJobState::Assigned, "assigned"),
+        _ => (api::FirmJobState::Open, "open"),
+    };
+    Ok(api::FirmJob {
+        id: row.try_get("id")?,
+        job_type_name: found.name.clone(),
+        job_type,
+        street: row.try_get("street")?,
+        house_number: row.try_get("house_number")?,
+        addition: row.try_get("addition")?,
+        postcode: row.try_get("postcode")?,
+        town: row.try_get("town")?,
+        customer_name: row.try_get("customer_name")?,
+        serial: row.try_get("serial")?,
+        not_before: row.try_get("not_before")?,
+        due: row.try_get("due")?,
+        state: code,
+        state_label: explain::firm_job_state(word).to_owned(),
+        failed_visits: u32::try_from(row.try_get::<i16, _>("failed_visits")?).unwrap_or(0),
+        attempts_allowed: u32::from(found.attempts),
+        assignment,
+        line: crate::statements::accepted_line(state, conn, row.try_get("id")?).await?,
+        rework: crate::acceptance::rework_of_row(row)?,
+    })
+}
+
+fn count(row: &PgRow, column: &str) -> ApiResult<u32> {
+    Ok(u32::try_from(row.try_get::<i64, _>(column)?).unwrap_or(u32::MAX))
+}
+
+fn unreadable() -> Problem {
+    Problem::invalid(explain::unreadable_query())
+}
+
+/// Says whose workspace this is and how its jobs stand.
+#[utoipa::path(
+    get, path = "/api/v1/firm", operation_id = "firm_home", tag = "firm",
+    responses(
+        (status = 200, description = "The firm, the Auftraggeber, the link's end, the clock and the counts.", body = api::FirmHome),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+pub async fn firm_home(
+    State(state): State<AppState>,
+    who: FirmOffice,
+) -> ApiResult<Json<api::FirmHome>> {
+    let now = state.clock.now();
+    let expires: OffsetDateTime =
+        sqlx::query_scalar("SELECT expires_at FROM firm_link WHERE id = $1")
+            .bind(who.link_id)
+            .fetch_one(&state.pool)
+            .await?;
+    let counts = sqlx::query(
+        "SELECT COUNT(*) FILTER (WHERE j.state = 'placed' AND a.job_id IS NULL) AS open,
+                COUNT(*) FILTER (WHERE j.state = 'placed' AND a.job_id IS NOT NULL) AS assigned,
+                COUNT(*) FILTER (WHERE j.state IN ('submitted', 'accepted', 'settled')) AS done,
+                COUNT(*) FILTER (WHERE j.state = 'failed') AS failed
+         FROM job j LEFT JOIN assignment a ON a.job_id = j.id
+         WHERE j.firm = $1
+           AND (j.state = 'placed' OR (j.state IN ('submitted', 'failed', 'accepted', 'settled') AND j.ended_at > $2))",
+    )
+    .bind(&who.firm)
+    .bind(now - SHOWN_AFTER_END)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(api::FirmHome {
+        firm: api::Named {
+            name: state.firm_name(&who.firm),
+            id: who.firm,
+        },
+        auftraggeber: api::NameOnly {
+            name: state.directory.auftraggeber.name.clone(),
+        },
+        link_expires_at: rfc3339(expires),
+        clock: api::Clock {
+            now: rfc3339(now),
+            simulated: state.clock.is_simulated(),
+        },
+        development: state.config.is_development(),
+        counts: api::FirmCounts {
+            open: count(&counts, "open")?,
+            assigned: count(&counts, "assigned")?,
+            done: count(&counts, "done")?,
+            failed: count(&counts, "failed")?,
+        },
+    }))
+}
+
+/// Lists the streets of the firm's jobs.
+#[utoipa::path(
+    get, path = "/api/v1/firm/streets", operation_id = "firm_streets", tag = "firm",
+    responses(
+        (status = 200, description = "The streets with their counts, by postcode and street.", body = api::FirmStreetList),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+pub async fn firm_streets(
+    State(state): State<AppState>,
+    who: FirmOffice,
+) -> ApiResult<Json<api::FirmStreetList>> {
+    let rows = sqlx::query(
+        "SELECT j.postcode, j.street, MIN(j.town) AS town,
+                COUNT(*) FILTER (WHERE j.state = 'placed' AND a.job_id IS NULL) AS open,
+                COUNT(*) FILTER (WHERE j.state = 'placed' AND a.job_id IS NOT NULL) AS assigned,
+                COUNT(*) FILTER (WHERE j.state IN ('submitted', 'accepted', 'settled')) AS done,
+                COUNT(*) FILTER (WHERE j.state = 'failed') AS failed,
+                MIN(j.due_day) FILTER (WHERE j.state = 'placed') AS earliest_due
+         FROM job j LEFT JOIN assignment a ON a.job_id = j.id
+         WHERE j.firm = $1
+           AND (j.state = 'placed' OR (j.state IN ('submitted', 'failed', 'accepted', 'settled') AND j.ended_at > $2))
+         GROUP BY j.postcode, j.street ORDER BY j.postcode, j.street",
+    )
+    .bind(&who.firm)
+    .bind(state.clock.now() - SHOWN_AFTER_END)
+    .fetch_all(&state.pool)
+    .await?;
+    let items = rows
+        .iter()
+        .map(|row| {
+            Ok(api::FirmStreet {
+                postcode: row.try_get("postcode")?,
+                street: row.try_get("street")?,
+                town: row.try_get("town")?,
+                open: count(row, "open")?,
+                assigned: count(row, "assigned")?,
+                done: count(row, "done")?,
+                failed: count(row, "failed")?,
+                earliest_due: row
+                    .try_get::<Option<time::Date>, _>("earliest_due")?
+                    .map(|day| domain_day(day).iso()),
+            })
+        })
+        .collect::<ApiResult<Vec<_>>>()?;
+    Ok(Json(api::FirmStreetList { items }))
+}
+
+/// Lists the firm's jobs.
+#[utoipa::path(
+    get, path = "/api/v1/firm/jobs", operation_id = "firm_jobs", tag = "firm",
+    params(api::FirmJobQuery),
+    responses(
+        (status = 200, description = "A page of jobs, by postcode, street and house number.", body = api::FirmJobList),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+pub async fn firm_jobs(
+    State(state): State<AppState>,
+    who: FirmOffice,
+    ApiQuery(query): ApiQuery<api::FirmJobQuery>,
+) -> ApiResult<Json<api::FirmJobList>> {
+    let limit = page_size(query.limit)?;
+    let known = ["open", "assigned", "started", "done", "failed"];
+    if query
+        .state
+        .as_deref()
+        .is_some_and(|state| !known.contains(&state))
+    {
+        return Err(unreadable());
+    }
+    let day = match query.day.as_deref() {
+        None => None,
+        Some(day) => Some(Date::parse(day).map_err(|_| Problem::invalid(explain::not_a_day()))?),
+    };
+    let after = match query.cursor.as_deref() {
+        None => None,
+        Some(cursor) => {
+            let bytes = URL_SAFE_NO_PAD.decode(cursor).map_err(|_| unreadable())?;
+            Some(serde_json::from_slice(&bytes).map_err(|_| unreadable())?)
+        }
+    };
+    let narrow = Narrow {
+        id: None,
+        postcode: query.postcode,
+        street: query.street,
+        state: query.state,
+        person: query.person,
+        day,
+        after,
+    };
+    let mut conn = state.pool.acquire().await?;
+    let mut items = jobs(&state, &mut conn, &who, narrow, limit + 1).await?;
+    let size = usize::try_from(limit).unwrap_or(usize::MAX);
+    let more = items.len() > size;
+    items.truncate(size);
+    let next_cursor = match items.last().filter(|_| more) {
+        Some(last) => {
+            let place = (&last.postcode, &last.street, &last.house_number, last.id);
+            let bytes = serde_json::to_vec(&place).map_err(|_| Problem::internal())?;
+            Some(URL_SAFE_NO_PAD.encode(bytes))
+        }
+        None => None,
+    };
+    Ok(Json(api::FirmJobList { items, next_cursor }))
+}
+
+/// Reads one of the firm's jobs with its visits.
+#[utoipa::path(
+    get, path = "/api/v1/firm/jobs/{id}", operation_id = "firm_job", tag = "firm",
+    params(("id" = Uuid, Path, description = "The job.")),
+    responses(
+        (status = 200, description = "The job. A job of another firm is `not-found`, as an unknown one is.", body = api::FirmJobDetail),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+pub async fn firm_job(
+    State(state): State<AppState>,
+    who: FirmOffice,
+    ApiId(id): ApiId,
+) -> ApiResult<Json<api::FirmJobDetail>> {
+    let narrow = Narrow {
+        id: Some(id),
+        ..Narrow::default()
+    };
+    let mut conn = state.pool.acquire().await?;
+    let job = jobs(&state, &mut conn, &who, narrow, 1)
+        .await?
+        .pop()
+        .ok_or_else(Problem::not_found)?;
+    let visits = visits::views(&state, &mut conn, id).await?;
+    let notices = crate::acceptance::notices(&state, &mut conn, id).await?;
+    Ok(Json(api::FirmJobDetail {
+        job,
+        visits,
+        notice: notices.last().cloned(),
+        acceptance: crate::acceptance::acceptance(&mut conn, id).await?,
+        objections: crate::acceptance::objections(&mut conn, id).await?,
+        money: crate::statements::job_money_view(&state, &mut conn, id).await?,
+    }))
+}
+
+// ── The firm's people ────────────────────────────────────────────────────────
+
+/// The firm of a workspace and one of its people. A person outside the firm's entry
+/// is as unknown as one that does not exist.
+fn person_of<'a>(
+    state: &'a AppState,
+    who: &FirmOffice,
+    person: &str,
+) -> ApiResult<(&'a FirmFile, &'a Person)> {
+    let firm = state.firm(&who.firm).ok_or_else(Problem::not_found)?;
+    let person = firm.person(person).ok_or_else(Problem::not_found)?;
+    Ok((firm, person))
+}
+
+/// The Monteur a person is, made if this is the first time the firm names them.
+pub async fn monteur(
+    conn: &mut PgConnection,
+    firm: &str,
+    person: &Person,
+    now: OffsetDateTime,
+) -> ApiResult<Uuid> {
+    let id = sqlx::query_scalar(
+        "INSERT INTO monteur (id, firm, person, name, created_at) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (firm, person) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(firm)
+    .bind(person.id.as_str())
+    .bind(&person.holder.name)
+    .bind(now)
+    .fetch_one(conn)
+    .await?;
+    Ok(id)
+}
+
+/// Lists the firm's people with „Darf er?" and the state of their links.
+#[utoipa::path(
+    get, path = "/api/v1/firm/people", operation_id = "firm_people", tag = "firm",
+    responses(
+        (status = 200, description = "The people of the firm's data-directory entry, by name.", body = api::FirmPersonList),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+pub async fn firm_people(
+    State(state): State<AppState>,
+    who: FirmOffice,
+) -> ApiResult<Json<api::FirmPersonList>> {
+    let firm = state.firm(&who.firm).ok_or_else(Problem::not_found)?;
+    let (now, today) = (state.clock.now(), state.today());
+    // A job type is decided under the catalogue version most of its placed jobs have.
+    let types = sqlx::query(
+        "SELECT DISTINCT ON (job_type) job_type, catalog_version FROM (
+             SELECT job_type, catalog_version, COUNT(*) AS jobs FROM job
+             WHERE firm = $1 AND state = 'placed' GROUP BY job_type, catalog_version) t
+         ORDER BY job_type, jobs DESC, catalog_version",
+    )
+    .bind(&who.firm)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut job_types = Vec::with_capacity(types.len());
+    for row in &types {
+        let id: String = row.try_get("job_type")?;
+        let version: String = row.try_get("catalog_version")?;
+        let (catalog, found) = job_type_at(&state, &version, &id).await?;
+        job_types.push((id, found.name, catalog));
+    }
+    let links = sqlx::query(
+        "SELECT DISTINCT ON (m.person) m.person, l.created_at, l.expires_at, l.ended_at
+         FROM monteur m JOIN monteur_link l ON l.monteur_id = m.id
+         WHERE m.firm = $1 AND NOT l.development
+         ORDER BY m.person, l.created_at DESC, l.id DESC",
+    )
+    .bind(&who.firm)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(firm.people.len());
+    for person in &firm.people {
+        let mut eligibility = Vec::with_capacity(job_types.len());
+        for (id, name, catalog) in &job_types {
+            let answer = eligibility_view(&decide(catalog, id, firm, Some(person), today)?)?;
+            eligibility.push(api::PersonEligibility {
+                job_type: id.clone(),
+                job_type_name: name.clone(),
+                eligible: answer.eligible,
+                reasons: answer.reasons,
+                from: answer.from,
+            });
+        }
+        let mut link = api::PersonLink {
+            state: api::PersonLinkState::None,
+            expires_at: None,
+            created_at: None,
+        };
+        for row in &links {
+            if row.try_get::<String, _>("person")? != person.id.as_str() {
+                continue;
+            }
+            let expires: OffsetDateTime = row.try_get("expires_at")?;
+            let ended: Option<OffsetDateTime> = row.try_get("ended_at")?;
+            link = api::PersonLink {
+                state: match ended {
+                    Some(ended) if ended < expires => api::PersonLinkState::Revoked,
+                    None if now < expires => api::PersonLinkState::Active,
+                    _ => api::PersonLinkState::Expired,
+                },
+                expires_at: Some(rfc3339(expires)),
+                created_at: Some(rfc3339(row.try_get("created_at")?)),
+            };
+        }
+        items.push(api::FirmPerson {
+            person: person.id.as_str().to_owned(),
+            name: person.holder.name.clone(),
+            eligibility,
+            link,
+        });
+    }
+    items.sort_by(|a, b| (&a.name, &a.person).cmp(&(&b.name, &b.person)));
+    Ok(Json(api::FirmPersonList { items }))
+}
+
+/// Makes a person's link to Einsatz and ends the one before it.
+#[utoipa::path(
+    post, path = "/api/v1/firm/people/{person}/link", operation_id = "firm_person_link_create", tag = "firm",
+    params(("person" = String, Path, description = "The id of a person of the firm's data-directory entry.")),
+    request_body = api::Empty,
+    responses(
+        (status = 200, description = "The link with its key, shown this once. A person outside the firm's entry is `not-found`.", body = api::MonteurLink),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+pub async fn firm_person_link_create(
+    State(state): State<AppState>,
+    who: FirmOffice,
+    Path(person): Path<String>,
+    ApiJson(_request): ApiJson<api::Empty>,
+) -> ApiResult<Json<api::MonteurLink>> {
+    let (_, person) = person_of(&state, &who, &person)?;
+    let now = state.clock.now();
+    let mut tx = tx::begin(&state.pool).await?;
+    let monteur = monteur(&mut tx, &who.firm, person, now).await?;
+    // The row of the Monteur is held from here on: two requests make one live link.
+    sqlx::query(
+        "UPDATE monteur_link SET ended_at = $2
+         WHERE monteur_id = $1 AND ended_at IS NULL AND NOT development",
+    )
+    .bind(monteur)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    let (key, digest) = links::mint(Kind::Monteur).map_err(|_| Problem::internal())?;
+    let expires = now + MONTEUR_LINK_LIFE;
+    sqlx::query(
+        "INSERT INTO monteur_link (id, key_digest, monteur_id, created_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(digest)
+    .bind(monteur)
+    .bind(now)
+    .bind(expires)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    tracing::info!(firm = who.firm, monteur_id = %monteur, "monteur link made");
+    Ok(Json(api::MonteurLink {
+        person: person.id.as_str().to_owned(),
+        name: person.holder.name.clone(),
+        url: format!("{}/einsatz#{key}", state.config.public_url),
+        expires_at: rfc3339(expires),
+    }))
+}
+
+/// Ends a person's link and the visits he has begun.
+#[utoipa::path(
+    delete, path = "/api/v1/firm/people/{person}/link", operation_id = "firm_person_link_revoke", tag = "firm",
+    params(("person" = String, Path, description = "The id of a person the firm's data-directory entry holds or once held.")),
+    responses(
+        (status = 204, description = "The link no longer opens Einsatz, and a visit the person had begun is ended as not begun: its job is open again. Ending it again changes nothing. A person the firm never named is `not-found`."),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+pub async fn firm_person_link_revoke(
+    State(state): State<AppState>,
+    who: FirmOffice,
+    Path(person): Path<String>,
+) -> ApiResult<StatusCode> {
+    let now = state.clock.now();
+    let mut tx = tx::begin(&state.pool).await?;
+    // The stored row, not the directory: a person the entry no longer holds is
+    // exactly whose link must end.
+    let monteur: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM monteur WHERE firm = $1 AND person = $2")
+            .bind(&who.firm)
+            .bind(&person)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some(monteur) = monteur else {
+        // In the entry and never given a link: there is nothing to end.
+        person_of(&state, &who, &person)?;
+        return Ok(StatusCode::NO_CONTENT);
+    };
+    sqlx::query(
+        "UPDATE monteur_link SET ended_at = $2
+         WHERE monteur_id = $1 AND ended_at IS NULL AND NOT development",
+    )
+    .bind(monteur)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    // Nobody else could end what he began: the jobs, locked as every change of a
+    // job locks them, then his open visits.
+    let jobs: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT j.id FROM job j
+         WHERE j.id IN (SELECT v.job_id FROM visit v WHERE v.monteur_id = $1 AND v.state = 'open')
+         ORDER BY j.id FOR UPDATE OF j",
+    )
+    .bind(monteur)
+    .fetch_all(&mut *tx)
+    .await?;
+    let ended = visits::abandon_for_firm(&mut tx, now, &jobs, Some(monteur)).await?;
+    tx.commit().await?;
+    for visit in &ended {
+        visits::drop_photos(&state, *visit, &[]).await;
+    }
+    tracing::info!(firm = who.firm, visits = ended.len(), "monteur link ended");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ── Who does what ────────────────────────────────────────────────────────────
+
+/// The day a job's earliest moment falls on: the job states a day or an instant.
+pub fn day_of(moment: &str) -> Option<Date> {
+    let instant = || OffsetDateTime::parse(moment, &Rfc3339).ok().map(berlin_day);
+    Date::parse(moment).ok().or_else(instant)
+}
+
+fn too_many() -> Problem {
+    Problem::new(ProblemCode::Limit, explain::limit(Limit::AssignJobs))
+}
+
+/// Gives jobs to a person for a day: all of them or none.
+#[utoipa::path(
+    post, path = "/api/v1/firm/assignments", operation_id = "firm_assign", tag = "firm",
+    request_body = api::AssignmentInput,
+    responses(
+        (status = 200, description = "The jobs are assigned. `not-eligible` when the person may not do one of the job types on that day; `invalid-input` with a fault per job (`/jobs/<index>`: `not-open`, `before-not-before`) or for the day (`/day`: `in-the-past`); `limit` beyond 500 jobs.", body = api::AssignmentResult),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one transaction: every job is judged before any is assigned"
+)]
+pub async fn firm_assign(
+    State(state): State<AppState>,
+    who: FirmOffice,
+    ApiJson(request): ApiJson<api::AssignmentInput>,
+) -> ApiResult<Json<api::AssignmentResult>> {
+    let (firm, person) = person_of(&state, &who, &request.person)?;
+    let day = Date::parse(&request.day).map_err(|_| Problem::invalid(explain::not_a_day()))?;
+    let (ids, street) = match (request.jobs, request.street) {
+        (Some(jobs), None) => (Some(jobs), None),
+        (None, Some(street)) => (None, Some(street)),
+        _ => return Err(Problem::invalid(explain::assignment_one_of())),
+    };
+    if ids.as_ref().is_some_and(|ids| ids.len() > MAX_ASSIGN_JOBS) {
+        return Err(too_many());
+    }
+    let mut faults = Vec::new();
+    if day < state.today() {
+        faults.push(Fault {
+            field: "/day".to_owned(),
+            code: "in-the-past".to_owned(),
+            sentence: explain::assignment_in_the_past(),
+        });
+    }
+    let now = state.clock.now();
+    let mut tx = tx::begin(&state.pool).await?;
+    // A street means its placed jobs that nobody has begun.
+    let rows = sqlx::query(
+        "SELECT j.id, j.state, j.job_type, j.catalog_version, j.not_before,
+                EXISTS (SELECT 1 FROM visit v WHERE v.job_id = j.id AND v.state = 'open') AS started
+         FROM job j
+         WHERE j.firm = $1
+           AND (($2::uuid[] IS NOT NULL AND j.id = ANY($2))
+             OR ($2::uuid[] IS NULL AND j.postcode = $3 AND j.street = $4 AND j.state = 'placed'
+                 AND NOT EXISTS (SELECT 1 FROM visit v WHERE v.job_id = j.id AND v.state = 'open')))
+         ORDER BY j.id FOR UPDATE OF j",
+    )
+    .bind(&who.firm)
+    .bind(&ids)
+    .bind(street.as_ref().map(|street| &street.postcode))
+    .bind(street.as_ref().map(|street| &street.street))
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut found: Vec<Uuid> = Vec::with_capacity(rows.len());
+    for row in &rows {
+        found.push(row.try_get("id")?);
+    }
+    // The faults name a job by its place in the request; a street has no places.
+    let order = ids.unwrap_or_else(|| found.clone());
+    let mut decided: Vec<(String, String)> = Vec::new();
+    let mut assigned: Vec<Uuid> = Vec::with_capacity(order.len());
+    for (index, id) in order.iter().enumerate() {
+        // A job of another firm is as unknown as one that does not exist.
+        let at = found.iter().position(|found| found == id);
+        let row = at
+            .and_then(|at| rows.get(at))
+            .ok_or_else(Problem::not_found)?;
+        if assigned.contains(id) {
+            continue;
+        }
+        assigned.push(*id);
+        let mut fault = |code: &str, sentence: String| {
+            faults.push(Fault {
+                field: format!("/jobs/{index}"),
+                code: code.to_owned(),
+                sentence,
+            });
+        };
+        if row.try_get::<String, _>("state")? != "placed" || row.try_get("started")? {
+            fault("not-open", explain::assignment_not_open());
+            continue;
+        }
+        let not_before: Option<String> = row.try_get("not_before")?;
+        if let Some(first) = not_before
+            .as_deref()
+            .and_then(day_of)
+            .filter(|first| day < *first)
+        {
+            fault("before-not-before", explain::assignment_before(first));
+        }
+        let kind: (String, String) = (row.try_get("job_type")?, row.try_get("catalog_version")?);
+        if decided.contains(&kind) {
+            continue;
+        }
+        let (catalog, job_type) = job_type_at(&state, &kind.1, &kind.0).await?;
+        let answer = decide(&catalog, &kind.0, firm, Some(person), day)?;
+        if !answer.eligible {
+            let detail = explain::person_not_eligible(&person.holder.name, &job_type.name, day);
+            return Err(not_eligible(detail, &answer));
+        }
+        decided.push(kind);
+    }
+    if !faults.is_empty() {
+        return Err(Problem::invalid(explain::assignment_refused()).faults(faults));
+    }
+    let monteur = monteur(&mut tx, &who.firm, person, now).await?;
+    sqlx::query(
+        "INSERT INTO assignment (job_id, monteur_id, day, assigned_at)
+         SELECT job_id, $2, $3, $4 FROM unnest($1::uuid[]) AS job_id
+         ON CONFLICT (job_id) DO UPDATE
+         SET monteur_id = EXCLUDED.monteur_id, day = EXCLUDED.day, assigned_at = EXCLUDED.assigned_at",
+    )
+    .bind(&assigned)
+    .bind(monteur)
+    .bind(sql_date(day))
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    tracing::info!(firm = who.firm, jobs = assigned.len(), "jobs assigned");
+    Ok(Json(api::AssignmentResult {
+        person: person.id.as_str().to_owned(),
+        name: person.holder.name.clone(),
+        day: day.iso(),
+        assigned: u32::try_from(assigned.len()).unwrap_or(u32::MAX),
+    }))
+}
+
+/// Takes jobs back from whoever they are assigned to, and ends a visit begun for one.
+#[utoipa::path(
+    post, path = "/api/v1/firm/assignments/remove", operation_id = "firm_unassign", tag = "firm",
+    request_body = api::UnassignRequest,
+    responses(
+        (status = 200, description = "The assignments are removed. A visit that was begun for one of the jobs is ended as not begun and counts as no attempt; `abandoned` says how many.", body = api::UnassignResult),
+        (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
+    ),
+    security(("bearer" = []))
+)]
+pub async fn firm_unassign(
+    State(state): State<AppState>,
+    who: FirmOffice,
+    ApiJson(request): ApiJson<api::UnassignRequest>,
+) -> ApiResult<Json<api::UnassignResult>> {
+    if request.jobs.len() > MAX_ASSIGN_JOBS {
+        return Err(too_many());
+    }
+    let mut tx = tx::begin(&state.pool).await?;
+    let found: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT j.id FROM job j WHERE j.firm = $1 AND j.id = ANY($2) ORDER BY j.id FOR UPDATE OF j",
+    )
+    .bind(&who.firm)
+    .bind(&request.jobs)
+    .fetch_all(&mut *tx)
+    .await?;
+    if request.jobs.iter().any(|id| !found.contains(id)) {
+        return Err(Problem::not_found());
+    }
+    // The office can always free a job: a visit whose Monteur cannot end it would
+    // hold the job for good.
+    let ended = visits::abandon_for_firm(&mut tx, state.clock.now(), &found, None).await?;
+    let removed = sqlx::query("DELETE FROM assignment WHERE job_id = ANY($1)")
+        .bind(&found)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    tx.commit().await?;
+    for visit in &ended {
+        visits::drop_photos(&state, *visit, &[]).await;
+    }
+    Ok(Json(api::UnassignResult {
+        removed: u32::try_from(removed).unwrap_or(u32::MAX),
+        abandoned: u32::try_from(ended.len()).unwrap_or(u32::MAX),
+    }))
+}

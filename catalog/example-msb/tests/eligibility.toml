@@ -1,0 +1,111 @@
+# „Darf er?" for the sample job type: one test per reason, and the orderings.
+
+[test.eligible-firm]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["elektrotechniker"], review = { by = "j.schmidt", on = 2026-11-02 } },
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2024-01-01, valid_until = 2027-12-31, review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+expect = { eligible = true }
+
+[test.eligible-firm-and-person]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["elektrotechniker"], review = { by = "j.schmidt", on = 2026-11-02 } },
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2024-01-01, valid_until = 2027-12-31, review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+person = [
+  { kind = "elektrofachkraft", issuer = "Elektro Meier GmbH", valid_from = 2025-06-01, scopes = ["niederspannung"], review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+expect = { eligible = true }
+
+[test.missing-register-entry]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["elektrotechniker"], review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+expect = { eligible = false, because = ["firm/installateurverzeichnis: nachweis-missing"] }
+
+[test.unreviewed-register-entry]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["elektrotechniker"], review = { by = "j.schmidt", on = 2026-11-02 } },
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2024-01-01, valid_until = 2027-12-31 },
+]
+expect = { eligible = false, because = ["firm/installateurverzeichnis: nachweis-not-reviewed"] }
+
+[test.register-entry-not-yet-valid]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["elektrotechniker"], review = { by = "j.schmidt", on = 2026-11-02 } },
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2027-02-01, review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+expect = { eligible = false, because = ["firm/installateurverzeichnis: nachweis-not-yet-valid"], from = 2027-02-01 }
+
+[test.expired-register-entry]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["elektrotechniker"], review = { by = "j.schmidt", on = 2026-11-02 } },
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2024-01-01, valid_until = 2026-12-31, review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+expect = { eligible = false, because = ["firm/installateurverzeichnis: nachweis-expired"] }
+
+[test.wrong-trade]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["installateur-heizungsbauer"], review = { by = "j.schmidt", on = 2026-11-02 } },
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2024-01-01, valid_until = 2027-12-31, review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+expect = { eligible = false, because = ["firm/handwerksrolle: nachweis-out-of-scope"] }
+
+[test.person-without-declaration]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["elektrotechniker"], review = { by = "j.schmidt", on = 2026-11-02 } },
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2024-01-01, valid_until = 2027-12-31, review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+person = []
+expect = { eligible = false, because = ["person/elektrofachkraft: nachweis-missing"] }
+
+[test.renewed-register-entry-counts]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["elektrotechniker"], review = { by = "j.schmidt", on = 2026-11-02 } },
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2024-01-01, valid_until = 2026-12-31, review = { by = "j.schmidt", on = 2026-11-02 } },
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2027-01-01, valid_until = 2029-12-31, review = { by = "j.schmidt", on = 2026-12-14 } },
+]
+expect = { eligible = true }
+
+[test.several-reasons-in-order]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "installateurverzeichnis", issuer = "Stadtwerke Musterstadt Netz", valid_from = 2024-01-01, valid_until = 2026-12-31, review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+person = [
+  { kind = "elektrofachkraft", issuer = "Elektro Meier GmbH", valid_from = 2027-03-01, scopes = ["niederspannung"], review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+expect = { eligible = false, because = [
+  "firm/handwerksrolle: nachweis-missing",
+  "firm/installateurverzeichnis: nachweis-expired",
+  "person/elektrofachkraft: nachweis-not-yet-valid",
+] }

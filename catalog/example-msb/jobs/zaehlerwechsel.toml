@@ -1,0 +1,84 @@
+name      = "Zählerwechsel Strom"
+result    = "device-change.v1"             # the shape of the result; the only one in this release
+attempts  = 2                              # optional, 1–9, default 1: the failed visit that ends the job
+prices    = ["done", "wasted-trip"]
+retention = "messgeraet-5"                 # messgeraet-5 | werk-2 | bauwerk-5
+
+[price_for]
+accepted     = "done"                      # the item an accepted job earns
+failed-visit = "wasted-trip"               # optional: the item a paid failed visit earns
+
+[[requires.firm]]
+nachweis = "handwerksrolle"
+scope    = "elektrotechniker"
+
+[[requires.firm]]
+nachweis = "installateurverzeichnis"
+
+[[requires.person]]
+nachweis = "elektrofachkraft"
+scope    = "niederspannung"
+
+[[step]]
+id    = "old-meter"
+label = "Alten Zähler ablesen"
+
+  [[step.capture]]
+  id     = "old-serial"
+  kind   = "scan"
+  label  = "Zählernummer scannen"
+  expect = "device.serial"                 # optional; the only fact in this release
+  fills  = "old.serial"                    # the field of the result this capture fills
+
+  [[step.capture]]
+  id    = "old-reading"
+  kind  = "reading"
+  label = "Zählerstand"
+  per   = "register"
+  fills = "old.readings"
+
+  [[step.capture]]
+  id     = "old-photo"
+  kind   = "photo"
+  label  = "Foto des alten Zählers"
+  checks = ["sharp"]                       # optional; vocabulary: sharp
+  fills  = "old.photo"
+
+[[step]]
+id    = "new-meter"
+label = "Neuen Zähler einbauen"
+
+  [[step.capture]]
+  id    = "new-serial"
+  kind  = "scan"
+  label = "Zählernummer scannen"
+  fills = "new.serial"
+
+  [[step.capture]]
+  id    = "new-reading"
+  kind  = "reading"
+  label = "Zählerstand"
+  per   = "register"
+  fills = "new.readings"
+
+  [[step.capture]]
+  id     = "new-photo"
+  kind   = "photo"
+  label  = "Foto des neuen Zählers"
+  checks = ["sharp"]
+  fills  = "new.photo"
+
+  [[step.capture]]
+  id      = "marks"
+  kind    = "choice"
+  label   = "Eichmarken und Plomben"
+  fills   = "seals"
+  options = [
+    { id = "intact",  label = "unversehrt" },
+    { id = "damaged", label = "beschädigt" },
+  ]
+
+# The registers of a job that names none; a job's own registers win.
+[[register]]
+code = "1.8.0"
+unit = "kWh"

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/de.fieldlink.statement.paid.json",
+  "title": "A statement was paid",
+  "description": "The day a sealed statement was paid was recorded. `subject` is the statement's id.",
+  "type": "object",
+  "properties": {
+    "statement_id": {
+      "type": "string",
+      "description": "The statement."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm's id."
+    },
+    "paid_on": {
+      "type": "string",
+      "format": "date",
+      "description": "The day it was paid, as recorded."
+    }
+  },
+  "required": [
+    "statement_id",
+    "firm",
+    "paid_on"
+  ]
+}

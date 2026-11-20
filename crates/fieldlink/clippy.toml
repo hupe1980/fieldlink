@@ -1,0 +1,18 @@
+# The domain crate is pure and deterministic. A hash-ordered collection would make
+# output order depend on a random seed, and ambient clock, environment or
+# filesystem access would make equal inputs give unequal answers.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order is random; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "iteration order is random; use BTreeSet" },
+]
+disallowed-methods = [
+    { path = "std::time::SystemTime::now", reason = "the evaluation date is a parameter" },
+    { path = "std::time::Instant::now", reason = "the evaluation date is a parameter" },
+    { path = "std::env::var", reason = "configuration is an input, not ambient state" },
+    { path = "std::fs::read", reason = "the library takes text; the CLI reads files" },
+    { path = "std::fs::read_to_string", reason = "the library takes text; the CLI reads files" },
+    { path = "time::OffsetDateTime::now_utc", reason = "the evaluation date is a parameter" },
+]
+
+# German domain terms read as words, not code.
+doc-valid-idents = ["..", "WebAssembly", "OBIS"]

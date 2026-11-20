@@ -1,0 +1,55 @@
+{
+  "index.html": {
+    "file": "assets/index.js",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_shared.js"
+    ],
+    "dynamicImports": [
+      "src/en.ts"
+    ]
+  },
+  "offer.html": {
+    "file": "assets/offer.js",
+    "src": "offer.html",
+    "isEntry": true,
+    "imports": [
+      "_shared.js"
+    ],
+    "dynamicImports": [
+      "src/en.ts"
+    ],
+    "css": [
+      "assets/offer.css"
+    ]
+  },
+  "einsatz.html": {
+    "file": "assets/einsatz.js",
+    "src": "einsatz.html",
+    "isEntry": true,
+    "imports": [
+      "_shared.js",
+      "_camera.js"
+    ],
+    "dynamicImports": [
+      "src/en.ts"
+    ]
+  },
+  "_shared.js": {
+    "file": "assets/shared.js",
+    "imports": [
+      "_camera.js"
+    ]
+  },
+  "_camera.js": {
+    "file": "assets/camera.js",
+    "imports": [
+      "_shared.js"
+    ]
+  },
+  "src/en.ts": {
+    "file": "assets/en.js",
+    "isDynamicEntry": true
+  }
+}

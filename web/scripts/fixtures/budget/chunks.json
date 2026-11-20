@@ -1,0 +1,10 @@
+{
+  "index.html": { "file": "assets/index.js", "src": "index.html", "isEntry": true, "imports": ["_shared.js"] },
+  "_shared.js": { "file": "assets/shared.js" },
+  "src/routes/desk.tsx?tsr-split=component": { "file": "assets/desk.js", "isDynamicEntry": true, "imports": ["_shared.js", "_shell.js"] },
+  "_shell.js": { "file": "assets/shell.js" },
+  "src/routes/desk/abnahme.tsx?tsr-split=component": { "file": "assets/abnahme.js", "isDynamicEntry": true, "imports": ["_shell.js", "_table.js"] },
+  "_table.js": { "file": "assets/table.js" },
+  "src/routes/desk/abrechnung/index.tsx?tsr-split=component": { "file": "assets/abrechnung.js", "isDynamicEntry": true, "imports": ["_table.js"] },
+  "src/routes/desk/abrechnung/$id.tsx?tsr-split=component": { "file": "assets/statement.js", "isDynamicEntry": true, "imports": ["_table.js"] }
+}

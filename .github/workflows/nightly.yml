@@ -1,0 +1,84 @@
+name: Lighthouse
+
+# Started by hand only (Actions → Run workflow), like every workflow here: no
+# schedule, so no run spends runner minutes unasked.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lighthouse:
+    name: Lighthouse of the Akte's screens and the verifier
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.94
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,zola@0.23.6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo fetch --locked
+      - run: just web-install
+      - run: cargo build -p fieldlinkd -p fieldlink-cli
+      - name: Start the service in development mode
+        run: |
+          just dev > fieldlinkd.log 2>&1 &
+          for _ in $(seq 90); do curl -fs http://127.0.0.1:8080/health/ready && exit 0; sleep 2; done
+          cat fieldlinkd.log; exit 1
+      # The road's data: the sample list, then a job to a sealed statement.
+      - name: Play the road
+        run: |
+          target/debug/fieldlink job import examples/musterstadt/liste.csv --server http://127.0.0.1:8080 || true
+          target/debug/fieldlink play --until sealed --json --server http://127.0.0.1:8080 > play.json
+      - name: Build and serve the docs site
+        run: |
+          just site
+          (cd site/public && python3 -m http.server 1111 > /dev/null 2>&1 &)
+      # The desk opens its development session itself; the firm's page takes a link
+      # key from the fragment.
+      - name: Lighthouse
+        run: |
+          job=$(node -p 'require("./play.json").job_id')
+          statement=$(node -p 'require("./play.json").statement_id')
+          firm=$(curl -fs 'http://127.0.0.1:8080/api/v1/dev/session?role=firm' | node -p 'JSON.parse(require("fs").readFileSync(0)).token')
+          cat > lighthouserc.json <<JSON
+          {
+            "ci": {
+              "collect": {
+                "numberOfRuns": 3,
+                "url": [
+                  "http://127.0.0.1:8080/desk/abnahme",
+                  "http://127.0.0.1:8080/desk/auftraege/$job/akte",
+                  "http://127.0.0.1:8080/desk/abrechnung/$statement",
+                  "http://127.0.0.1:8080/f/abrechnung/$statement#$firm",
+                  "http://127.0.0.1:1111/pruefen/"
+                ]
+              },
+              "assert": {
+                "assertions": {
+                  "categories:performance": ["error", { "minScore": 0.9 }],
+                  "largest-contentful-paint": ["error", { "maxNumericValue": 3000 }],
+                  "cumulative-layout-shift": ["error", { "maxNumericValue": 0.05 }]
+                }
+              },
+              "upload": { "target": "filesystem", "outputDir": "lighthouse" }
+            }
+          }
+          JSON
+          npx --yes @lhci/cli@0.14.0 autorun --config=lighthouserc.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse
+          path: |
+            lighthouse
+            fieldlinkd.log

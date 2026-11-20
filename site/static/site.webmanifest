@@ -1,0 +1,17 @@
+{
+  "name": "fieldlink",
+  "short_name": "fieldlink",
+  "description": "Hand contracted field work to the firms you trust. Every job can say who was allowed to do it, how we know it was done, and what is owed for it.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "browser",
+  "background_color": "#fbfcfd",
+  "theme_color": "#1b1e26",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

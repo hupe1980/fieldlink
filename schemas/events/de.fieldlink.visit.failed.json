@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/de.fieldlink.visit.failed.json",
+  "title": "A visit ended without the work",
+  "description": "A visit ended with an outcome. Whether the job goes on is in `final`. `subject` is the client's reference.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    },
+    "visit_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The visit."
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Which visit of the job it is."
+    },
+    "attempts_allowed": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The failed visit that ends a job of this type."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm's id."
+    },
+    "firm_name": {
+      "type": "string",
+      "description": "The firm's name."
+    },
+    "outcome": {
+      "type": "object",
+      "description": "Why the visit ended without the work.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable code.",
+          "enum": [
+            "no-access",
+            "nobody-home",
+            "finding",
+            "aborted"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ]
+    },
+    "reason": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The outcome's reason; `null` for an outcome without reasons.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable code.",
+          "enum": [
+            "room-locked",
+            "meter-blocked",
+            "access-refused",
+            "cabinet-not-compliant",
+            "installation-damaged",
+            "wrong-device",
+            "unsafe",
+            "material-missing",
+            "other"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ]
+    },
+    "responsible": {
+      "type": "object",
+      "description": "Who is responsible. It follows from outcome and reason.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable code.",
+          "enum": [
+            "customer",
+            "firm",
+            "client",
+            "nobody"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ]
+    },
+    "photo": {
+      "type": "boolean",
+      "description": "Whether the outcome has a photo."
+    },
+    "final": {
+      "type": "boolean",
+      "description": "Whether this failed visit ended the job."
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the visit ended, by the service's clock."
+    }
+  },
+  "required": [
+    "job_id",
+    "visit_id",
+    "attempt",
+    "attempts_allowed",
+    "firm",
+    "firm_name",
+    "outcome",
+    "reason",
+    "responsible",
+    "photo",
+    "final",
+    "ended_at"
+  ]
+}

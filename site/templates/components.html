@@ -1,0 +1,65 @@
+{#- Components (Zola 0.23), for templates and for Markdown:
+    {{ <screenshot name="import-check" alt="…" caption="…" /> }}
+    A component sees only its arguments. -#}
+
+{#- A product screenshot from static/screenshots/<name>.png and <name>-dark.png.
+    The page shows a WebP rendition in the reader's colour scheme; the link leads
+    to the full-size PNG, and static/js/lightbox.js opens it in a <dialog> instead.
+    `caption` is HTML, so German UI text in it can carry lang="de". `width` is the
+    width of the rendition in pixels, about twice the width it is shown at. -#}
+{%- component screenshot(name, alt, caption="", width=1440, eager=false) -%}
+{%- set light_path = "screenshots/" ~ name ~ ".png" -%}
+{%- set dark_path = "screenshots/" ~ name ~ "-dark.png" -%}
+{%- set light = resize_image(path=light_path, width=width, op="fit_width", format="webp", quality=80) -%}
+{%- set dark = resize_image(path=dark_path, width=width, op="fit_width", format="webp", quality=80) -%}
+{%- set full = get_image_metadata(path=light_path) -%}
+<figure class="shot{% if full.height > full.width %} tall{% endif %}">
+  <a class="shot-link" href="{{ get_url(path=light_path) | safe }}" data-lightbox data-dark="{{ get_url(path=dark_path) | safe }}" data-width="{{ full.width }}" data-height="{{ full.height }}">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="{{ dark.url | safe }}" type="image/webp">
+      <img src="{{ light.url | safe }}" width="{{ light.width }}" height="{{ light.height }}" alt="{{ alt }}"{% if not eager %} loading="lazy"{% endif %} decoding="async">
+    </picture>
+    <span class="shot-zoom"><span>Enlarge</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="i-line" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></span>
+  </a>
+  {%- if caption %}
+  <figcaption>{{ caption | safe }}</figcaption>
+  {%- endif %}
+</figure>
+{%- endcomponent screenshot -%}
+
+{#- The group a docs page is listed under: its own `extra.group`, else the group
+    of the docs section's `extra.groups` that names its slug, else the section's
+    `extra.default_group`. Prints the name. -#}
+{%- component doc_group(p, docs) -%}
+{%- set_global found = docs.extra.default_group | default(value="More") -%}
+{%- if p.extra.group -%}
+  {%- set_global found = p.extra.group -%}
+{%- else -%}
+  {%- for g in docs.extra.groups | default(value=[]) -%}
+    {%- if g.pages and p.slug in g.pages -%}{%- set_global found = g.name -%}{%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+{{- found -}}
+{%- endcomponent doc_group -%}
+
+{#- The names of the groups that have a page, in reading order: those the
+    section lists first, then any other in the order of the pages' weights.
+    Prints them as "|A|B|": split at "|" and skip the empty parts. -#}
+{%- component doc_group_names(docs) -%}
+{%- set_global used = "|" -%}
+{%- for p in docs.pages -%}
+  {%- set g %}{{ <doc_group p={p} docs={docs} /> }}{% endset -%}
+  {%- set key = "|" ~ g ~ "|" -%}
+  {%- if key not in used -%}{%- set_global used = used ~ g ~ "|" -%}{%- endif -%}
+{%- endfor -%}
+{%- set_global names = "|" -%}
+{%- for g in docs.extra.groups | default(value=[]) -%}
+  {%- set key = "|" ~ g.name ~ "|" -%}
+  {%- if key in used and key not in names -%}{%- set_global names = names ~ g.name ~ "|" -%}{%- endif -%}
+{%- endfor -%}
+{%- for g in used | split(pat="|") -%}
+  {%- set key = "|" ~ g ~ "|" -%}
+  {%- if g and key not in names -%}{%- set_global names = names ~ g ~ "|" -%}{%- endif -%}
+{%- endfor -%}
+{{- names -}}
+{%- endcomponent doc_group_names -%}

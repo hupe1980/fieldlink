@@ -1,0 +1,35 @@
+/* The offer: one column for a phone, as high as the screen. The content scrolls
+   above the answer at the thumb, which never lies over it. */
+/* The build may link this sheet before the shared one; the layers keep their order either way,
+   so the reset in `base` never undoes a component's padding or border. */
+@layer theme, base, components, utilities;
+@layer components {
+  .offer { width: min(100%, var(--column)); margin-inline: auto; height: calc(100dvh - var(--offset, 0rem)); display: flex; flex-direction: column; }
+  .offer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: var(--space-4); padding: var(--space-5) var(--gutter) var(--space-7); display: flex; flex-direction: column; }
+  .offer-body > * { flex: none; }
+  .offer .from-name { font-size: var(--text-s); font-weight: 600; color: var(--ink-soft); margin: 0 0 var(--space-5); display: flex; align-items: center; gap: var(--space-2); }
+  .offer h1 { margin: 0; font-size: 2rem; font-weight: 720; letter-spacing: -0.025em; }
+  .offer .sub { margin: var(--space-2) 0 0; font-size: var(--text-l); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .offer .part { margin-top: var(--space-5); padding-top: var(--space-5); border-top: var(--hairline) solid var(--line); }
+  .offer .part > h2 { margin: 0 0 var(--space-2); font-size: var(--text-s); font-weight: 600; color: var(--ink-soft); letter-spacing: 0; }
+  .offer .prices dt { font-size: var(--text-xl); }
+  .offer .term { margin: var(--space-3) 0 0; }
+  .offer .decide {
+    flex: none; padding: var(--space-3) var(--gutter) calc(var(--space-3) + env(safe-area-inset-bottom));
+    border-top: var(--hairline) solid var(--line);
+  }
+  .offer .deadline { margin: 0 0 var(--space-2); font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; }
+  .offer .decline { margin-top: var(--space-7); padding-top: var(--space-4); border-top: var(--hairline) solid var(--line); display: grid; justify-items: center; gap: var(--space-1); }
+  .offer .outcome { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-l); font-weight: 680; margin: var(--space-5) 0 0; }
+  .offer .outcome .icon { width: var(--icon-l); height: var(--icon-l); }
+  .offer .outcome.yes .icon { color: var(--yes); }
+  .offer .outcome.mark .icon { color: var(--warn); }
+  .offer .gone { margin: auto var(--gutter); text-align: center; font-size: var(--text-l); font-weight: 650; }
+  .street-jobs { margin-top: var(--space-5); }
+  .street-jobs h2 { margin: 0; font-size: var(--text-l); position: sticky; inset-block-start: 0; background: var(--bg); padding: var(--space-2) 0; border-bottom: var(--hairline) solid var(--line); display: flex; justify-content: space-between; gap: var(--space-3); align-items: baseline; }
+  .street-jobs h2 small { font-size: var(--text-s); font-weight: 400; color: var(--ink-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .street-jobs ul { list-style: none; margin: 0; padding: 0; }
+  .street-jobs li { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: 0 var(--space-3); padding: var(--space-3) 0; border-bottom: var(--hairline) solid var(--line); }
+  .street-jobs .hn { font-weight: 700; font-size: var(--text-l); font-variant-numeric: tabular-nums; line-height: 1.3; }
+  .street-jobs .meta { color: var(--ink-soft); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+}

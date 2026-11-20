@@ -1,0 +1,12 @@
+{#- The list is written twice: a sidebar for wide screens and a folded copy for
+    narrow ones, so that a phone shows the page first. Only an attribute opens a
+    <details>, and no page needs a script for it. #}
+<nav class="docnav side" aria-label="Documentation">
+  {% include "docs/navlist.html" %}
+</nav>
+<nav class="docnav fold" aria-label="Documentation">
+  <details>
+    <summary>All pages</summary>
+    {% include "docs/navlist.html" %}
+  </details>
+</nav>

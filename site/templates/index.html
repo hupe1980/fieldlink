@@ -1,0 +1,645 @@
+{% extends "base.html" %}
+
+{% block body_class %}home{% endblock %}
+
+{% block scripts %}<script defer src="{{ get_url(path='js/enhance.js', cachebust=true) | safe }}"></script>
+<script defer src="{{ get_url(path='js/lightbox.js', cachebust=true) | safe }}"></script>{% endblock %}
+
+{% block structured_data %}
+{%- set home = get_url(path="@/_index.md") -%}
+{%- set search_target = get_url(path="@/docs/_index.md") ~ "?q={search_term_string}" -%}
+{%- set site_id = home ~ "#website" -%}
+{%- set app_id = home ~ "#software" -%}
+{%- set author_url = "https://github.com/" ~ config.extra.author -%}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": {{ site_id | json_encode() | safe }},
+      "url": {{ home | json_encode() | safe }},
+      "name": {{ config.title | json_encode() | safe }},
+      "description": {{ config.description | json_encode() | safe }},
+      "inLanguage": "en",
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": { "@type": "EntryPoint", "urlTemplate": {{ search_target | json_encode() | safe }} },
+        "query-input": "required name=search_term_string"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": {{ app_id | json_encode() | safe }},
+      "name": {{ config.title | json_encode() | safe }},
+      "description": {{ config.description | json_encode() | safe }},
+      "url": {{ home | json_encode() | safe }},
+      "image": {{ get_url(path=config.extra.og_image) | json_encode() | safe }},
+      "applicationCategory": "BusinessApplication",
+      "applicationSubCategory": "Field service",
+      "operatingSystem": "Linux, macOS, Windows, any browser with WebAssembly",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+      "license": "https://spdx.org/licenses/MIT.html",
+      "author": { "@type": "Person", "name": {{ config.extra.author | json_encode() | safe }}, "url": {{ author_url | json_encode() | safe }} }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": {{ config.title | json_encode() | safe }},
+      "description": "A catalogue of job types that its author tests like code, and two decisions about a contracted field job that say why.",
+      "codeRepository": {{ config.extra.repository | json_encode() | safe }},
+      "programmingLanguage": "Rust",
+      "runtimePlatform": "WebAssembly",
+      "license": "https://spdx.org/licenses/MIT.html",
+      "targetProduct": { "@id": {{ app_id | json_encode() | safe }} },
+      "author": { "@type": "Person", "name": {{ config.extra.author | json_encode() | safe }}, "url": {{ author_url | json_encode() | safe }} }
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+{% include "icons.html" %}
+{%- set playground = get_url(path="@/playground.md") -%}
+{%- set docs = get_url(path="@/docs/_index.md") -%}
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <p class="eyebrow">Open source · contracted field work in Germany</p>
+      <h1>Hand contracted field work to the firms you trust.</h1>
+      <p class="lede">
+        Every job can say who was allowed to do it, how we know it was done, and
+        what is owed for it.
+      </p>
+      <p class="hero-what">
+        fieldlink is for utilities and metering operators that pass meter
+        exchanges and similar jobs to craft firms. Today it answers the first two
+        questions, each with its reasons.
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="{{ playground | safe }}">Open the playground</a>
+        <a class="btn" href="{{ docs | safe }}">Read the docs</a>
+      </div>
+      <p class="cta-note">Nothing to install. The decisions run in your browser tab.</p>
+    </div>
+
+    {#- Both answers of each question are on the page; the checked radio button
+        chooses which one shows. The sentences are what the command line prints. #}
+    <div class="file" role="group" aria-labelledby="file-h">
+      <header class="file-head">
+        <p id="file-h" class="file-title"><span class="sr-only">Sample job: </span><span lang="de">Zählerwechsel Strom</span></p>
+        <p class="file-meta"><span lang="de">Elektro Meier GmbH · Kemal Aydın</span></p>
+        <p class="file-version"><span class="sr-only">Catalogue version </span><code>9b70e7943c9c</code></p>
+      </header>
+
+      <section class="ask" aria-labelledby="ask-eligible-h">
+        <div class="ask-head">
+          <h2 id="ask-eligible-h" lang="de">Darf er?</h2>
+          <fieldset class="seg">
+            <legend class="sr-only">The day asked about</legend>
+            <label><input class="pick-a" type="radio" name="day"><span class="num">12.01.2027</span></label>
+            <label><input class="pick-b" type="radio" name="day" checked><span class="num">12.01.2028</span></label>
+          </fieldset>
+        </div>
+        <div class="verdict show-a" data-state="yes" lang="de">
+          <p class="verdict-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-yes"/></svg>
+            <span>Ja</span>
+          </p>
+        </div>
+        <div class="verdict show-b" data-state="no" lang="de">
+          <p class="verdict-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-no"/></svg>
+            <span>Nein</span>
+          </p>
+          <ul class="sentences">
+            <li>Der <span lang="de">Nachweis</span> ‚Eintrag im <span lang="de">Installateurverzeichnis</span>‘ ist am <span class="num">31.12.2027</span> abgelaufen.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="ask" aria-labelledby="ask-complete-h">
+        <div class="ask-head">
+          <h2 id="ask-complete-h" lang="de">Ist es fertig?</h2>
+          <fieldset class="seg">
+            <legend class="sr-only">The visit asked about</legend>
+            <label><input class="pick-a" type="radio" name="visit"><span>Full visit</span></label>
+            <label><input class="pick-b" type="radio" name="visit" checked><span>Three gaps</span></label>
+          </fieldset>
+        </div>
+        <div class="verdict show-a" data-state="yes" lang="de">
+          <p class="verdict-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-yes"/></svg>
+            <span>Fertig</span>
+          </p>
+        </div>
+        <div class="verdict show-b" data-state="open" lang="de">
+          <p class="verdict-head">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-open"/></svg>
+            <span>Noch nicht fertig</span>
+          </p>
+          <ol class="sentences">
+            <li>Alten Zähler ablesen: Die gescannte Zählernummer passt nicht zum Auftrag.</li>
+            <li>Alten Zähler ablesen: ‚Zählerstand‘ fehlt für Zählwerk <span class="num">1.8.2</span>.</li>
+            <li>Neuen Zähler einbauen: ‚Foto des neuen Zählers‘ ist unscharf.</li>
+          </ol>
+        </div>
+      </section>
+
+      <p class="file-foot">
+        Recorded from <code>fieldlink eligible</code> and <code>fieldlink complete</code>
+        on the sample catalogue. <a href="{{ playground | safe }}">Change the inputs yourself</a>
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="band questions" aria-labelledby="questions-h">
+  <div class="wrap">
+    <header class="band-head">
+      <h2 id="questions-h">Three questions about every job</h2>
+      <p class="section-lede">
+        A utility has work that only happens at somebody's house, and most of it
+        is done by another firm's employees. An <span lang="de">Auftrag</span>,
+        one such job, should be able to answer these.
+      </p>
+    </header>
+    <ol class="trio">
+      <li>
+        <p class="trio-n" aria-hidden="true">01</p>
+        <h3>Who was allowed to do it</h3>
+        <p class="trio-q" lang="de">„Darf er?“</p>
+        <p>
+          May this firm and this <span lang="de">Monteur</span>, the fitter on
+          site, do this job on this day? A job type names each
+          <span lang="de">Nachweis</span> it requires: a dated proof of a
+          qualification, such as an entry in the <span lang="de">Handwerksrolle</span>. The answer is
+          yes, or no with one sentence for each that is missing, unreviewed,
+          expired or out of scope.
+        </p>
+        <p class="state" data-state="yes">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-yes"/></svg>
+          Works today
+        </p>
+      </li>
+      <li>
+        <p class="trio-n" aria-hidden="true">02</p>
+        <h3>How we know it was done</h3>
+        <p class="trio-q" lang="de">„Ist es fertig?“</p>
+        <p>
+          Is the evidence of the visit complete? Every missing reading, wrong
+          meter number and unsharp photo is named in the order of the steps. The
+          <span lang="de">Monteur</span> fixes it in the cellar, not next week.
+        </p>
+        <p class="state" data-state="yes">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-yes"/></svg>
+          Works today
+        </p>
+      </li>
+      <li>
+        <p class="trio-n" aria-hidden="true">03</p>
+        <h3>What is owed for it</h3>
+        <p class="trio-q">The statement</p>
+        <p>
+          What does the client owe the firm for exactly this outcome, a wasted
+          trip included? A job type already names its price items. Nothing
+          computes a statement from them yet.
+        </p>
+        <p class="state" data-state="open">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-open"/></svg>
+          Not built yet
+        </p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="band screens" aria-labelledby="screens-h">
+  <div class="wrap">
+    <header class="band-head">
+      <h2 id="screens-h">From a spreadsheet to the result</h2>
+      <p class="section-lede">
+        The screens for daily work, as they run on sample data. The service
+        behind them stores the jobs, sends the offer and takes the result.
+      </p>
+    </header>
+    <ol class="story">
+      <li>
+        <div class="story-text">
+          <p class="story-n" aria-hidden="true">1</p>
+          <h3>The coordinator's list becomes jobs</h3>
+          <p>
+            A rollout starts as a spreadsheet. The coordinator drops it in, maps
+            the columns once, and reads the check before anything is stored: how
+            many rows are ready, and one sentence for each row that is not.
+          </p>
+        </div>
+        {{ <screenshot
+          name="import-check"
+          alt="The import check of the coordinator's screen. A headline says 37 of 40 rows are ready and 3 need attention. Below it, three errors each name the row, the column and the value: a postcode with four digits, the date 31.02.2027 that does not exist, and a missing order number. Buttons import the 37 jobs or download the list of errors."
+          caption="The import check. <span lang=\"de\">„37 von 40 Zeilen sind bereit. 3 Zeilen brauchen dich.“</span> Each error names its row, its column and the value." /> }}
+      </li>
+      <li>
+        <div class="story-text">
+          <p class="story-n" aria-hidden="true">2</p>
+          <h3>Jobs become a <span lang="de">Paket</span> for one firm</h3>
+          <p>
+            A <span lang="de">Paket</span> is a batch of jobs in neighbouring
+            streets, proposed for one contracted firm. Before it is offered, the
+            page answers whether that firm may do the work on the due date.
+          </p>
+        </div>
+        {{ <screenshot
+          name="paket"
+          alt="A Paket's page on the coordinator's screen: 36 meter exchanges for Elektro Meier GmbH in postcodes 48143 to 48149, due by 31.01.2027. A table lists 14 streets with the number of jobs in each. A panel headed Darf die Firma? shows a green check and Ja, checked for 31.01.2027, above the button Abrufen, which calls the Paket off."
+          caption="A <span lang=\"de\">Paket</span> of 36 meter exchanges in 14 streets. <span lang=\"de\">„Darf die Firma?“ „Ja“</span>, checked for the day the work is due." /> }}
+      </li>
+      <li>
+        <div class="story-text">
+          <p class="story-n" aria-hidden="true">3</p>
+          <h3>The firm answers on a phone</h3>
+          <p>
+            The firm gets a link, not an account to set up. The page shows the
+            whole offer: how many jobs, where, the price for a finished job and
+            for a <span lang="de">Fehlfahrt</span>, a wasted trip, and the day an
+            answer is due. One button accepts it.
+          </p>
+        </div>
+        {{ <screenshot
+          name="offer"
+          width={640}
+          alt="The firm's offer page on a phone, sent by Stadtwerke Musterstadt: 36 meter exchanges in postcodes 48143 to 48149, due by 31.01.2027. It states 38,50 € per finished job, 12,00 € per wasted trip and payment 14 days after the weekly statement, lists the first four streets, and ends with the answer deadline and one button, Paket annehmen."
+          caption="The offer as the firm sees it. <span lang=\"de\">„38,50 € je erledigtem Auftrag“, „12,00 € je Fehlfahrt“</span>, and one button: <span lang=\"de\">„Paket annehmen“</span>." /> }}
+      </li>
+      <li>
+        <div class="story-text">
+          <p class="story-n" aria-hidden="true">4</p>
+          <h3>The <span lang="de">Monteur</span> records the exchange</h3>
+          <p>
+            <span lang="de">Einsatz</span> is a page on the
+            <span lang="de">Monteur</span>'s phone, opened by a link. It leads
+            through the job one capture at a time: scan the meter, type the
+            reading, take the photo. The phone measures the picture before the
+            shutter, and the service measures the photo that is sent.
+          </p>
+        </div>
+        {{ <screenshot
+          name="einsatz-capture"
+          width={640}
+          alt="Einsatz on a phone, the step Foto des alten Zählers, 3 of 7 for reading the old meter. The camera shows a meter's plate with its register and a code. Under the picture a line says Scharf with the measure beside it, and a bar is filled far past a mark that stands for the threshold of 100. One button at the bottom: Foto aufnehmen."
+          caption="The photo of the old meter. <span lang=\"de\">„Scharf.“</span>, and the bar is past the mark of the threshold." /> }}
+      </li>
+      <li>
+        <div class="story-text">
+          <p class="story-n" aria-hidden="true">5</p>
+          <h3>The result is back with the coordinator</h3>
+          <p>
+            A finished visit leaves as a signed event and a result document. The
+            job's page shows the visit as it was recorded: who did it, each value
+            and each photo with its measure.
+          </p>
+        </div>
+        {{ <screenshot
+          name="job-visit"
+          alt="A job's page on the coordinator's screen at its visit: visit 1 on 19.11.2026 by Elektro Meier GmbH, carried out by Jonas Keller, submitted. A table of evidence lists each step with its value: the old meter's number as scanned, its reading, its photo with the sharpness measure, the new meter's number as typed, its reading and its photo."
+          caption="The visit on the job's page: every capture with its value and photo." /> }}
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="band how" aria-labelledby="how-h">
+  <div class="wrap">
+    <header class="band-head">
+      <h2 id="how-h">A job type is a file you can test</h2>
+      <p class="section-lede">
+        Both answers read a catalogue: a directory of plain text files that its
+        author reviews as a diff and tests like code. This part works today.
+      </p>
+    </header>
+    <ol class="steps">
+      <li>
+        <div class="step-text">
+          <p class="story-n" aria-hidden="true">1</p>
+          <h3>Write what the job requires</h3>
+          <p>
+            Which <span lang="de">Nachweise</span> the firm and the <span lang="de">Monteur</span> need, the steps of the
+            visit, and what each step captures. This is the start of the sample,
+            a <span lang="de">Zählerwechsel</span>: a meter exchange. An unknown
+            key is an error with its line, so a typo never changes a rule
+            silently.
+          </p>
+          <p><a href="{{ get_url(path='@/docs/catalogue.md') | safe }}">The catalogue format</a></p>
+        </div>
+        <figure class="code">
+          <figcaption><code>catalog/example-msb/jobs/zaehlerwechsel.toml</code></figcaption>
+{% set code1 %}
+```toml
+name      = "Zählerwechsel Strom"
+result    = "device-change.v1"             # the shape of the result; the only one in this release
+attempts  = 2                              # optional, 1–9, default 1: the failed visit that ends the job
+prices    = ["done", "wasted-trip"]
+retention = "messgeraet-5"                 # messgeraet-5 | werk-2 | bauwerk-5
+
+[[requires.firm]]
+nachweis = "handwerksrolle"
+scope    = "elektrotechniker"
+
+[[requires.firm]]
+nachweis = "installateurverzeichnis"
+
+[[requires.person]]
+nachweis = "elektrofachkraft"
+scope    = "niederspannung"
+
+[[step]]
+id    = "old-meter"
+label = "Alten Zähler ablesen"
+
+  [[step.capture]]
+  id     = "old-serial"
+  kind   = "scan"
+  label  = "Zählernummer scannen"
+  expect = "device.serial"                 # optional; the only fact in this release
+  fills  = "old.serial"                    # the field of the result this capture fills
+```
+{% endset %}{{ code1 | markdown | safe }}
+        </figure>
+      </li>
+      <li>
+        <div class="step-text">
+          <p class="story-n" aria-hidden="true">2</p>
+          <h3>Pin the answers you rely on</h3>
+          <p>
+            A golden test sits beside the job type. It states the inputs of one
+            question and the answer its author expects. Here the firm has no
+            entry in the <span lang="de">Installateurverzeichnis</span>, so the answer must be no, for
+            exactly that reason.
+          </p>
+          <p><a href="{{ get_url(path='@/docs/golden-tests.md') | safe }}">Golden tests</a></p>
+        </div>
+        <figure class="code">
+          <figcaption><code>catalog/example-msb/tests/eligibility.toml</code></figcaption>
+{% set code2 %}
+```toml
+[test.missing-register-entry]
+job  = "zaehlerwechsel"
+ask  = "eligible"
+on   = 2027-01-12
+firm = [
+  { kind = "handwerksrolle", issuer = "HWK Münster", valid_from = 2019-03-01, scopes = ["elektrotechniker"], review = { by = "j.schmidt", on = 2026-11-02 } },
+]
+expect = { eligible = false, because = ["firm/installateurverzeichnis: nachweis-missing"] }
+```
+{% endset %}{{ code2 | markdown | safe }}
+        </figure>
+      </li>
+      <li>
+        <div class="step-text">
+          <p class="story-n" aria-hidden="true">3</p>
+          <h3>Check them with one command</h3>
+          <p>
+            <code>catalog check</code> compiles the catalogue and runs every
+            test. The twelve hex digits are the catalogue's version, derived
+            from its content; every answer names the version it was decided
+            under. When a rule changes, the tests that now answer differently
+            say so before a job does.
+          </p>
+          <p><a href="{{ get_url(path='@/docs/cli.md') | safe }}">The command line</a></p>
+        </div>
+        <figure class="code term">
+          <figcaption>Terminal</figcaption>
+{% set code3 %}
+```text
+$ fieldlink catalog check catalog/example-msb
+Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23 Tests bestanden.
+```
+{% endset %}{{ code3 | markdown | safe }}
+        </figure>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="band who" aria-labelledby="who-h">
+  <div class="wrap">
+    <header class="band-head">
+      <h2 id="who-h">Who it is for</h2>
+    </header>
+    <div class="cols">
+      <article>
+        <p class="role">A utility's coordinator</p>
+        <h3>Know before you assign, and after the visit</h3>
+        <p>
+          You hand meter exchanges to firms under a framework contract. You
+          learn whether a firm and its <span lang="de">Monteur</span> hold what the job needs on that
+          day, and which evidence of a visit is missing, in sentences you can
+          forward as they are.
+        </p>
+      </article>
+      <article>
+        <p class="role">A contracted craft firm</p>
+        <h3>A reason, not a rejection</h3>
+        <p>
+          You are told which <span lang="de">Nachweis</span> is missing or has run out, and from which
+          day the answer changes. Your <span lang="de">Monteur</span> sees what is still missing while
+          he is on site. You pay nothing, and nobody scores you.
+        </p>
+      </article>
+      <article>
+        <p class="role">A developer on the client's side</p>
+        <h3>A function, not a platform</h3>
+        <p>
+          A Rust library without I/O, a command line whose exit status is the
+          verdict, JSON with a fixed field order and a WebAssembly build. Each
+          reason has a code for your program and a sentence for a person.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band nots" aria-labelledby="nots-h">
+  <div class="wrap">
+    <header class="band-head">
+      <h2 id="nots-h">What it is not</h2>
+    </header>
+    <ul class="notlist">
+      <li>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-no"/></svg>
+        <div>
+          <h3>Not a marketplace</h3>
+          <p>No firm is listed, ranked or auctioned. You work with the firms you already have under contract.</p>
+        </div>
+      </li>
+      <li>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-no"/></svg>
+        <div>
+          <h3>Not a dispatch tool</h3>
+          <p>It plans no routes and no shifts. The firm schedules its own people, as its contract says.</p>
+        </div>
+      </li>
+      <li>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-no"/></svg>
+        <div>
+          <h3>No scoring</h3>
+          <p>Nobody is tracked and nobody is rated. An answer is about one job on one day.</p>
+        </div>
+      </li>
+      <li>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-no"/></svg>
+        <div>
+          <h3>No fee on the firm</h3>
+          <p>The software is open source, and a firm never pays to receive work.</p>
+        </div>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="band proof" aria-labelledby="proof-h">
+  <div class="wrap">
+    <header class="band-head">
+      <h2 id="proof-h">Four principles, and how to check each</h2>
+    </header>
+    <dl class="proofs">
+      <div>
+        <dt>Pure and deterministic</dt>
+        <dd>
+          The library reads no clock, no file and no network, and uses no float.
+          The day asked about is an argument. Equal inputs give the same bytes
+          natively and in the browser.
+          <span class="proof-check">Check it: <code>just parity</code> compares both builds, <code>just purity</code> guards the rest.</span>
+        </dd>
+      </div>
+      <div>
+        <dt>Every answer explains itself</dt>
+        <dd>
+          A no carries one sentence and one code for each reason, in a fixed
+          order, and the version of the catalogue it was decided under.
+          <span class="proof-check">Check it: add <code>--json</code> to either question.</span>
+        </dd>
+      </div>
+      <div>
+        <dt>Standalone</dt>
+        <dd>
+          fieldlink needs no other product. A catalogue is a directory of TOML
+          files, the records are JSON, and the screens start from a spreadsheet.
+          <span class="proof-check">Check it: the sample in <code>catalog/example-msb</code> is everything the commands read.</span>
+        </dd>
+      </div>
+      <div>
+        <dt>Open source</dt>
+        <dd>
+          Licensed under MIT or Apache-2.0, at your option. The decisions, the
+          command line, the playground and this site are in one repository.
+          <span class="proof-check">Check it: <a href="{{ config.extra.repository }}" rel="noopener">read the source on GitHub</a>.</span>
+        </dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section class="band status" aria-labelledby="status-h">
+  <div class="wrap">
+    <header class="band-head">
+      <h2 id="status-h">Status</h2>
+      <p class="section-lede">
+        fieldlink is young. This is what exists and what is not there.
+      </p>
+    </header>
+    <div class="status-grid">
+      <article>
+        <h3 class="state" data-state="yes">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-yes"/></svg>
+          Works today
+        </h3>
+        <ul>
+          <li>A catalogue of job types with golden tests and one command that checks them.</li>
+          <li><span lang="de">„Darf er?“</span> and <span lang="de">„Ist es fertig?“</span>, each answered with reasons.</li>
+          <li>A Rust library, the <code>fieldlink</code> command line and the playground.</li>
+        </ul>
+      </article>
+      <article>
+        <h3 class="state" data-state="yes">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-yes"/></svg>
+          Works today: the service
+        </h3>
+        <ul>
+          <li>Jobs arrive over REST or as a spreadsheet, with a check that stores nothing.</li>
+          <li>Frameworks name the firm for a postcode. A <span lang="de">Paket</span> is offered by e-mail and taken from a link.</li>
+          <li>The firm assigns jobs to its <span lang="de">Monteure</span> from a workspace; a <span lang="de">Monteur</span> does the visit in his phone's browser.</li>
+          <li>Photos are measured for sharpness on the phone and again by the service. A visit that cannot be done ends with a reason and the party responsible.</li>
+          <li>A result document for every finished job, and an event for every change, read or sent as a signed webhook.</li>
+        </ul>
+      </article>
+      <article>
+        <h3 class="state" data-state="none">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-open"/></svg>
+          Not there yet
+        </h3>
+        <ul>
+          <li>Offline use: the visit needs a connection.</li>
+          <li>Appointments with the customer, and letters.</li>
+          <li>Acceptance of the result by the client, and the statement, which answers the third question.</li>
+          <li>A sealed record of the job, and sign-in over OIDC.</li>
+        </ul>
+      </article>
+    </div>
+
+    <div class="quick">
+      <div class="quick-text">
+        <h3 id="quick-start">Quick start</h3>
+        <p>
+          You need a Rust toolchain. Clone the repository, install the command,
+          then run these three from the repository root. What it prints is
+          German, because a coordinator and a <span lang="de">Monteur</span> read it.
+        </p>
+{% set code4 %}
+```sh
+git clone https://github.com/hupe1980/fieldlink
+cd fieldlink
+cargo install --path crates/fieldlink-cli
+```
+{% endset %}{{ code4 | markdown | safe }}
+        <p><a href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Getting started, in five minutes</a></p>
+      </div>
+      <figure class="code term">
+        <figcaption>Terminal</figcaption>
+{% set code5 %}
+```text
+$ fieldlink catalog check catalog/example-msb
+Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23 Tests bestanden.
+
+$ fieldlink eligible catalog/example-msb --job zaehlerwechsel \
+    --parties catalog/example-msb/parties.json --on 2028-01-12 --person  # exit 1
+Nein:
+Der Nachweis ‚Eintrag im Installateurverzeichnis‘ ist am 31.12.2027 abgelaufen.
+
+$ fieldlink complete catalog/example-msb --job zaehlerwechsel \
+    --facts catalog/example-msb/facts.json --evidence catalog/example-msb/evidence-open.json  # exit 1
+Noch nicht fertig:
+Alten Zähler ablesen: Die gescannte Zählernummer passt nicht zum Auftrag.
+Alten Zähler ablesen: ‚Zählerstand‘ fehlt für Zählwerk 1.8.2.
+Neuen Zähler einbauen: ‚Foto des neuen Zählers‘ ist unscharf.
+```
+{% endset %}{{ code5 | markdown | safe }}
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="closing" aria-labelledby="closing-h">
+  <div class="wrap">
+    <h2 id="closing-h">Try it on the sample job</h2>
+    <p class="section-lede">Edit the job type, fill in the visit as the <span lang="de">Monteur</span> would, and read both answers.</p>
+    <div class="cta">
+      <a class="btn primary" href="{{ playground | safe }}">Open the playground</a>
+      <a class="btn" href="{{ docs | safe }}">Read the docs</a>
+      <a class="btn" href="{{ config.extra.repository }}" rel="noopener">Source on GitHub</a>
+    </div>
+  </div>
+</section>
+{% endblock content %}

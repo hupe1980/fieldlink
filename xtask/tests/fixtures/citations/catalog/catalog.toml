@@ -1,0 +1,8 @@
+# Must-fail fixture for check-citations: the second rule id is in no index.
+[nachweis.installateurverzeichnis]
+rule = "DE-NAV-13-2"
+
+[nachweis.invented]
+subject = "firm"
+label   = "Erfunden"
+rule    = "DE-XYZ-99-1"

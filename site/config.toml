@@ -1,0 +1,55 @@
+# Zola configuration: https://www.getzola.org/documentation/getting-started/configuration/
+#
+# The site is the landing page, the documentation and the playground. No page
+# carries an inline script or style, so the content security policy holds as
+# written; JSON-LD blocks are data, not script.
+
+base_url = "https://hupe1980.github.io/fieldlink"
+title = "fieldlink"
+description = "Hand contracted field work to the firms you trust. Every job can say who was allowed to do it, how we know it was done, and what is owed for it."
+
+default_language = "en"
+compile_sass = true
+minify_html = true
+generate_feeds = false
+build_search_index = true
+taxonomies = []
+
+[markdown]
+smart_punctuation = false
+render_emoji = false
+external_links_target_blank = true
+insert_anchor_links = "right"
+bottom_footnotes = true
+
+[markdown.highlighting]
+style = "class"
+light_theme = "ayu-light"
+dark_theme = "ayu-dark"
+add_color_scheme = true
+
+# One JSON file of { url, title, description, body } per page, read by
+# static/js/search.js on the first search. No search library is shipped.
+[search]
+index_format = "fuse_json"
+include_title = true
+include_description = true
+include_content = true
+
+[link_checker]
+skip_prefixes = [
+  "https://github.com/hupe1980/fieldlink",
+]
+
+[extra]
+tagline = "contracted field work that explains itself"
+author = "hupe1980"
+repository = "https://github.com/hupe1980/fieldlink"
+license = "MIT OR Apache-2.0"
+# 1200 x 630, rendered from a page of the site's own tokens.
+og_image = "og.png"
+og_image_alt = "fieldlink. Hand contracted field work to the firms you trust. Two sample answers: Darf er? Nein. Ist es fertig? Noch nicht fertig."
+# Page backgrounds as hex, for browsers that colour their chrome.
+theme_light = "#fbfcfd"
+theme_dark = "#0d1013"
+keywords = "field service, contracted field work, metering, meter exchange, Zählerwechsel, Messstellenbetrieb, Nachweis, eligibility, evidence, Rust, WebAssembly, open source"

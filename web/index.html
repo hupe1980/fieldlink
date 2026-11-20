@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>fieldlink</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- React Aria injects a <style> with this id unless one exists; the rule
+         lives in app.css instead, so the content security policy needs no inline style. -->
+    <meta id="react-aria-pressable-style" name="react-aria-pressable-style" content="src/ui/app.css" />
+  </head>
+  <body>
+    <!-- What a slow phone paints while the script arrives; React replaces it with the first screen. -->
+    <div id="root">
+      <p class="boot">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect class="brand-a" x="3" y="3" width="11" height="11" rx="3.5" />
+          <rect class="brand-b" x="10" y="10" width="11" height="11" rx="3.5" />
+        </svg>
+        fieldlink
+      </p>
+    </div>
+    <noscript>fieldlink braucht JavaScript.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

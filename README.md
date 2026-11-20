@@ -1,0 +1,231 @@
+# fieldlink
+
+**Hand contracted field work to the firms you trust. Every job can say who was
+allowed to do it, how we know it was done, and what is owed for it.**
+
+[Documentation](https://hupe1980.github.io/fieldlink/docs/) ·
+[Playground](https://hupe1980.github.io/fieldlink/playground/)
+
+## Status
+
+fieldlink is a library, a command-line tool, a playground and a service with its
+screens. It answers all three questions with reasons: „Darf er?“ (may this firm
+and this Monteur do the job on this day), „Ist es fertig?“ (is the evidence of
+the visit complete and accepted) and „Was ist geschuldet?“ (what the week's
+statement owes the firm). A job travels from a spreadsheet to a result document
+in the client's system, and its Akte to anyone who needs to check it.
+
+**What exists**
+
+- A catalogue of job types that its author tests like code, and both questions
+  as a Rust library, on the command line and in the browser.
+- The service `fieldlinkd` on PostgreSQL. Jobs arrive as JSON documents over REST
+  or as a spreadsheet (CSV as Excel writes it, XLSX), checked by the same rules,
+  with a dry run and one sentence for every row that is not ready.
+- Frameworks and Pakete: a job's postcode names its firm, and the jobs of one
+  firm are offered to it as a whole by e-mail. The firm takes or declines from a
+  link, without an account.
+- The firm's workspace: the office opens it from a link, gives each Monteur a
+  link and assigns jobs by street and day. „Darf er?“ is decided for the person
+  and the day.
+- The visit in a phone's browser, without an install: the job found by scanning
+  the old meter, one capture per screen, and „Fertig“ only when the evidence is
+  complete. The service decides again when the visit is submitted.
+- Photo checks: sharpness is measured by one function, in the browser before the
+  shutter and on the service after the upload, and the service's number counts.
+  A stored photo carries no metadata.
+- Failed visits: a visit that cannot be done ends with an outcome, a reason and
+  the party responsible, and a job type says how many such visits end the job.
+- A result document for every job that is submitted or has failed, stored once,
+  with a published JSON Schema.
+- Acceptance: a submission is the firm's completion notice, and silence accepts
+  the job after a window of working days (§ 640 Abs. 2 BGB). The coordinator or
+  the client's system accepts earlier, or objects naming defects and the job
+  returns to its firm for unpaid rework. A kept photo or a sampled job is marked
+  for a look first.
+- Weekly statements: every accepted job and every paid failed visit becomes one
+  line at the price of the framework in force, and each firm's week is sealed
+  after its review days, signed, with its due day. The firm sees its money from
+  the submission on and may object to a line. A statement is labelled „keine
+  Rechnung, keine Gutschrift“: net amounts, no VAT.
+- The Akte: per job the three answers with their evidence, as a page and as a
+  signed bundle (ZIP) with the photos, the result documents and an offline
+  `akte.html`. The docs site's verifier page, a single saved HTML file and
+  `fieldlink akte verify` check a bundle without a network.
+- An event for every change (CloudEvents 1.0), read over the interface or sent
+  to a subscriber outside as a signed webhook with retries; an OpenAPI document
+  generated from the routes.
+
+**What does not exist**
+
+- **Offline use.** Starting a visit, uploading a photo and submitting need a
+  connection.
+- **Appointments and letters.** Nothing is agreed with or written to the
+  customer.
+- **Invoices.** A statement is no Gutschrift and no invoice: no VAT, no number
+  range, no correction of a sealed statement. Payment is recorded by hand.
+- **A trusted timestamp.** A bundle is signed by the deployment's key; nothing
+  outside proves when.
+- **Sign-in with OIDC.** A credential is a static bearer token or the key of a
+  link.
+
+The threshold for photo sharpness in the sample catalogue is provisional: it
+separates the sample pictures and waits for real ones.
+
+## Screens
+
+The coordinator's, the firm's and the Monteur's screens, served by `fieldlinkd`.
+Click a screenshot to see it in full size.
+
+| A list is checked before anything is stored | A Paket, and whether the firm may take it | The firm answers on a phone |
+|---|---|---|
+| <a href="site/static/screenshots/import-check.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/import-check-dark.png"><img src="site/static/screenshots/import-check.png" alt="Import check: 37 of 40 rows are ready; three rows are listed with row, column, value and reason" width="300"></picture></a> | <a href="site/static/screenshots/paket.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/paket-dark.png"><img src="site/static/screenshots/paket.png" alt="A Paket of 36 meter exchanges by street, with the answer to whether the firm may do it" width="300"></picture></a> | <a href="site/static/screenshots/offer.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/offer-dark.png"><img src="site/static/screenshots/offer.png" alt="The offer on a phone: 36 meter exchanges, the price per job, the payment term, the streets and the answer deadline" width="150"></picture></a> |
+
+| The firm's office assigns streets | The Monteur takes the photo | and sees what leaves | The coordinator reads the visit |
+|---|---|---|---|
+| <a href="site/static/screenshots/firm-workspace.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/firm-workspace-dark.png"><img src="site/static/screenshots/firm-workspace.png" alt="The firm's workspace: its jobs by street with the counts of open, assigned, done and failed, and a button to assign a street" width="300"></picture></a> | <a href="site/static/screenshots/einsatz-capture.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/einsatz-capture-dark.png"><img src="site/static/screenshots/einsatz-capture.png" alt="Einsatz on a phone: the photo of the old meter with a sharpness bar past the mark of the threshold" width="150"></picture></a> | <a href="site/static/screenshots/einsatz-done.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/einsatz-done-dark.png"><img src="site/static/screenshots/einsatz-done.png" alt="Einsatz on a phone after a finished visit: the numbers, readings, seals and photos that go to the Auftraggeber" width="150"></picture></a> | <a href="site/static/screenshots/job-visit.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/job-visit-dark.png"><img src="site/static/screenshots/job-visit.png" alt="A job's page at its visit: who did it, and each capture with its value and photo" width="300"></picture></a> |
+
+| The Desk accepts or objects | The week's statement is sealed | One page per job answers allowed, done and owed |
+|---|---|---|
+| <a href="site/static/screenshots/abnahme.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/abnahme-dark.png"><img src="site/static/screenshots/abnahme.png" alt="Abnahme: a job waiting for acceptance with its date and the working days left, and the actions Abnehmen and Mangel melden" width="300"></picture></a> | <a href="site/static/screenshots/statement.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/statement-dark.png"><img src="site/static/screenshots/statement.png" alt="A sealed weekly statement: two lines of 38,50 €, its digest, its signing key and the sentence that it is no invoice" width="300"></picture></a> | <a href="site/static/screenshots/akte.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/akte-dark.png"><img src="site/static/screenshots/akte.png" alt="The Akte of a sealed job: Durfte er?, Erledigt? and Was ist geschuldet?, each answered Ja with its sentence, and the download of the signed file" width="300"></picture></a> |
+
+The screenshots are taken from the running screens by
+`SCREENSHOTS=1 npm --prefix web run e2e -- screenshots`.
+
+## Quick start
+
+You need a Rust toolchain. Or skip the install: the
+[playground](https://hupe1980.github.io/fieldlink/playground/) runs the same code
+in the browser.
+
+```text
+git clone https://github.com/hupe1980/fieldlink
+cd fieldlink
+cargo install --path crates/fieldlink-cli
+```
+
+### The two questions
+
+Check the sample catalogue, a meter exchange with its golden tests:
+
+```text
+$ fieldlink catalog check catalog/example-msb
+Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23 Tests bestanden.
+```
+
+Ask whether the sample firm and its Monteur may do the job once the firm's entry
+in the Installateurverzeichnis has run out:
+
+```text
+$ fieldlink eligible catalog/example-msb --job zaehlerwechsel \
+    --parties catalog/example-msb/parties.json --on 2028-01-12 --person  # exit 1
+Nein:
+Der Nachweis ‚Eintrag im Installateurverzeichnis‘ ist am 31.12.2027 abgelaufen.
+```
+
+Ask whether a visit is complete:
+
+```text
+$ fieldlink complete catalog/example-msb --job zaehlerwechsel \
+    --facts catalog/example-msb/facts.json --evidence catalog/example-msb/evidence-open.json  # exit 1
+Noch nicht fertig:
+Alten Zähler ablesen: Die gescannte Zählernummer passt nicht zum Auftrag.
+Alten Zähler ablesen: ‚Zählerstand‘ fehlt für Zählwerk 1.8.2.
+Neuen Zähler einbauen: ‚Foto des neuen Zählers‘ ist unscharf.
+```
+
+The exit status is the verdict: 0 for yes, 1 for no, 2 when there is no answer.
+
+### The service
+
+With [`just`](https://just.systems), Docker and Node:
+
+```text
+just web-install
+just dev
+```
+
+`just dev` starts PostgreSQL in Docker, builds the WebAssembly module and the
+screens and runs `fieldlinkd` in development mode: the sample Stadtwerk, a clock
+that can be set, an outbox instead of a mail server, sample photos instead of a
+camera and a receiver for webhooks. <http://127.0.0.1:8080/dev> walks one list in
+ten steps, from the check of a spreadsheet through the firm's workspace and a
+meter exchange on a phone-sized screen to the signed event at the receiver, and
+shows the `curl` and `fieldlink` commands for each. From a second terminal:
+
+```text
+fieldlink job import examples/musterstadt/liste.csv --server http://127.0.0.1:8080 --dry-run
+```
+
+```text
+37 von 40 Zeilen sind bereit. 3 Zeilen brauchen dich.
+Zeile 12, Spalte „PLZ“: Die Postleitzahl hat fünf Ziffern. (4814)
+Zeile 23, Spalte „Fällig bis“: Das Fälligkeitsdatum ist kein Kalendertag. (31.02.2027)
+Zeile 31, Spalte „Auftragsnr.“: Die Auftragsnummer fehlt.
+1 Auftrag liegt in 48231; dafür gibt es keinen Rahmenvertrag. Er landet im Eingang.
+```
+
+`fieldlink play --until sealed --server http://127.0.0.1:8080` walks a job on to
+a sealed statement; `fieldlink akte export` and `fieldlink akte verify` then
+fetch and check its Akte. `just first-job` times that whole road against a fresh
+service.
+
+[Getting started](https://hupe1980.github.io/fieldlink/docs/getting-started/)
+goes on from here on both paths.
+
+## The pieces
+
+| Path | What it is |
+|---|---|
+| [`crates/fieldlink`](crates/fieldlink) | The library: the catalogue compiler, both decisions, the job document, frameworks and Pakete, the rules of a visit's end, the photo measure, the result document, acceptance, the weekly statement, the Akte and its signed bundle. No I/O, no clock, no float. |
+| [`crates/fieldlink-cli`](crates/fieldlink-cli) | The `fieldlink` command. |
+| [`crates/fieldlink-wasm`](crates/fieldlink-wasm) | The library as a WebAssembly module, for the playground, for Einsatz and for the verifier page. |
+| [`crates/fieldlink-service`](crates/fieldlink-service) | What a daemon is built from: configuration, the clock, credentials and link keys, the signing key, refusals, events, idempotency, a store of photos, signed deliveries and the guard of their addresses. |
+| [`services/fieldlinkd`](services/fieldlinkd) | The daemon, its schema and its OpenAPI document. |
+| [`web`](web) | The screens, three entries of one build: the coordinator's Desk with the firm's workspace and the development pages, the firm's offer page, and Einsatz for the Monteur's phone. |
+| [`catalog/example-msb`](catalog/example-msb) | The sample catalogue with its golden tests and sample records. |
+| [`examples/musterstadt`](examples/musterstadt) | The sample data directory: an Auftraggeber, a firm with three people, its framework, a list of 40 jobs and drawn sample photos. |
+| [`schemas/events`](schemas/events) | One JSON Schema per event type. |
+| [`schemas/results`](schemas/results) | The JSON Schema of the result document. |
+| [`site`](site) | The documentation, the playground and the verifier page. |
+
+## Development
+
+[`just`](https://just.systems) runs everything; `just` alone lists the recipes.
+
+```text
+just ci
+```
+
+`just ci` is the bar for a change: formatting, clippy, the purity guard, tests and
+doctests, the service's tests against PostgreSQL, rustdoc, the WebAssembly build,
+the sample catalogue, the repository guards, native and WebAssembly parity, the
+site check with the verifier's policies, the verifier in a browser, the screens'
+checks with their script budgets, and cargo-deny. It
+needs the toolchain of `rust-toolchain.toml`, Docker, `zola`, `node` with the
+packages of `just web-install`, and `cargo-deny`.
+
+| Recipe | What it does |
+|---|---|
+| `just dev` | PostgreSQL, the module, the screens and `fieldlinkd` in development mode. |
+| `just test-db` | The service's and the CLI's tests, one fresh database per test. |
+| `just test-release` | The tests in release mode, with the performance budgets. |
+| `just e2e` | Drives the screens in a browser, with a fake camera, against a running `just dev`. |
+| `just openapi` | Writes `services/fieldlinkd/openapi.json` from the routes. |
+| `just db-reset` | Throws the development database away. |
+| `just db-clean` | Drops the databases interrupted test runs left behind. |
+| `just site` | Builds the documentation site with the verifier page, its single file and the sample Akte. |
+| `just site-e2e` | Drives the verifier page and its single file in a headless Chromium. |
+| `just perf` | The release-mode performance budgets of the library and the service. |
+| `just first-job` | The road from the sample list to a verified bundle, timed, against a fresh service. |
+| `just playground-e2e` | Drives the playground in a headless browser. |
+
+## Licence
+
+Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the
+[MIT license](LICENSE-MIT), at your option.
+
+`fieldlinkd` makes the smaller pictures of photos with
+[jpeg-encoder](https://crates.io/crates/jpeg-encoder), whose transform is the
+Independent JPEG Group's: this software is based in part on the work of the
+Independent JPEG Group.

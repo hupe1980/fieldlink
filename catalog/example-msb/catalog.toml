@@ -1,0 +1,26 @@
+[catalogue]
+name = "Beispielkatalog Messstellenbetrieb"
+
+[nachweis.handwerksrolle]
+subject = "firm"                                   # firm | person
+label   = "Eintrag in der Handwerksrolle"
+scopes  = ["elektrotechniker", "installateur-heizungsbauer"]   # optional
+rule    = "DE-HwO-1-1"                             # optional; resolves to the citation index
+
+[nachweis.installateurverzeichnis]
+subject = "firm"
+label   = "Eintrag im Installateurverzeichnis"
+rule    = "DE-NAV-13-2"
+
+[nachweis.elektrofachkraft]
+subject = "person"
+label   = "Elektrofachkraft (Erklärung des Arbeitgebers)"
+scopes  = ["niederspannung"]
+rule    = "DE-DGUV-V3-3"
+
+# The least measure a photo needs to pass the check `sharp` (1–100000, default 100).
+# The value is provisional: it separates the sample photos, and no set of real meter
+# photos has been measured yet. Every stored photo keeps its measure, so the value
+# can be set from the first photos taken in the field.
+[check.sharp]
+threshold = 100

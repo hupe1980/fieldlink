@@ -1,0 +1,7 @@
+const html = node.innerHTML;
+<div dangerouslySetInnerHTML={{ __html: akte.job.reference }} />
+<iframe srcDoc={page} />
+const parsed = new DOMParser().parseFromString(note, "text/html");
+const fragment = document.createRange().createContextualFragment(answer);
+document.write(note);
+<iframe title="Akte" src={url} />

@@ -1,0 +1,20 @@
+{%- set docs = get_section(path="docs/_index.md") -%}
+{%- set joined %}{{ <doc_group_names docs={docs} /> }}{% endset -%}
+<a class="docnav-home" href="{{ docs.permalink | safe }}"{% if section and section.permalink == docs.permalink %} aria-current="page"{% endif %}>Overview</a>
+{%- for name in joined | trim | split(pat="|") %}
+{%- if name %}
+<p class="docnav-group">{{ name }}</p>
+<ul>
+  {%- for p in docs.pages %}
+  {%- set g %}{{ <doc_group p={p} docs={docs} /> }}{% endset %}
+  {%- if g | trim == name %}
+  <li><a href="{{ p.permalink | safe }}"{% if page and page.permalink == p.permalink %} aria-current="page"{% endif %}>{{ p.title }}</a></li>
+  {%- endif %}
+  {%- endfor %}
+</ul>
+{%- endif %}
+{%- endfor %}
+<p class="docnav-group">Tools</p>
+<ul>
+  <li><a href="{{ get_url(path='@/pruefen.md') | safe }}" hreflang="de">Verifier: Akte prüfen</a></li>
+</ul>

@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "statement_id": {
+      "type": "string",
+      "description": "The statement."
+    },
+    "total": {
+      "type": "integer",
+      "description": "The sum of the lines in cents."
+    }
+  }
+}

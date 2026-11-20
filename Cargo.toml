@@ -1,0 +1,87 @@
+[workspace]
+resolver = "3"
+members  = ["crates/*", "services/*", "xtask"]
+
+[workspace.package]
+version      = "0.1.0"
+authors      = ["hupe1980"]
+edition      = "2024"
+license      = "MIT OR Apache-2.0"
+repository   = "https://github.com/hupe1980/fieldlink"
+homepage     = "https://hupe1980.github.io/fieldlink"
+rust-version = "1.94"
+
+[workspace.dependencies]
+fieldlink    = { path = "crates/fieldlink", version = "0.1.0" }
+fieldlink-service = { path = "crates/fieldlink-service", version = "0.1.0" }
+fieldlinkd   = { path = "services/fieldlinkd", version = "0.1.0" }
+rust_decimal = { version = "1.43", default-features = false, features = ["std"] }
+serde        = { version = "1", features = ["derive"] }
+serde_json   = "1"
+toml         = { version = "1", default-features = false, features = ["parse", "std"] }
+sha2         = "0.11"
+time         = { version = "0.3.47", default-features = false, features = ["std"] }
+clap         = { version = "4.6", features = ["derive"] }
+proptest     = "1"
+
+# The service kit and the daemon.
+axum         = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "multipart", "matched-path"] }
+tokio        = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
+sqlx         = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "time", "uuid", "json"] }
+utoipa       = { version = "6.0.0", features = ["axum_extras", "uuid"] }
+utoipa-axum  = "0.3.0"
+uuid         = { version = "1", features = ["v7", "serde"] }
+tracing      = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi", "json"] }
+csv          = "1.4"
+encoding_rs  = "0.8"
+calamine     = "0.38.0"
+zip          = { version = "9", default-features = false, features = ["deflate"] }
+lettre       = { version = "0.11.24", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "rustls-native-certs"] }
+metering     = "0.25"
+rust-embed   = "8.14"
+getrandom    = "0.4"
+base64       = "0.23"
+ureq         = { version = "3", default-features = false, features = ["rustls"] }
+tower        = { version = "0.5", features = ["util"] }
+# gzip for the interface's answers; the screens' files are compressed at build.
+tower-http   = { version = "0.6", default-features = false, features = ["compression-gzip"] }
+# Deliveries to subscribers: no proxy, no redirects, and the crypto provider the
+# mail transport already brings instead of a second one.
+reqwest      = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
+rustls       = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+hmac         = "0.13"
+# Bundles and statements: verify, and sign from a seed. Without default features it
+# brings no random source, so the domain crate stays pure.
+ed25519-dalek = { version = "3", default-features = false }
+# `std` only: without `x86` and `neon` the decoder compiles no SIMD intrinsics.
+zune-jpeg    = { version = "0.5", default-features = false, features = ["std"] }
+# No default features: a result schema never resolves a remote reference.
+jsonschema   = { version = "0.61", default-features = false }
+jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
+http-body-util = "0.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic                 = { level = "warn", priority = -1 }
+module_name_repetitions  = "allow"
+must_use_candidate       = "allow"
+missing_errors_doc       = "allow"
+
+[profile.release]
+debug = false
+# The playground's WebAssembly module has a size budget; symbols, unwinding
+# and cross-crate dead code are most of what it would otherwise carry.
+strip         = true
+lto           = true
+codegen-units = 1
+panic         = "abort"
+
+# The WebAssembly module travels to a phone on mobile data: size before speed.
+# At "s" it is a third smaller and measures a frame as fast as at 3; "z" is
+# twice as slow for 3 % fewer compressed bytes.
+[profile.wasm]
+inherits  = "release"
+opt-level = "s"
