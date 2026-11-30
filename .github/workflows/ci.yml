@@ -15,7 +15,7 @@ jobs:
     name: just ci
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # The version, components and target of rust-toolchain.toml.
       - uses: dtolnay/rust-toolchain@1.94
         with:
@@ -39,7 +39,7 @@ jobs:
     name: just perf
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.94
       - uses: taiki-e/install-action@v2
         with:
@@ -52,7 +52,7 @@ jobs:
     name: just first-job
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.94
       - uses: taiki-e/install-action@v2
         with:
@@ -65,7 +65,7 @@ jobs:
     name: just e2e
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Einsatz loads the domain module, so the browser run needs its target too.
       - uses: dtolnay/rust-toolchain@1.94
         with:
