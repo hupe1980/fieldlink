@@ -1,0 +1,215 @@
+{
+  "$defs": {
+    "Customer": {
+      "additionalProperties": false,
+      "description": "The customer at the site.",
+      "properties": {
+        "name": {
+          "description": "The name; 1 to 200 characters.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "Device": {
+      "additionalProperties": false,
+      "description": "The device the job is about.",
+      "properties": {
+        "serial": {
+          "description": "The serial a scan is compared with.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial"
+      ],
+      "type": "object"
+    },
+    "JobDocument": {
+      "additionalProperties": false,
+      "description": "A job as a client states it. Unknown fields are refused; every fault of a\ndocument is reported at once.",
+      "example": {
+        "assets": [
+          "DE0005620000000000000000000012345"
+        ],
+        "customer": {
+          "name": "E. Beispiel"
+        },
+        "device": {
+          "serial": "1ESY1160123456"
+        },
+        "due": "2027-01-31",
+        "facts": [],
+        "not_before": "2026-12-01",
+        "reference": "PM-4711",
+        "registers": [
+          {
+            "code": "1.8.1",
+            "unit": "kWh"
+          },
+          {
+            "code": "1.8.2",
+            "unit": "kWh"
+          }
+        ],
+        "site": {
+          "addition": "a",
+          "house_number": "12",
+          "postcode": "48143",
+          "street": "Hauptstraße",
+          "town": "Musterstadt"
+        },
+        "type": "zaehlerwechsel"
+      },
+      "properties": {
+        "assets": {
+          "description": "The client's asset identifiers: opaque, at most 20.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "customer": {
+          "$ref": "#/$defs/Customer",
+          "description": "The customer."
+        },
+        "device": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Device",
+              "description": "The device, where the job type compares a scan with its serial."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "due": {
+          "description": "The moment by which the work must be done: `YYYY-MM-DD` or an RFC 3339 instant.",
+          "type": "string"
+        },
+        "facts": {
+          "description": "Facts of the visit the job type names.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "not_before": {
+          "description": "The earliest moment: `YYYY-MM-DD` or an RFC 3339 instant.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reference": {
+          "description": "The client's reference: opaque, stored byte for byte, the key of the job and\nthe subject of its events; 1 to 200 characters.",
+          "type": "string"
+        },
+        "registers": {
+          "description": "The registers; without any, the job type's own registers are taken.",
+          "items": {
+            "$ref": "#/$defs/Register"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "site": {
+          "$ref": "#/$defs/Site",
+          "description": "Where the work is done."
+        },
+        "site_ref": {
+          "description": "The operator-issued reference for a job at a registered site.",
+          "type": "string"
+        },
+        "type": {
+          "description": "A job type of the catalogue.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "reference",
+        "due"
+      ],
+      "type": "object"
+    },
+    "Register": {
+      "additionalProperties": false,
+      "description": "One register of the device.",
+      "properties": {
+        "code": {
+          "description": "1 to 20 digits and `. : * -`, such as the OBIS code `1.8.1`.",
+          "type": "string"
+        },
+        "unit": {
+          "$ref": "#/$defs/Unit",
+          "description": "The unit of its readings."
+        }
+      },
+      "required": [
+        "code",
+        "unit"
+      ],
+      "type": "object"
+    },
+    "Site": {
+      "additionalProperties": false,
+      "description": "Where the work is done.",
+      "properties": {
+        "addition": {
+          "description": "What follows the house number.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "house_number": {
+          "description": "The house number; 1 to 20 characters.",
+          "type": "string"
+        },
+        "postcode": {
+          "description": "Exactly five digits.",
+          "type": "string"
+        },
+        "street": {
+          "description": "The street, without the house number. The profile sets its length limit.",
+          "type": "string"
+        },
+        "town": {
+          "description": "The town. The profile sets its length limit.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "street",
+        "house_number",
+        "postcode",
+        "town"
+      ],
+      "type": "object"
+    },
+    "Unit": {
+      "description": "What a register counts in.",
+      "enum": [
+        "kWh",
+        "m3"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "https://fieldlink.dev/schemas/jobs/job.v1.json",
+  "$ref": "#/$defs/JobDocument",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

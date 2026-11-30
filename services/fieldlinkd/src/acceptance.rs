@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
-use fieldlink::accept::{self, Defect, How};
-use fieldlink::framework::FrameworkTerms;
-use fieldlink::limits::MAX_ACCEPT_JOBS;
-use fieldlink::{Date, FlagKind, HistoryCause, JobState, explain};
+use fieldlink_core::accept::{self, Defect, How};
+use fieldlink_core::framework::FrameworkTerms;
+use fieldlink_core::limits::MAX_ACCEPT_JOBS;
+use fieldlink_core::{Date, FlagKind, HistoryCause, JobState, explain};
 use fieldlink_service::auth::{CoordinatorOrSystem, Credential};
 use fieldlink_service::events::{NewEvent, catalog};
 use fieldlink_service::{Fault, Problem, ProblemCode, Role, tx};
@@ -518,7 +518,7 @@ fn actor(role: Role) -> (&'static str, How) {
     }
 }
 
-fn faults_of(found: Vec<fieldlink::job::Fault>) -> Vec<Fault> {
+fn faults_of(found: Vec<fieldlink_core::job::Fault>) -> Vec<Fault> {
     found
         .into_iter()
         .map(|fault| Fault {
@@ -633,7 +633,7 @@ pub async fn job_acceptance(
     ApiId(id): ApiId,
     ApiJson(request): ApiJson<api::AcceptanceInput>,
 ) -> ApiResult<Json<api::Job>> {
-    let refused = |faults: Vec<fieldlink::job::Fault>| {
+    let refused = |faults: Vec<fieldlink_core::job::Fault>| {
         Problem::invalid(explain::decision_refused()).faults(faults_of(faults))
     };
     let codes: Vec<&str> = request.defects.iter().map(String::as_str).collect();
@@ -836,7 +836,7 @@ pub async fn acceptances_list(
             .ok_or_else(|| Problem::invalid(explain::unreadable_query()))?,
     };
     let rows = sqlx::query(
-        "SELECT j.id, j.reference, j.job_type, j.postcode, j.street, j.house_number, j.firm,
+        "SELECT j.id, j.reference, j.job_type, j.catalog_version, j.postcode, j.street, j.house_number, j.location_label, j.firm,
                 j.returns, n.submitted_at, n.accept_by, m.marked
          FROM job j
          JOIN LATERAL (SELECT submitted_at, accept_by FROM notice
@@ -875,7 +875,10 @@ pub async fn acceptances_list(
         items.push(api::AcceptanceItem {
             job_id: id,
             reference: row.try_get("reference")?,
-            job_type_label: state.job_type_name(&job_type),
+            job_type_label: state
+                .job_type_name_at(row.try_get("catalog_version")?, &job_type)
+                .await?,
+            location_label: row.try_get("location_label")?,
             postcode: row.try_get("postcode")?,
             street: row.try_get("street")?,
             house_number: row.try_get("house_number")?,

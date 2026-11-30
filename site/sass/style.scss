@@ -1020,3 +1020,6 @@ ul.sentences { list-style: none; padding-inline-start: 0; }
 }
 
 .verify-more { margin-block-start: 3rem; code { word-break: break-all; } }
+
+/* Experimental status line on the home page */
+.status-note { display: inline-block; margin: 0 0 .75rem; padding: .15rem .6rem; border: 1px solid currentColor; border-radius: 999px; font-size: .8rem; opacity: .8; }

@@ -5,8 +5,8 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
-use fieldlink::limits::{MAX_FILE_BYTES, MAX_FILES};
-use fieldlink::{Catalog, Directory, SourceFile, compile, golden, party};
+use fieldlink_core::limits::{MAX_FILE_BYTES, MAX_FILES};
+use fieldlink_core::{Catalog, Directory, SourceFile, compile, golden, party};
 
 /// Why the service cannot start with these directories: one line per fault.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,6 +101,9 @@ pub fn load(catalog_dir: &Path, data_dir: &Path) -> Result<Loaded, LoadError> {
     let mut faults = Vec::new();
     let catalog_files = files(catalog_dir, &mut faults);
     let data_files = files(data_dir, &mut faults);
+    if let Err(reason) = crate::site_authority::read(data_dir) {
+        faults.push(reason);
+    }
     let catalog = match compile(&catalog_files) {
         Ok(catalog) => Some(catalog),
         Err(errors) => {

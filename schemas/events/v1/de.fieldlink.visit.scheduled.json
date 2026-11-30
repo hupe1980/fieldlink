@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.visit.scheduled.json",
+  "title": "fieldlink's detail of an agreed visit",
+  "description": "The `data` of this type is an `appointment@1` document with status `confirmed`: the firm agreed the day, and perhaps a window, with the customer. This schema is fieldlink's own detail, under `extensions[\"de.fieldlink\"]`.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm's id."
+    }
+  },
+  "required": [
+    "job_id",
+    "firm"
+  ],
+  "additionalProperties": false
+}

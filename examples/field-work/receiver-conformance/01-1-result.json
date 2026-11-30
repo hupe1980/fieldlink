@@ -1,0 +1,69 @@
+{
+  "shape": "device-change.v1",
+  "outcome": "done",
+  "job": {
+    "id": "00004000-0000-4000-8000-000000000064",
+    "reference": "000217",
+    "assets": [
+      "asset-demo"
+    ],
+    "type": "zaehlerwechsel",
+    "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5"
+  },
+  "visit": {
+    "id": "00004000-0000-4000-8000-000000000065",
+    "attempt": 1,
+    "started_at": "2026-12-01T08:00:00Z",
+    "ended_at": "2026-12-01T08:25:00Z",
+    "firm": {
+      "id": "demo",
+      "name": "Beispielfirma"
+    },
+    "person": {
+      "id": "person-demo"
+    }
+  },
+  "marks": [],
+  "failed_visits": [],
+  "seals": null,
+  "old_device": {
+    "serial": "0000217",
+    "scan": {
+      "raw": "0000217",
+      "entered": "typed"
+    },
+    "readings": [
+      {
+        "register": "1.8.1",
+        "unit": "kWh",
+        "value": "124.300"
+      },
+      {
+        "register": "1.8.2",
+        "unit": "kWh",
+        "value": "52.000"
+      }
+    ],
+    "photo": null
+  },
+  "new_device": {
+    "serial": "0000218",
+    "scan": {
+      "raw": "0000218",
+      "entered": "typed"
+    },
+    "readings": [
+      {
+        "register": "1.8.1",
+        "unit": "kWh",
+        "value": "0.000"
+      },
+      {
+        "register": "1.8.2",
+        "unit": "kWh",
+        "value": "0.000"
+      }
+    ],
+    "photo": null
+  }
+}

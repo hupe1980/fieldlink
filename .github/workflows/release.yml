@@ -1,0 +1,62 @@
+name: Release
+
+# A pushed tag `v<version>` publishes `fieldlink-core` and `fieldlink` to crates.io by
+# trusted publishing (no stored token) and creates the GitHub release from the
+# CHANGELOG. A version already on crates.io is skipped, so a rerun is safe.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    name: Publish to crates.io
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.94
+      - name: The tag is the workspace version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "fieldlink-core") | .version')
+          test "v$version" = "$GITHUB_REF_NAME"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      # The library first: the command depends on it.
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          for crate in fieldlink-core fieldlink; do
+            if curl -fsS -o /dev/null -A "fieldlink-release" "https://crates.io/api/v1/crates/$crate/$VERSION"; then
+              echo "$crate $VERSION is on crates.io already"
+            else
+              cargo publish --locked -p "$crate"
+            fi
+          done
+
+  release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Notes from the CHANGELOG
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} /^\[.*\]: / {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "fieldlink $GITHUB_REF_NAME" --notes-file notes.md --verify-tag

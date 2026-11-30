@@ -76,6 +76,12 @@ export function formatWeekday(moment: string): string {
   return p ? `${p.weekday}, ${p.day}.${p.month}.${p.year}` : moment;
 }
 
+/** `Di, 01.12.2026, 08:00–10:00`, or the day alone: the precision that was agreed. */
+export function formatAgreed(agreed: { on: string; from: string | null; until: string | null }): string {
+  const day = formatWeekday(agreed.on);
+  return agreed.from && agreed.until ? `${day}, ${agreed.from}–${agreed.until}` : day;
+}
+
 /** `Do, 19.11.2026 08:00` */
 export function formatDateTime(instant: string): string {
   const p = read(instant);

@@ -5,9 +5,9 @@
 use axum::extract::State;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use fieldlink::akte::{self, AkteInput, AkteJob, AkteVisit, Coded, View};
-use fieldlink::bundle::{self, BundleFiles};
-use fieldlink::{JobState, explain};
+use fieldlink_core::akte::{self, AkteInput, AkteJob, AkteVisit, Coded, View};
+use fieldlink_core::bundle::{self, BundleFiles};
+use fieldlink_core::{JobState, explain};
 use fieldlink_service::auth::{CoordinatorOrSystem, Credential, FirmOffice, Role};
 use fieldlink_service::{Problem, ProblemCode};
 use serde_json::{Value, json};
@@ -59,6 +59,8 @@ async fn input(
     }
     let job_firm = job_firm.unwrap_or_default();
     let job_type: String = row.try_get("job_type")?;
+    let catalog_version: String = row.try_get("catalog_version")?;
+    let (_, profile) = crate::visits::job_type_at(state, &catalog_version, &job_type).await?;
     let job_state: String = row.try_get("state")?;
     let state_label = JobState::parse(&job_state).map_or("", JobState::label);
     let views = crate::visits::views(state, conn, id).await?;
@@ -119,7 +121,7 @@ async fn input(
                 id: notice.id.to_string(),
                 visit_id: notice.visit_id.to_string(),
                 submitted_at: notice.submitted_at,
-                accept_by: fieldlink::Date::parse(&notice.accept_by)
+                accept_by: fieldlink_core::Date::parse(&notice.accept_by)
                     .map_err(|_| Problem::internal())?,
                 firm: notice.firm,
                 firm_name: notice.firm_name,
@@ -131,7 +133,7 @@ async fn input(
         .await?
         .map(|acceptance| {
             Ok::<_, Problem>(akte::Acceptance {
-                accepted_on: fieldlink::Date::parse(&acceptance.accepted_on)
+                accepted_on: fieldlink_core::Date::parse(&acceptance.accepted_on)
                     .map_err(|_| Problem::internal())?,
                 how: coded(&acceptance.how),
                 reserved: acceptance.reserved.iter().map(coded).collect(),
@@ -197,9 +199,9 @@ async fn input(
         job: AkteJob {
             id: id.to_string(),
             reference: row.try_get("reference")?,
-            job_type_label: state.job_type_name(&job_type),
+            job_type_label: profile.name,
             job_type,
-            catalog_version: row.try_get("catalog_version")?,
+            catalog_version,
             firm_name: state.firm_name(&job_firm),
             firm: job_firm,
             state: Coded::new(&job_state, state_label),
@@ -295,7 +297,7 @@ fn slot(state: &AppState, role: Role, credential: &str) -> Option<Slot> {
     ];
     let mut running = state.exports.lock().ok()?;
     let full = keys.iter().any(|key| {
-        running.get(key).copied().unwrap_or(0) >= fieldlink::limits::MAX_EXPORTS_PER_CREDENTIAL
+        running.get(key).copied().unwrap_or(0) >= fieldlink_core::limits::MAX_EXPORTS_PER_CREDENTIAL
     });
     if full {
         return None;
@@ -358,7 +360,10 @@ pub async fn job_akte_bundle(
     if let Some(gate) = gate {
         let _held = gate.acquire().await;
     }
-    let mut conn = state.pool.acquire().await?;
+    let mut conn = state.pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *conn)
+        .await?;
     let facts = input(&state, &mut conn, id, None)
         .await?
         .ok_or_else(Problem::not_found)?;
@@ -386,8 +391,14 @@ pub async fn job_akte_bundle(
     let mut results = Vec::with_capacity(rows.len());
     for row in &rows {
         let document: String = row.try_get("document")?;
-        results.push((row.try_get::<String, _>("digest")?, document.into_bytes()));
+        let digest: String = row.try_get("digest")?;
+        if fieldlink_service::blobs::digest_of(document.as_bytes()) != digest {
+            return Err(Problem::internal());
+        }
+        results.push((digest, document.into_bytes()));
     }
+    let line = crate::statements::line_file(&state, &mut conn, &facts.lines).await?;
+    conn.commit().await?;
     let mut photos = Vec::with_capacity(wanted.len());
     for digest in &wanted {
         let blobs = state.blobs.clone();
@@ -401,8 +412,7 @@ pub async fn job_akte_bundle(
         };
         photos.push((digest.clone(), bytes));
     }
-    let line = crate::statements::line_file(&state, &mut conn, &facts.lines).await?;
-    drop(conn);
+
     let files = BundleFiles {
         results,
         photos,

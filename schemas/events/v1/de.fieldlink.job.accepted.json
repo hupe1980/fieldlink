@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.accepted.json",
+  "title": "A job was accepted",
+  "description": "A submitted job was accepted: by its acceptance date passing without an objection, by a person or by the client's system. `subject` is the client's reference.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    },
+    "client_reference": {
+      "type": "string",
+      "description": "The client's reference of the job, unchanged; the event's `subject` carries the same value."
+    },
+    "accepted_on": {
+      "type": "string",
+      "format": "date",
+      "description": "The acceptance date, a day in Europe/Berlin."
+    },
+    "how": {
+      "type": "object",
+      "description": "How it was accepted.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable code.",
+          "enum": [
+            "lapsed",
+            "person",
+            "system"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "reserved": {
+      "type": "array",
+      "description": "The defects reserved at acceptance, by code.",
+      "items": {
+        "type": "object",
+        "description": "One reserved defect.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The stable code.",
+            "enum": [
+              "serial-mismatch",
+              "reading-implausible",
+              "photo-unusable",
+              "seals-damaged",
+              "installation-faulty",
+              "other"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "The German label of the code."
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "notice_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The completion notice that was accepted."
+    },
+    "result": {
+      "type": "object",
+      "description": "The result the accepted submission produced, named and not carried: a system credential reads it.",
+      "properties": {
+        "shape": {
+          "type": "string",
+          "description": "The document's shape.",
+          "pattern": "^[a-z][a-z0-9-]*[.]v[1-9][0-9]*$"
+        },
+        "href": {
+          "type": "string",
+          "format": "uri",
+          "description": "Where the document is read: `GET /api/v1/jobs/{id}/results/{visit_id}` under the service's public origin."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "`sha256:` and 64 hex digits over the stored document's bytes."
+        }
+      },
+      "required": [
+        "shape",
+        "href",
+        "digest"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "job_id",
+    "client_reference",
+    "accepted_on",
+    "how",
+    "reserved",
+    "notice_id",
+    "result"
+  ],
+  "additionalProperties": false
+}

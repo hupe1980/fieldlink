@@ -1,0 +1,158 @@
+//! A visit fact as the role contract `appointment@1`: the profile's fields, and
+//! fieldlink's own detail under `extensions["de.fieldlink"]`. Only fixed labels and
+//! codes enter it; a person's own words never do.
+
+use fieldlink_core::date::Date;
+use serde_json::{Map, Value, json};
+
+/// The profile's name, as every document states it.
+const PROFILE: &str = "appointment@1";
+/// fieldlink's namespace in `extensions`.
+const NAMESPACE: &str = "de.fieldlink";
+/// The zone every `on` is a day in.
+const ZONE: &str = "Europe/Berlin";
+
+/// The profile's status of a visit fact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// The firm agreed the day with the customer.
+    Confirmed,
+    /// The visit was submitted.
+    Completed,
+    /// The visit ended with an outcome instead of the work.
+    Failed,
+    /// The job was cancelled.
+    Cancelled,
+}
+
+impl Status {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Confirmed => "confirmed",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
+/// A window agreed within the day, local wall-clock time `HH:MM`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Window {
+    /// Its start.
+    pub from: String,
+    /// Its end.
+    pub until: String,
+}
+
+/// One visit fact.
+#[derive(Debug, Clone)]
+pub struct Appointment<'a> {
+    /// The client's reference of the job.
+    pub reference: &'a str,
+    /// The visit's id, or the job's where no visit exists.
+    pub id: String,
+    /// What happened.
+    pub status: Status,
+    /// The day in Europe/Berlin.
+    pub on: Date,
+    /// The agreed window: only on `confirmed`.
+    pub window: Option<Window>,
+    /// The firm's name, where a firm has the job.
+    pub performer: Option<&'a str>,
+    /// A fixed German label: why it failed or was called off.
+    pub reason: Option<String>,
+    /// Whose side a failed visit fell on: `customer`, `firm`, `client`, `nobody`.
+    pub responsible: Option<&'static str>,
+    /// fieldlink's own detail.
+    pub extension: Value,
+}
+
+impl Appointment<'_> {
+    /// The `appointment@1` document.
+    pub fn document(&self) -> Value {
+        let mut data = Map::new();
+        data.insert("profile".to_owned(), json!(PROFILE));
+        data.insert("client_reference".to_owned(), json!(self.reference));
+        data.insert("appointment".to_owned(), json!({ "id": self.id }));
+        data.insert("status".to_owned(), json!(self.status.as_str()));
+        data.insert(
+            "on".to_owned(),
+            json!({ "date": self.on.iso(), "zone": ZONE }),
+        );
+        // The profile allows a slot only on a confirmed appointment.
+        if let Some(window) = self
+            .window
+            .as_ref()
+            .filter(|_| self.status == Status::Confirmed)
+        {
+            data.insert("from".to_owned(), json!(window.from));
+            data.insert("until".to_owned(), json!(window.until));
+        }
+        if let Some(performer) = self.performer {
+            data.insert("performer".to_owned(), json!(performer));
+        }
+        if self.status != Status::Confirmed {
+            if let Some(reason) = &self.reason {
+                data.insert("reason".to_owned(), json!(reason));
+            }
+            if let Some(responsible) = self.responsible {
+                data.insert("responsible".to_owned(), json!(responsible));
+            }
+        }
+        data.insert(
+            "extensions".to_owned(),
+            json!({ NAMESPACE: self.extension }),
+        );
+        Value::Object(data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failed() -> Appointment<'static> {
+        Appointment {
+            reference: "PM-4711",
+            id: "v-1".to_owned(),
+            status: Status::Failed,
+            on: Date::parse("2026-11-04").unwrap(),
+            window: Some(Window {
+                from: "08:00".to_owned(),
+                until: "10:00".to_owned(),
+            }),
+            performer: Some("Elektro Meier GmbH"),
+            reason: Some("Niemand angetroffen".to_owned()),
+            responsible: Some("customer"),
+            extension: json!({ "attempt": 1 }),
+        }
+    }
+
+    #[test]
+    fn a_failed_visit_has_no_slot_and_a_confirmed_one_no_reason() {
+        let document = failed().document();
+        assert_eq!(
+            document,
+            json!({
+                "profile": "appointment@1",
+                "client_reference": "PM-4711",
+                "appointment": { "id": "v-1" },
+                "status": "failed",
+                "on": { "date": "2026-11-04", "zone": "Europe/Berlin" },
+                "performer": "Elektro Meier GmbH",
+                "reason": "Niemand angetroffen",
+                "responsible": "customer",
+                "extensions": { "de.fieldlink": { "attempt": 1 } },
+            })
+        );
+        let confirmed = Appointment {
+            status: Status::Confirmed,
+            ..failed()
+        }
+        .document();
+        assert_eq!(confirmed["from"], "08:00");
+        assert_eq!(confirmed["until"], "10:00");
+        assert!(confirmed.get("reason").is_none() && confirmed.get("responsible").is_none());
+    }
+}

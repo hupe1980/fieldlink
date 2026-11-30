@@ -6,9 +6,9 @@
       "type": "string",
       "description": "The job."
     },
-    "firm_name": {
+    "firm": {
       "type": "string",
-      "description": "The firm's name."
+      "description": "The firm."
     },
     "serial": {
       "type": "string",

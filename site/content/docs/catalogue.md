@@ -20,6 +20,27 @@ tests/<name>.toml    golden tests, any number of files
 A `.toml` file anywhere else is an error (`unexpected-file`). Unknown keys are
 errors, so a typo never silently changes a rule.
 
+## Author a field job
+
+Start with the [site inspection](https://github.com/hupe1980/fieldlink/blob/main/catalog/example-field-work/jobs/site-inspection.toml).
+Its `postal-work.v1` policy accepts a real address without a customer or asset.
+Its `work-report.v1` contract passes the selected observations to the receiver.
+
+1. Give the file a new job type ID and set its German name and step labels.
+2. Add text or choice captures. Mark the fields for the receiver with
+   `fills = "data.observations"`. A choice sends the stable option ID.
+   A work-report capture without a binding participates in completeness and
+   its value is discarded after a successful submission.
+3. Add the job ID and its price to the authorised firm's
+   [framework](@/docs/frameworks.md). A site-reference policy also needs a site grant.
+4. Add a golden case under `tests/` and run `fieldlink catalog check <DIR>`.
+   On startup the service pins the published version for new orders. Open visits
+   continue with the catalogue under which their jobs arrived.
+
+For a receiver with a prescribed format, select one of the specialised
+[result contracts](@/docs/result-document.md). The phone and the server use the
+same catalogue for completeness in either case.
+
 ## catalog.toml
 
 ```toml
@@ -97,12 +118,12 @@ unit = "kWh"                           # kWh | m3
 checks. The steps and their captures, in file order, are what
 [„Ist es fertig?“](@/docs/completeness.md) walks. An optional `id` key must equal the file stem.
 
-Five keys say how a job ends and what it leaves behind. Neither decision reads
-them; they are validated and part of the version.
+The job type selects an intake policy and a receiver contract. Both belong to its catalogue version.
 
 | Key | Meaning |
 |---|---|
-| `result` | The name of the shape a finished job's [result](@/docs/result-document.md) has. It must be a known shape; the only one is `device-change.v1`, an exchanged meter. |
+| `profile` | Intake and site policy. `meter-address.v1` accepts meter inputs and requires a named customer. `address-work.v1` requires a postal address and assets. `authorised-site.v1` requires assets and a scoped site reference. `postal-work.v1` accepts postal work without assets. All three work profiles accept jobs without a householder. |
+| `result` | The [receiver contract](@/docs/result-document.md) for completed and terminally failed visits. Select `work-report.v1` for catalogue-defined observations, or a typed exchange, repair or commissioning contract. |
 | `attempts` | The failed visit that ends a job: with `2`, a job is over after the second visit at which the Monteur could not work. 1 to 9; without the key it is 1. |
 | `prices` | The price items: what can be owed for one job of this type. The sample has `done`, a finished job, and `wasted-trip`, a Fehlfahrt: the Monteur came and could not work. A [framework](@/docs/frameworks.md#frameworks-id-toml) states the amount of each. |
 | `[price_for]` | Which price item an accepted job earns (`accepted`, required) and which a paid failed visit earns (`failed-visit`, optional, another item). Each names an item of `prices`. Which failed visits are paid, the [framework](@/docs/frameworks.md#frameworks-id-toml) says; see [statements](@/docs/statements.md#what-is-owed). |
@@ -124,6 +145,8 @@ unique in the job type, and so are capture ids. Each capture has `id`, `kind`,
 | `scan` | `expect`, optional | `"device.serial"`: the scan must name the job's serial |
 | `reading` | `per`, required | `"register"`: one reading for each register of the job |
 | `photo` | `checks`, optional | `["sharp"]`: checks the capturing app must have passed |
+| `text` | | A nonblank test reference of at most 80 UTF-8 bytes. |
+| `opaque` | | The bounded signed commissioning record. |
 | `signature` | `unless`, optional | a visit fact that waives it, such as `"nobody-present"` |
 | `choice` | `options`, required | 2 to 20 of `{ id = "intact", label = "unversehrt" }` |
 
@@ -144,10 +167,14 @@ of capture and is filled at most once; a job type fills each required field.
 | `new.serial` | `scan` | required |
 | `new.readings` | `reading` | required |
 | `new.photo` | `photo` | optional |
-| `seals` | `choice` | optional |
+| `seals` | `choice` | optional for exchange |
+| `data.observations` | `text` or `choice` | A work report lists the selected captures in declared order. |
+| `data.outcome_code` | `choice` | required for repair |
+| `data.test_reference` | `text` | required for repair |
+| `data.record_b64` | `opaque` | required for commissioning. The service derives the digest from the same bytes. |
 
 The sample has two steps, the old meter and the new one, and fills all seven
-fields. The complete sample is
+fields. The local schema registry ships with the service. New receiver formats require a reviewed schema, typed projection, failure case and fixtures. Catalogue authors can reuse those contracts under different job types and site policies. The complete metering sample is
 [`catalog/example-msb`](https://github.com/hupe1980/fieldlink/tree/main/catalog/example-msb).
 
 ## Version
@@ -217,9 +244,9 @@ itself has no error.
 | `unknown-job` | Den Auftragstyp ‚…‘ gibt es nicht. |
 | `invalid-test` | Der Test passt nicht zu seiner Frage: ‚…‘ fehlt, ist hier nicht vorgesehen oder hat einen unzulässigen Wert. |
 | `invalid-register` | ‚…‘ passt nicht zu einem Zählwerk: eine Kennzahl aus 1 bis 20 Ziffern und den Zeichen . : * und -, mit der Einheit kWh oder m3. |
-| `unknown-result` | Die Ergebnisform ‚…‘ gibt es nicht. Bekannt ist: device-change.v1. |
-| `unknown-result-field` | Das Ergebnisfeld ‚…‘ gibt es nicht. Bekannt sind: old.serial, old.readings, old.photo, new.serial, new.readings, new.photo, seals. |
-| `result-field-kind` | Das Ergebnisfeld ‚…‘ füllt nur eine Erfassung der Art Scan (scan). |
+| `unknown-result` | Die Ergebnisform ‚…‘ gibt es nicht. Bekannt ist: device-change.v1, repair.v1, commissioning.v1, work-report.v1. |
+| `unknown-result-field` | Das Ergebnisfeld ‚…‘ gibt es nicht. Bekannt sind: old.serial, old.readings, old.photo, new.serial, new.readings, new.photo, seals, data.outcome_code, data.test_reference, data.record_b64, data.observations. |
+| `result-field-kind` | Das Ergebnisfeld ‚…‘ passt nicht zur Art der Erfassung. |
 | | Das Ergebnisfeld ‚…‘ füllt nur eine Erfassung der Art Zählerstand (reading). |
 | | Das Ergebnisfeld ‚…‘ füllt nur eine Erfassung der Art Foto (photo). |
 | | Das Ergebnisfeld ‚…‘ füllt nur eine Erfassung der Art Auswahl (choice). |
@@ -260,7 +287,7 @@ An id is 1 to 64 lower-case letters, digits and hyphens, starting with a letter.
 `compile` takes the files as text; it reads no directory itself.
 
 ```rust
-use fieldlink::{SourceFile, compile};
+use fieldlink_core::{SourceFile, compile};
 
 let catalog = compile(&[SourceFile {
     path: "catalog.toml".to_owned(),

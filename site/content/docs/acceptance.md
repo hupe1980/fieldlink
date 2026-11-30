@@ -98,6 +98,7 @@ it at its date. No firm route, firm screen or event shows a mark.
 
 ## Events
 
-`de.fieldlink.job.submitted` carries `accept_by` and `returns`;
+`de.fieldlink.job.submitted` carries `accept_by` and `returns` in its
+`de.fieldlink` extension;
 `de.fieldlink.job.accepted` the date, how and the reserved defects;
 `de.fieldlink.job.returned` the defects and the count of returns, never the note.

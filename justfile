@@ -13,15 +13,16 @@ wasm_web := "web/public/fieldlink.wasm"
 
 # The development database of compose.yaml: the owner applies the schema, the
 # service runs as the role that owns nothing.
-owner_url := "postgres://fieldlink_owner:fieldlink_owner@127.0.0.1:55433/fieldlink"
-app_url   := "postgres://fieldlink_app:fieldlink_app@127.0.0.1:55433/fieldlink"
+postgres_port := env("FIELDLINK_POSTGRES_PORT", "55433")
+owner_url := "postgres://fieldlink_owner:fieldlink_owner@127.0.0.1:" + postgres_port + "/fieldlink"
+app_url   := "postgres://fieldlink_app:fieldlink_app@127.0.0.1:" + postgres_port + "/fieldlink"
 
 # 📋 List all recipes
 default:
     @just --list
 
 # ✅ Everything CI runs, in CI order
-ci: fmt-check lint purity test test-db doc wasm catalog guards parity site-check site-e2e web-check deny
+ci: fmt-check lint purity test test-db doc wasm catalog guards receiver-check contracts parity site-check site-e2e web-check deny
     @echo "✅ all checks passed"
 
 # 🎨 Format the workspace
@@ -80,7 +81,7 @@ db-clean:
 # 🧪 The service and CLI tests against PostgreSQL (one fresh database per test;
 #    without the variable these tests say that they were skipped)
 test-db: db-up
-    FIELDLINK_TEST_DATABASE_URL={{owner_url}} cargo test -p fieldlinkd -p fieldlink-cli
+    FIELDLINK_TEST_DATABASE_URL={{owner_url}} cargo test -p fieldlinkd -p fieldlink
 
 # 🚀 Run fieldlinkd in development mode on http://127.0.0.1:8080/dev: the sample
 #    Stadtwerk, a simulated clock, no mail server
@@ -88,8 +89,8 @@ dev: db-up wasm web
     FIELDLINK_ENVIRONMENT=development \
     FIELDLINK_DATABASE_URL={{app_url}} \
     FIELDLINK_MIGRATION_URL={{owner_url}} \
-    FIELDLINK_DATA_DIR=examples/musterstadt \
-    FIELDLINK_CATALOG_DIR=catalog/example-msb \
+    FIELDLINK_DATA_DIR=examples/field-work \
+    FIELDLINK_CATALOG_DIR=catalog/example-field-work \
     FIELDLINK_CLOCK=simulated:2026-11-19T08:00:00+01:00 \
     FIELDLINK_BLOB_DIR=.blobs \
     FIELDLINK_LOG=pretty \
@@ -116,15 +117,16 @@ web-check:
 e2e:
     npm --prefix web run e2e
 
-# 📜 Write services/fieldlinkd/openapi.json from the routes and types that serve it
+# 📜 Regenerate the service contract and the standalone job input schema
 openapi:
     cargo run -q -p xtask -- openapi
+    cargo run -q -p xtask -- job-schema
 
 # 📚 Rustdoc, warnings are errors
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
-# 🕸️ Build the WebAssembly module (at most 512 kB) for the playground and the screens
+# 🕸️ Build the WebAssembly module (640 KiB raw, 150 KiB Brotli) for the playground and the screens
 wasm:
     cargo build -q -p fieldlink-wasm --profile wasm --target wasm32-unknown-unknown
     mkdir -p site/static/playground web/public
@@ -137,7 +139,26 @@ wasm:
 
 # 📒 Check the sample catalogue with the CLI
 catalog:
-    cargo run -q -p fieldlink-cli -- catalog check catalog/example-msb
+    cargo run -q -p fieldlink -- catalog check catalog/example-msb
+    cargo run -q -p fieldlink -- catalog check catalog/example-field-work
+
+# Rehearse the receiving systems against the bundled field-work cases
+receiver-check:
+    cargo run -q -p fieldlink -- posting check examples/field-work/receiver-conformance --expect
+
+# 📜 The appointment@1 samples the service writes pass the stack's checker, and the
+#    vendored profile is the stack's; skipped without a sibling checkout
+contracts umbrella="../open-utility-stack":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -f "{{umbrella}}/contracts/check.py" ]; then echo "📜 contracts: no {{umbrella}}, skipped"; exit 0; fi
+    for file in profiles/appointment@1.schema.json common/time.schema.json common/reference.schema.json; do
+        cmp -s "schemas/contracts/$file" "{{umbrella}}/contracts/$file" \
+            || { echo "📜 schemas/contracts/$file differs from the stack's copy"; exit 1; }
+    done
+    for sample in tests/contracts/appointment@1.*.json; do
+        uv run -q "{{umbrella}}/contracts/check.py" appointment@1 "$sample"
+    done
 
 # 🛡️ Repository guards (pointers, citations, the service's SQL, event types, what
 #    an event may carry, the form of address, the committed OpenAPI document) with
@@ -151,6 +172,7 @@ guards:
     cargo run -q -p xtask -- check-anrede
     cargo run -q -p xtask -- check-person-view
     cargo run -q -p xtask -- openapi --check
+    cargo run -q -p xtask -- job-schema --check
     cargo test -q -p xtask
 
 # ⚖️ Native and WebAssembly answers are the same bytes
@@ -163,10 +185,12 @@ parity: wasm
 playground-e2e *args: wasm
     node scripts/playground-e2e.mjs {{args}}
 
-# 📣 Put the event and result schemas where the docs site publishes them
+# 📣 Publish the input, result and event schemas on the docs site
 schemas:
-    mkdir -p site/static/schemas/events site/static/schemas/results
-    cp schemas/events/*.json site/static/schemas/events/
+    rm -rf site/static/schemas
+    mkdir -p site/static/schemas/events/v1 site/static/schemas/results site/static/schemas/jobs
+    cp schemas/jobs/*.json site/static/schemas/jobs/
+    cp schemas/events/v1/*.json site/static/schemas/events/v1/
     cp schemas/results/*.json site/static/schemas/results/
 
 # 🔎 Write the verifier page as one file with its module (needs `just wasm`)
@@ -199,7 +223,7 @@ site-e2e: site
 
 # ⏱️ The release-mode performance budgets of the domain crate and the service
 perf: db-up
-    FIELDLINK_TEST_DATABASE_URL={{owner_url}} cargo test --release -p fieldlink -p fieldlinkd --test perf -- --include-ignored --nocapture
+    FIELDLINK_TEST_DATABASE_URL={{owner_url}} cargo test --release -p fieldlink-core -p fieldlinkd --test perf -- --include-ignored --nocapture
 
 # ⏱️ The road from the sample list to a verified bundle through the interface, timed
 first-job *args: db-up

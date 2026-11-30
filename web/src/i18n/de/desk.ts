@@ -118,6 +118,7 @@ export const desk = {
     fields: {
       reference: "Auftragsnummer",
       type: "Auftragstyp",
+      site_ref: "Standortreferenz",
       street_and_number: "Straße und Hausnummer",
       street: "Straße",
       house_number: "Hausnummer",
@@ -197,6 +198,7 @@ export const desk = {
     registers: "Zählwerke",
     assets: "Messlokation",
     notBefore: "Frühestens ab",
+    agreed: "Mit dem Kunden vereinbart",
     due: "Fällig bis",
     created: "Angelegt",
     catalog: "Katalog",
@@ -226,6 +228,7 @@ export const desk = {
     columns: { step: "Schritt", what: "Was", value: "Wert" },
     scanned: "gescannt",
     typed: "getippt",
+    deviceRecord: "Gerätedatensatz erfasst",
     raw: "Gelesener Inhalt",
     reading: "{register}: {value} {unit}",
     sharpness: "Schärfe {measure} (mindestens {threshold})",

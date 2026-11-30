@@ -98,6 +98,12 @@ export async function complete(files: readonly SourceFile[], job: string, facts:
   return answer;
 }
 
+/** Check the device envelope before entering it in the visit draft. */
+export async function validOpaque(value: string): Promise<boolean> {
+  const wasm = await loadDomain();
+  return exchange(wasm, encoder.encode(JSON.stringify({ op: "validate-opaque", value })), (ptr, len) => wasm.fl_call(ptr, len)) === true;
+}
+
 /**
  * Sharpness and brightness of RGBA pixels, by the function the service measures an upload with.
  * `null` when the picture is outside the sizes the measure takes, or the module cannot measure.

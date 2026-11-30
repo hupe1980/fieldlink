@@ -7,110 +7,25 @@ use sqlx::{PgConnection, PgPool, Row as _};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// Every event type, one constant each. A type is `de.fieldlink.<aggregate>.<fact>`,
-/// lower case, the words of a segment joined with `-`. No type is spelled anywhere
-/// else; `cargo xtask check-event-literals` guards it. The namespace belongs to
-/// the daemon that emits it: `fieldlinkd` owns all of these.
-pub mod catalog {
-    /// A job arrived and is stored.
-    pub const JOB_CREATED: &str = "de.fieldlink.job.created";
-    /// A firm took the job's Paket.
-    pub const JOB_PLACED: &str = "de.fieldlink.job.placed";
-    /// The firm cannot take the job's Paket, or did not answer in time.
-    pub const JOB_UNPLACED: &str = "de.fieldlink.job.unplaced";
-    /// The client cancelled the job.
-    pub const JOB_CANCELLED: &str = "de.fieldlink.job.cancelled";
-    /// A visit was submitted with complete evidence.
-    pub const JOB_SUBMITTED: &str = "de.fieldlink.job.submitted";
-    /// The last allowed visit failed, or an outcome ended the job.
-    pub const JOB_FAILED: &str = "de.fieldlink.job.failed";
-    /// A submitted job was accepted.
-    pub const JOB_ACCEPTED: &str = "de.fieldlink.job.accepted";
-    /// An objection returned a job to its firm.
-    pub const JOB_RETURNED: &str = "de.fieldlink.job.returned";
+pub mod catalog;
 
-    /// A firm's weekly statement was sealed.
-    pub const STATEMENT_SEALED: &str = "de.fieldlink.statement.sealed";
-    /// A paid date was recorded for a sealed statement.
-    pub const STATEMENT_PAID: &str = "de.fieldlink.statement.paid";
+/// Where fieldlink's own schemas are published: `<base><type>.json`, the `$id` of the
+/// file under `schemas/events/v1/`. The major version is in the path.
+pub const SCHEMA_BASE: &str = "https://fieldlink.dev/schemas/events/v1/";
 
-    /// A visit ended with an outcome instead of the work.
-    pub const VISIT_FAILED: &str = "de.fieldlink.visit.failed";
-
-    /// A Paket was called off to its firm.
-    pub const PAKET_OFFERED: &str = "de.fieldlink.paket.offered";
-    /// The firm took the Paket.
-    pub const PAKET_TAKEN: &str = "de.fieldlink.paket.taken";
-    /// The firm cannot take the Paket, or did not answer in time.
-    pub const PAKET_UNPLACED: &str = "de.fieldlink.paket.unplaced";
-
-    /// Reserved for the test of a subscription.
-    pub const TEST_PING: &str = "de.fieldlink.test.ping";
-
-    /// Every event of a job, as a subscription names them.
-    pub const JOB_PATTERN: &str = "de.fieldlink.job.*";
-    /// Every event of a Paket, as a subscription names them.
-    pub const PAKET_PATTERN: &str = "de.fieldlink.paket.*";
-
-    /// Every event of a visit, as a subscription names them.
-    pub const VISIT_PATTERN: &str = "de.fieldlink.visit.*";
-    /// Every event of a statement, as a subscription names them.
-    pub const STATEMENT_PATTERN: &str = "de.fieldlink.statement.*";
-    /// Every event.
-    pub const ALL_PATTERN: &str = "de.fieldlink.*";
-
-    /// Every type.
-    pub const fn all() -> [&'static str; 15] {
-        [
-            JOB_CREATED,
-            JOB_PLACED,
-            JOB_UNPLACED,
-            JOB_CANCELLED,
-            JOB_SUBMITTED,
-            JOB_FAILED,
-            JOB_ACCEPTED,
-            JOB_RETURNED,
-            VISIT_FAILED,
-            STATEMENT_SEALED,
-            STATEMENT_PAID,
-            PAKET_OFFERED,
-            PAKET_TAKEN,
-            PAKET_UNPLACED,
-            TEST_PING,
-        ]
-    }
-
-    /// The subscription patterns: one per aggregate, and one for everything.
-    pub const fn patterns() -> [&'static str; 5] {
-        [
-            JOB_PATTERN,
-            PAKET_PATTERN,
-            VISIT_PATTERN,
-            STATEMENT_PATTERN,
-            ALL_PATTERN,
-        ]
-    }
-
-    /// Whether a subscription that names `pattern` gets events of `kind`: a pattern
-    /// covers the types under its prefix, a type covers itself.
-    pub fn matches(pattern: &str, kind: &str) -> bool {
-        match pattern.strip_suffix('*') {
-            Some(prefix) => prefix.ends_with('.') && kind.starts_with(prefix),
-            None => pattern == kind,
-        }
-    }
-
-    /// Whether a subscription may name `text`: one of [`patterns`], or a type that
-    /// is stored. The test event is sent on request and never matched.
-    pub fn is_subscribable(text: &str) -> bool {
-        patterns().contains(&text) || (text != TEST_PING && all().contains(&text))
-    }
+/// The URI of fieldlink's own schema of a type: its data, or its `de.fieldlink`
+/// extension when the data is a role contract.
+pub fn own_schema(kind: &str) -> String {
+    format!("{SCHEMA_BASE}{kind}.json")
 }
 
-/// Where the schema of a type's `data` is published: `<base><type>.json`. It is the
-/// `$id` of the file under `schemas/events/` and the `dataschema` of every envelope,
-/// so a subscriber outside this repository can find what it is reading.
-pub const SCHEMA_BASE: &str = "https://fieldlink.dev/schemas/events/";
+/// The `dataschema` of a type's envelope.
+pub fn dataschema(kind: &str) -> String {
+    match catalog::find(kind).map(|entry| entry.schema) {
+        Some(catalog::Schema::Profile(uri)) => uri.to_owned(),
+        _ => own_schema(kind),
+    }
+}
 
 /// The `source` of every event a service emits for a tenant:
 /// `urn:fieldlink:<service>:tenant:<tenant>`.
@@ -161,8 +76,9 @@ pub struct StoredEvent {
 
 impl StoredEvent {
     /// The event as `CloudEvents` 1.0 structured-mode JSON. The time is the stored
-    /// one, which came from the service's clock; nothing here reads a clock. The
-    /// count per job is the `sequence` extension attribute, a string.
+    /// one, which came from the service's clock; nothing here reads a clock. Schema
+    /// and classification come from the catalogue; an event about a job carries its
+    /// count as `sequence` (a string) and the client's reference as `partitionkey`.
     pub fn envelope(&self) -> Value {
         let time = self.time.to_offset(time::UtcOffset::UTC);
         let time = time
@@ -176,11 +92,21 @@ impl StoredEvent {
             "time": time,
             "subject": self.subject,
             "datacontenttype": DATA_CONTENT_TYPE,
-            "dataschema": format!("{SCHEMA_BASE}{}.json", self.kind),
+            "dataschema": dataschema(&self.kind),
             "data": self.data,
         });
+        let classification = catalog::find(&self.kind)
+            .map_or(catalog::Classification::Confidential, |entry| {
+                entry.classification
+            });
+        envelope["dataclassification"] = Value::from(classification.as_str());
+        if classification == catalog::Classification::Personal {
+            envelope["dataregulation"] = Value::from("GDPR");
+            envelope["datacategory"] = Value::from("standard");
+        }
         if let Some(sequence) = self.job_seq {
             envelope["sequence"] = Value::String(sequence.to_string());
+            envelope["partitionkey"] = Value::String(self.subject.clone());
         }
         envelope
     }
@@ -190,7 +116,9 @@ impl StoredEvent {
 const APPEND_LOCK: i64 = 0x6669_656c_6465_0001;
 
 /// Appends `events` in their order, at `at`. The caller holds the rows the events
-/// are about, so the count per job has no gap and no double.
+/// are about, so the count per job has no gap and no double. An event about a job
+/// gets its subject, the client's reference, as `data.client_reference`; a type the
+/// catalogue does not declare is refused.
 ///
 /// Appending transactions take turns from here to their end: a position is handed
 /// out at the insert, and a reader who has passed it would never see an event that
@@ -204,6 +132,16 @@ pub async fn append(
     if events.is_empty() {
         return Ok(());
     }
+    if let Some(unknown) = events
+        .iter()
+        .find(|event| catalog::find(event.kind).is_none())
+    {
+        return Err(sqlx::Error::Protocol(format!(
+            "the event type {} is not in the catalogue",
+            unknown.kind
+        )));
+    }
+    let data: Vec<Value> = events.iter().map(with_reference).collect();
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(APPEND_LOCK)
         .execute(&mut *conn)
@@ -212,7 +150,6 @@ pub async fn append(
     let jobs: Vec<Option<Uuid>> = events.iter().map(|event| event.job_id).collect();
     let kinds: Vec<&str> = events.iter().map(|event| event.kind).collect();
     let subjects: Vec<&str> = events.iter().map(|event| event.subject.as_str()).collect();
-    let data: Vec<&Value> = events.iter().map(|event| &event.data).collect();
     // A statement has two events in a fixed order: sealed is 1, paid is 2.
     let fixed: Vec<Option<i64>> = events
         .iter()
@@ -245,6 +182,21 @@ pub async fn append(
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// The data as stored: an event about a job carries the job's reference as written by
+/// the client, so no emitter can get it wrong.
+fn with_reference(event: &NewEvent) -> Value {
+    let mut data = event.data.clone();
+    if event.job_id.is_some()
+        && let Some(members) = data.as_object_mut()
+    {
+        members.insert(
+            "client_reference".to_owned(),
+            Value::String(event.subject.clone()),
+        );
+    }
+    data
 }
 
 /// At most `limit` events after position `after`, in order.
@@ -321,7 +273,7 @@ mod tests {
             let prefix = pattern.strip_suffix('*').unwrap();
             assert!(all.iter().any(|kind| kind.starts_with(prefix)), "{pattern}");
         }
-        assert_eq!(all.len(), 15);
+        assert_eq!(all.len(), 16);
         assert_eq!(catalog::patterns().len(), 5);
         assert!(catalog::matches(
             catalog::STATEMENT_PATTERN,
@@ -379,7 +331,7 @@ mod tests {
 
     #[test]
     fn every_type_has_its_schema_and_every_schema_its_type() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/events");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/events/v1");
         let mut files = BTreeSet::new();
         for entry in std::fs::read_dir(&dir).unwrap() {
             let name = entry.unwrap().file_name().into_string().unwrap();
@@ -392,9 +344,9 @@ mod tests {
                 schema["$schema"], "https://json-schema.org/draft/2020-12/schema",
                 "{name}"
             );
-            assert_eq!(schema["$id"], format!("{SCHEMA_BASE}{name}"), "{name}");
-            // A subscriber ignores what it does not know, so a field can be added.
-            assert!(schema.get("additionalProperties").is_none(), "{name}");
+            assert_eq!(schema["$id"], own_schema(kind), "{name}");
+            // Closed: a field that is not stated cannot leave.
+            assert_eq!(schema["additionalProperties"], false, "{name}");
             assert!(
                 schema["title"]
                     .as_str()
@@ -437,16 +389,55 @@ mod tests {
                 "time": "2026-11-19T07:00:00Z",
                 "subject": "PM-4711",
                 "datacontenttype": "application/json",
-                "dataschema": "https://fieldlink.dev/schemas/events/de.fieldlink.job.placed.json",
+                    "dataschema": format!("https://fieldlink.dev/schemas/events/v1/{}.json", catalog::JOB_PLACED),
+                "dataclassification": "confidential",
+                "dataregulation": "GDPR",
+                "datacategory": "standard",
                 "sequence": "2",
+                "partitionkey": "PM-4711",
                 "data": { "firm": "elektro-meier" },
             })
         );
         let paket = StoredEvent {
             job_id: None,
             job_seq: None,
+            kind: catalog::PAKET_TAKEN.to_owned(),
+            ..stored.clone()
+        };
+        let envelope = paket.envelope();
+        assert!(envelope.get("sequence").is_none() && envelope.get("partitionkey").is_none());
+        assert_eq!(envelope["dataclassification"], "confidential");
+        assert!(envelope.get("dataregulation").is_none());
+        let visit = StoredEvent {
+            kind: catalog::VISIT_FAILED.to_owned(),
             ..stored
         };
-        assert!(paket.envelope().get("sequence").is_none());
+        assert_eq!(visit.envelope()["dataschema"], catalog::APPOINTMENT);
+    }
+
+    #[test]
+    fn every_type_is_classified_and_an_event_about_a_job_carries_its_reference() {
+        for entry in catalog::ENTRIES {
+            assert_eq!(catalog::find(entry.kind), Some(&entry));
+            let personal = entry.classification == catalog::Classification::Personal;
+            // Everything about a job or a statement names a household's order or a firm.
+            let about_people = !entry.kind.contains(".paket.") && entry.kind != catalog::TEST_PING;
+            assert_eq!(personal, about_people, "{}", entry.kind);
+        }
+        assert!(catalog::find(&catalog::JOB_CREATED.replace("created", "invented")).is_none());
+        let event = NewEvent {
+            job_id: Some(Uuid::nil()),
+            kind: catalog::JOB_CREATED,
+            subject: "PM-4711".to_owned(),
+            data: serde_json::json!({ "job_id": Uuid::nil(), "client_reference": "forged" }),
+        };
+        assert_eq!(with_reference(&event)["client_reference"], "PM-4711");
+        let paket = NewEvent {
+            job_id: None,
+            kind: catalog::PAKET_TAKEN,
+            subject: "p".to_owned(),
+            data: serde_json::json!({}),
+        };
+        assert!(with_reference(&paket).get("client_reference").is_none());
     }
 }

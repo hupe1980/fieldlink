@@ -1,0 +1,33 @@
+{
+  "assets": [
+    "asset-demo"
+  ],
+  "customer": {
+    "name": "Beispielperson"
+  },
+  "device": {
+    "serial": "0000217"
+  },
+  "due": "2027-01-31",
+  "facts": [],
+  "not_before": "2026-12-01",
+  "reference": "000217",
+  "registers": [
+    {
+      "code": "1.8.1",
+      "unit": "kWh"
+    },
+    {
+      "code": "1.8.2",
+      "unit": "kWh"
+    }
+  ],
+  "site": {
+    "addition": "a",
+    "house_number": "12",
+    "postcode": "48143",
+    "street": "Hauptstraße",
+    "town": "Musterstadt"
+  },
+  "type": "zaehlerwechsel"
+}

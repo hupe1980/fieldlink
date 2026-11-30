@@ -1,0 +1,45 @@
+{
+  "scope": {
+    "profile": "zaehlerwechsel",
+    "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+    "shape": "device-change.v1",
+    "schema_digest": "sha256:59b5b59199fcd0b1eb5b71458b215e8c6cc84d46b015934b0d432ea1b382a5cc",
+    "receiver": "meter-register",
+    "environment": "reference",
+    "action": "record-exchange",
+    "version": "1"
+  },
+  "source": "urn:fieldlink:reference",
+  "job_id": "00004000-0000-4000-8000-000000000064",
+  "visit_id": "00004000-0000-4000-8000-000000000065",
+  "digest": "sha256:c24c3488252921ff22121251fcba85517304a96f1f3f41f0d972a30e8883715d",
+  "record": "ROW-1-1",
+  "status": "applied",
+  "fields": {
+    "order_ref": "000217",
+    "old_serial": "0000217",
+    "new_serial": "0000218",
+    "closing_registers": {
+      "1.8.1": {
+        "value": "124.300",
+        "unit": "kWh"
+      },
+      "1.8.2": {
+        "value": "52.000",
+        "unit": "kWh"
+      }
+    },
+    "opening_registers": {
+      "1.8.1": {
+        "value": "0.000",
+        "unit": "kWh"
+      },
+      "1.8.2": {
+        "value": "0.000",
+        "unit": "kWh"
+      }
+    },
+    "effective_at": "2026-12-01T09:25:00+01:00",
+    "outcome": "done"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.created.json",
+  "title": "A job arrived",
+  "description": "A job document passed every rule and was stored. `subject` is the client's reference. The data never holds an address, a customer's name or a serial.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    },
+    "client_reference": {
+      "type": "string",
+      "description": "The client's reference of the job, unchanged; the event's `subject` carries the same value."
+    },
+    "job_type": {
+      "type": "string",
+      "description": "The job type of the catalogue."
+    },
+    "covered": {
+      "type": "boolean",
+      "description": "Whether a framework covers the job's postcode and job type."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm whose framework covers the job; absent when none does."
+    }
+  },
+  "required": [
+    "job_id",
+    "client_reference",
+    "job_type",
+    "covered"
+  ],
+  "additionalProperties": false
+}

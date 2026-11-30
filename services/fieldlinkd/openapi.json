@@ -1839,6 +1839,15 @@
         "operationId": "firm_jobs",
         "parameters": [
           {
+            "name": "site_only",
+            "in": "query",
+            "description": "Only jobs routed by an operator-approved site reference.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "postcode",
             "in": "query",
             "description": "Only jobs of this postcode.",
@@ -2571,7 +2580,11 @@
           {
             "bearer": []
           }
-        ]
+        ],
+        "x-mcp": {
+          "level": "read",
+          "tool": "inbox"
+        }
       }
     },
     "/api/v1/jobs": {
@@ -2692,7 +2705,11 @@
           {
             "bearer": []
           }
-        ]
+        ],
+        "x-mcp": {
+          "level": "read",
+          "tool": "find_jobs"
+        }
       },
       "post": {
         "tags": [
@@ -2807,7 +2824,11 @@
           {
             "bearer": []
           }
-        ]
+        ],
+        "x-mcp": {
+          "level": "read",
+          "tool": "job"
+        }
       }
     },
     "/api/v1/jobs/{id}/acceptance": {
@@ -3338,7 +3359,11 @@
           {
             "bearer": []
           }
-        ]
+        ],
+        "x-mcp": {
+          "level": "read",
+          "tool": "why"
+        }
       }
     },
     "/api/v1/me": {
@@ -3597,7 +3622,11 @@
           {
             "bearer": []
           }
-        ]
+        ],
+        "x-mcp": {
+          "level": "read",
+          "tool": "pakete"
+        }
       }
     },
     "/api/v1/pakete/{id}": {
@@ -3790,7 +3819,11 @@
           {
             "bearer": []
           }
-        ]
+        ],
+        "x-mcp": {
+          "level": "read",
+          "tool": "statements"
+        }
       }
     },
     "/api/v1/statements/{id}": {
@@ -5040,7 +5073,8 @@
           "accept_by",
           "working_days_left",
           "marks",
-          "returns"
+          "returns",
+          "location_label"
         ],
         "properties": {
           "accept_by": {
@@ -5056,7 +5090,10 @@
             "description": "The firm's name."
           },
           "house_number": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The house number."
           },
           "job_id": {
@@ -5068,6 +5105,13 @@
             "type": "string",
             "description": "The job type's German name."
           },
+          "location_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved location label of a site-reference job."
+          },
           "marks": {
             "type": "array",
             "items": {
@@ -5076,7 +5120,10 @@
             "description": "Why a person is asked to look at it."
           },
           "postcode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The postcode."
           },
           "reference": {
@@ -5090,7 +5137,10 @@
             "minimum": 0
           },
           "street": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The street."
           },
           "submitted_at": {
@@ -5166,6 +5216,56 @@
             "minimum": 0
           }
         }
+      },
+      "AgreedAppointment": {
+        "type": "object",
+        "description": "The day a firm agreed with the customer.",
+        "required": [
+          "on",
+          "from",
+          "until"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The window's start, `HH:MM` in Europe/Berlin; `null` for the whole day."
+          },
+          "on": {
+            "type": "string",
+            "description": "The day, `YYYY-MM-DD`."
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The window's end, `HH:MM`."
+          }
+        }
+      },
+      "AgreedInput": {
+        "type": "object",
+        "description": "The window agreed within the day, both times or neither.",
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its start, `HH:MM` in Europe/Berlin."
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its end, `HH:MM`, after the start."
+          }
+        },
+        "additionalProperties": false
       },
       "Akte": {
         "type": "object",
@@ -5936,6 +6036,17 @@
           "street"
         ],
         "properties": {
+          "agreed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgreedInput",
+                "description": "Set when the day is agreed with the customer for every job of the request: the\nAuftraggeber is told. Without it, the day stays the firm's own plan."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "day": {
             "type": "string",
             "description": "The day, `YYYY-MM-DD`."
@@ -6118,11 +6229,55 @@
           "new.serial",
           "new.readings",
           "new.photo",
-          "seals"
+          "seals",
+          "data.outcome_code",
+          "data.test_reference",
+          "data.record_b64",
+          "data.observations"
         ]
       },
       "CaptureInput": {
         "oneOf": [
+          {
+            "type": "object",
+            "description": "A reviewed device record in canonical base64.",
+            "required": [
+              "value",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "opaque"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "description": "The captured value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A short catalogue-defined text value.",
+            "required": [
+              "value",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "description": "The captured value."
+              }
+            }
+          },
           {
             "type": "object",
             "description": "A scanned or typed code.",
@@ -6233,6 +6388,8 @@
         "type": "string",
         "description": "The kind of a capture of a job type.",
         "enum": [
+          "opaque",
+          "text",
           "scan",
           "reading",
           "photo",
@@ -6342,6 +6499,13 @@
           "step_label": {
             "type": "string",
             "description": "The step's German label."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The short text for a text capture. Device record bytes travel in the receiver result."
           }
         }
       },
@@ -6470,7 +6634,8 @@
             "type": "string",
             "description": "The name; 1 to 200 characters."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Decision": {
         "type": "string",
@@ -6768,7 +6933,8 @@
             "type": "string",
             "description": "The serial a scan is compared with."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "EinsatzBuilding": {
         "type": "object",
@@ -6779,7 +6945,8 @@
           "addition",
           "postcode",
           "town",
-          "jobs"
+          "jobs",
+          "location_label"
         ],
         "properties": {
           "addition": {
@@ -6790,7 +6957,10 @@
             "description": "What follows the house number."
           },
           "house_number": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The house number."
           },
           "jobs": {
@@ -6800,16 +6970,32 @@
             },
             "description": "The jobs of the building."
           },
+          "location_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved location label of a site-reference job."
+          },
           "postcode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The postcode."
           },
           "street": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The street."
           },
           "town": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The town."
           }
         }
@@ -6945,7 +7131,8 @@
           "attempts_allowed",
           "visit",
           "not_before",
-          "rework"
+          "rework",
+          "reference"
         ],
         "properties": {
           "attempts_allowed": {
@@ -6959,7 +7146,10 @@
             "description": "The catalogue version the job is decided under; `GET\n/api/v1/einsatz/catalogs/{version}` gives its files."
           },
           "customer_name": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The customer's name."
           },
           "day": {
@@ -6995,6 +7185,10 @@
               "null"
             ],
             "description": "The first day the work may be done, `YYYY-MM-DD`."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The opaque job reference the firm operates under."
           },
           "rework": {
             "oneOf": [
@@ -7053,7 +7247,9 @@
               "facts",
               "sharp_threshold",
               "steps",
-              "photos"
+              "photos",
+              "location_label",
+              "allowed_outcomes"
             ],
             "properties": {
               "addition": {
@@ -7063,6 +7259,13 @@
                 ],
                 "description": "What follows the house number."
               },
+              "allowed_outcomes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OutcomeCode"
+                },
+                "description": "The terminal visit outcomes allowed by this job profile."
+              },
               "facts": {
                 "type": "array",
                 "items": {
@@ -7071,8 +7274,18 @@
                 "description": "The visit facts the job states."
               },
               "house_number": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "The house number."
+              },
+              "location_label": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The approved location label of a site-reference job."
               },
               "photos": {
                 "type": "array",
@@ -7082,7 +7295,10 @@
                 "description": "The photos of his open visit, the newest upload of each capture last."
               },
               "postcode": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "The postcode."
               },
               "registers": {
@@ -7106,11 +7322,17 @@
                 "description": "The steps of the job type."
               },
               "street": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "The street."
               },
               "town": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "The town."
               }
             }
@@ -7322,7 +7544,7 @@
       },
       "Event": {
         "type": "object",
-        "description": "A recorded change as a CloudEvents 1.0 envelope in structured-mode JSON. Types\nare never renamed and a field is never removed or retyped; fields may be added,\nso a subscriber ignores what it does not know.",
+        "description": "A recorded change as a CloudEvents 1.0 envelope in structured-mode JSON. Route on\n`dataschema`; correlate on `data.client_reference`.",
         "required": [
           "specversion",
           "id",
@@ -7332,6 +7554,7 @@
           "subject",
           "datacontenttype",
           "dataschema",
+          "dataclassification",
           "data"
         ],
         "properties": {
@@ -7339,18 +7562,34 @@
             "$ref": "#/components/schemas/EventData",
             "description": "The data of the type. It never holds an address, a customer's name or a serial."
           },
+          "datacategory": {
+            "type": "string",
+            "description": "`standard` with `dataregulation`."
+          },
+          "dataclassification": {
+            "type": "string",
+            "description": "`confidential`, or `public` for the test event."
+          },
           "datacontenttype": {
             "type": "string",
             "description": "`application/json`."
           },
+          "dataregulation": {
+            "type": "string",
+            "description": "`GDPR` when the data is about a household's order or a firm."
+          },
           "dataschema": {
             "type": "string",
-            "description": "Where the JSON Schema of this type's `data` is published."
+            "description": "The schema of `data`: a role contract's URI (`urn:open-utility-stack:appointment:1`\nfor a visit fact), or fieldlink's own under `https://fieldlink.dev/schemas/events/v1/`."
           },
           "id": {
             "type": "string",
             "format": "uuid",
             "description": "The id, a UUID v7."
+          },
+          "partitionkey": {
+            "type": "string",
+            "description": "For a job event: the client's reference, so a broker keeps a job's events in order."
           },
           "sequence": {
             "type": "string",
@@ -7379,14 +7618,19 @@
         },
         "example": {
           "data": {
+            "client_reference": "PM-4711",
             "firm": "elektro-meier",
             "firm_name": "Elektro Meier GmbH",
             "job_id": "01938f2e-0000-7000-8000-000000000001",
             "paket_id": "01938f2e-0000-7000-8000-000000000002"
           },
+          "datacategory": "standard",
+          "dataclassification": "confidential",
           "datacontenttype": "application/json",
-          "dataschema": "https://fieldlink.dev/schemas/events/de.fieldlink.job.placed.json",
+          "dataregulation": "GDPR",
+          "dataschema": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.placed.json",
           "id": "01938f2e-7c1a-7b3e-9d43-0d6f1f4f2a10",
+          "partitionkey": "PM-4711",
           "sequence": "2",
           "source": "urn:fieldlink:fieldlinkd:tenant:stadtwerke-musterstadt",
           "specversion": "1.0",
@@ -7461,7 +7705,8 @@
           "registers",
           "not_before",
           "due",
-          "asset"
+          "asset",
+          "site_ref"
         ]
       },
       "FirmAssignment": {
@@ -7565,6 +7810,7 @@
         "type": "object",
         "description": "A job as a firm's workspace shows it.",
         "required": [
+          "reference",
           "id",
           "job_type",
           "job_type_name",
@@ -7582,8 +7828,10 @@
           "failed_visits",
           "attempts_allowed",
           "assignment",
+          "agreed",
           "line",
-          "rework"
+          "rework",
+          "location_label"
         ],
         "properties": {
           "addition": {
@@ -7592,6 +7840,17 @@
               "null"
             ],
             "description": "What follows the house number."
+          },
+          "agreed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgreedAppointment",
+                "description": "The day agreed with the customer."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "assignment": {
             "oneOf": [
@@ -7611,7 +7870,10 @@
             "minimum": 0
           },
           "customer_name": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The customer's name."
           },
           "due": {
@@ -7625,7 +7887,10 @@
             "minimum": 0
           },
           "house_number": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The house number."
           },
           "id": {
@@ -7652,6 +7917,13 @@
               }
             ]
           },
+          "location_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved location label of a site-reference job."
+          },
           "not_before": {
             "type": [
               "string",
@@ -7660,8 +7932,15 @@
             "description": "The earliest moment, as the job states it."
           },
           "postcode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The postcode."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The client’s reference on the placed job."
           },
           "rework": {
             "oneOf": [
@@ -7690,11 +7969,17 @@
             "description": "The German label of the state."
           },
           "street": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The street."
           },
           "town": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The town."
           }
         }
@@ -8031,7 +8316,7 @@
           },
           "cause": {
             "type": "string",
-            "description": "What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,\n`mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,\n`visit-abandoned`, `flag-seen`. A failed visit and an acknowledgement leave\nthe state as it was."
+            "description": "What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,\n`mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,\n`visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,\n`line-objected`, `agreed`. A failed visit, an acknowledgement, an objection to\na line and an agreed day leave the state as it was."
           },
           "from": {
             "oneOf": [
@@ -8242,6 +8527,7 @@
               "document",
               "catalog_version",
               "not_before",
+              "agreed",
               "created_at",
               "history",
               "attempts_allowed",
@@ -8264,6 +8550,17 @@
                   {
                     "$ref": "#/components/schemas/Acceptance",
                     "description": "The acceptance."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "agreed": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AgreedAppointment",
+                    "description": "The day the firm agreed with the customer."
                   },
                   {
                     "type": "null"
@@ -8396,13 +8693,14 @@
         "required": [
           "type",
           "reference",
-          "due",
-          "site",
-          "customer"
+          "due"
         ],
         "properties": {
           "assets": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
             },
@@ -8413,22 +8711,35 @@
             "description": "The customer."
           },
           "device": {
-            "$ref": "#/components/schemas/Device",
-            "description": "The device, where the job type compares a scan with its serial."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Device",
+                "description": "The device, where the job type compares a scan with its serial."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "due": {
             "type": "string",
             "description": "The moment by which the work must be done: `YYYY-MM-DD` or an RFC 3339 instant."
           },
           "facts": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
             },
             "description": "Facts of the visit the job type names."
           },
           "not_before": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The earliest moment: `YYYY-MM-DD` or an RFC 3339 instant."
           },
           "reference": {
@@ -8436,7 +8747,10 @@
             "description": "The client's reference: opaque, stored byte for byte, the key of the job and\nthe subject of its events; 1 to 200 characters."
           },
           "registers": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/Register"
             },
@@ -8446,11 +8760,16 @@
             "$ref": "#/components/schemas/Site",
             "description": "Where the work is done."
           },
+          "site_ref": {
+            "type": "string",
+            "description": "The operator-issued reference for a job at a registered site."
+          },
           "type": {
             "type": "string",
             "description": "A job type of the catalogue."
           }
         },
+        "additionalProperties": false,
         "example": {
           "assets": [
             "DE0005620000000000000000000012345"
@@ -8533,7 +8852,8 @@
           "visit_open",
           "failed_visits",
           "accept_by",
-          "marked"
+          "marked",
+          "location_label"
         ],
         "properties": {
           "accept_by": {
@@ -8548,7 +8868,10 @@
             "description": "Whether a framework covers the job."
           },
           "customer_name": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The customer's name."
           },
           "due": {
@@ -8576,7 +8899,10 @@
             "description": "The firm's name."
           },
           "house_number": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The house number."
           },
           "id": {
@@ -8592,6 +8918,13 @@
             "type": "string",
             "description": "The job type's German name."
           },
+          "location_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved location label of a site-reference job."
+          },
           "marked": {
             "type": "boolean",
             "description": "Whether a person is asked to look at the job: a kept photo or the sample."
@@ -8605,7 +8938,10 @@
             "description": "The job's Paket."
           },
           "postcode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The postcode."
           },
           "reference": {
@@ -8628,11 +8964,17 @@
             "description": "The German label of the state."
           },
           "street": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The street."
           },
           "town": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The town."
           },
           "visit_open": {
@@ -9086,6 +9428,7 @@
           "not_before",
           "due",
           "asset",
+          "site_ref",
           "ignore"
         ]
       },
@@ -9553,6 +9896,7 @@
         "type": "object",
         "description": "A job of a Paket the firm has taken.",
         "required": [
+          "reference",
           "street",
           "house_number",
           "addition",
@@ -9560,7 +9904,8 @@
           "town",
           "customer_name",
           "serial",
-          "due"
+          "due",
+          "location_label"
         ],
         "properties": {
           "addition": {
@@ -9571,7 +9916,10 @@
             "description": "What follows the house number."
           },
           "customer_name": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The customer's name."
           },
           "due": {
@@ -9579,12 +9927,29 @@
             "description": "The moment by which the work must be done."
           },
           "house_number": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The house number."
           },
+          "location_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved location label of a site-reference job."
+          },
           "postcode": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The postcode."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The client’s reference on the placed job."
           },
           "serial": {
             "type": [
@@ -9594,11 +9959,17 @@
             "description": "The device's serial."
           },
           "street": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The street."
           },
           "town": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The town."
           }
         }
@@ -10637,6 +11008,8 @@
         "type": "string",
         "description": "The kind of a capture that Einsatz records.",
         "enum": [
+          "opaque",
+          "text",
           "scan",
           "reading",
           "photo",
@@ -10659,7 +11032,8 @@
             "$ref": "#/components/schemas/Unit",
             "description": "The unit of its readings."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "ReplayRequest": {
         "type": "object",
@@ -10845,7 +11219,7 @@
         "properties": {
           "covered": {
             "type": "boolean",
-            "description": "Whether a framework covers its postcode."
+            "description": "Whether an eligible routing scope covers the job."
           },
           "faults": {
             "type": "array",
@@ -11090,7 +11464,10 @@
         ],
         "properties": {
           "addition": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "What follows the house number."
           },
           "house_number": {
@@ -11103,13 +11480,14 @@
           },
           "street": {
             "type": "string",
-            "description": "The street, without the house number; 1 to 120 characters."
+            "description": "The street, without the house number. The profile sets its length limit."
           },
           "town": {
             "type": "string",
-            "description": "The town; 1 to 120 characters."
+            "description": "The town. The profile sets its length limit."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Statement": {
         "allOf": [
@@ -11726,7 +12104,7 @@
       },
       "UncoveredPostcode": {
         "type": "object",
-        "description": "Jobs in one postcode no framework covers.",
+        "description": "Unrouted jobs grouped by postcode or site-routing refusal.",
         "required": [
           "postcode",
           "count",
@@ -11739,8 +12117,11 @@
             "minimum": 0
           },
           "postcode": {
-            "type": "string",
-            "description": "The postcode."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The postcode for postal jobs, absent for site reference routing."
           },
           "sentence": {
             "type": "string",

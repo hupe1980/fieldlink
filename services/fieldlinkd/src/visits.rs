@@ -8,10 +8,10 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use fieldlink::catalog::{CaptureKind, Check, Fact};
-use fieldlink::job::Fault as DomainFault;
-use fieldlink::visit::{self, VisitEnd};
-use fieldlink::{
+use fieldlink_core::catalog::{CaptureKind, Check, Fact};
+use fieldlink_core::job::Fault as DomainFault;
+use fieldlink_core::visit::{self, VisitEnd};
+use fieldlink_core::{
     Captured, Catalog, Date, Device, Eligibility, Evidence, FirmFile, FlagKind, HistoryCause, Id,
     JobFacts, JobState, JobType, KeepReason, Outcome, OutcomeReason, Party, Person, complete,
     eligible, explain, photo, scan,
@@ -27,6 +27,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson};
+use crate::appointment::{Appointment, Status};
 use crate::jobs::{Change, Moving, move_jobs};
 use crate::results::{self, keep_reason};
 use crate::state::{ApiResult, AppState, berlin_day, day_bounds, rfc3339, sql_date};
@@ -36,6 +37,16 @@ use crate::state::{ApiResult, AppState, berlin_day, day_bounds, rfc3339, sql_dat
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Stored {
+    /// A reviewed device record in canonical base64.
+    Opaque {
+        /// The captured value.
+        value: String,
+    },
+    /// A short catalogue-defined text value.
+    Text {
+        /// The captured value.
+        value: String,
+    },
     /// A scan as it was read or typed.
     Scan {
         /// The content, byte for byte.
@@ -171,15 +182,17 @@ pub struct HisJob {
     /// What a list shows.
     pub job: api::EinsatzJob,
     /// The street.
-    pub street: String,
+    pub street: Option<String>,
     /// The house number.
-    pub house_number: String,
+    pub house_number: Option<String>,
     /// What follows the house number.
     pub addition: Option<String>,
     /// The postcode.
-    pub postcode: String,
+    pub postcode: Option<String>,
     /// The town.
-    pub town: String,
+    pub town: Option<String>,
+    /// Field-readable label of a reference-routed site.
+    pub location_label: Option<String>,
     /// The job document.
     pub document: Value,
 }
@@ -210,7 +223,7 @@ pub async fn his_jobs(
     // Every branch of the filter needs his assignment or a visit of his. The `IN`
     // says so up front, or the planner reads and sorts every job of the Auftraggeber.
     let rows = sqlx::query(
-        "SELECT j.id, j.job_type, j.catalog_version, j.customer_name, j.serial, j.due, j.state,
+        "SELECT j.id, j.reference, j.location_label, j.job_type, j.catalog_version, j.customer_name, j.serial, j.due, j.state,
                 j.failed_visits, j.street, j.house_number, j.addition, j.postcode, j.town,
                 j.document, j.not_before, j.returns, a.day AS assigned_day,
                 v.id AS visit_id, v.started_at AS visit_started,
@@ -284,6 +297,7 @@ async fn his_job(state: &AppState, row: &PgRow) -> ApiResult<HisJob> {
     };
     Ok(HisJob {
         job: api::EinsatzJob {
+            reference: row.try_get("reference")?,
             id: row.try_get("id")?,
             job_type_name: found.name.clone(),
             job_type,
@@ -307,6 +321,7 @@ async fn his_job(state: &AppState, row: &PgRow) -> ApiResult<HisJob> {
                 .map(Date::iso),
             rework: crate::acceptance::rework_of_row(row)?,
         },
+        location_label: row.try_get("location_label")?,
         street: row.try_get("street")?,
         house_number: row.try_get("house_number")?,
         addition: row.try_get("addition")?,
@@ -409,6 +424,20 @@ async fn lock(conn: &mut PgConnection, who: &Einsatz, id: Uuid) -> ApiResult<Loc
     .bind(id)
     .fetch_one(&mut *conn)
     .await?;
+    if visit.try_get::<&str, _>("state")? == "open" {
+        let held: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM assignment a JOIN job j ON j.id = a.job_id
+             WHERE a.job_id = $1 AND a.monteur_id = $2 AND j.firm = $3)",
+        )
+        .bind(job_id)
+        .bind(who.monteur_id)
+        .bind(&who.firm)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !held {
+            return Err(Problem::not_found());
+        }
+    }
     Ok(Locked {
         visit: id,
         job: results::JobFacts {
@@ -621,6 +650,7 @@ pub async fn einsatz_visit_start(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(Problem::not_found)?;
+    crate::jobs::check_site_authority(&state, &mut tx, id, &who.firm).await?;
     let open = sqlx::query(
         "SELECT id, monteur_id, attempt, started_at FROM visit WHERE job_id = $1 AND state = 'open'",
     )
@@ -780,9 +810,33 @@ async fn held(
             });
             continue;
         };
-        match input {
+        let (captured, retained) = match input {
+            api::CaptureInput::Opaque { value } => (
+                Captured::Opaque(value.clone()),
+                Stored::Opaque {
+                    value: value.clone(),
+                },
+            ),
+            api::CaptureInput::Text { value } => (
+                Captured::Text(value.clone()),
+                Stored::Text {
+                    value: value.clone(),
+                },
+            ),
+            api::CaptureInput::Reading { values } => (
+                Captured::Reading(values.clone()),
+                Stored::Reading {
+                    values: values.clone(),
+                },
+            ),
+            api::CaptureInput::Choice { option } => (
+                Captured::Choice(option.clone()),
+                Stored::Choice {
+                    option: option.clone(),
+                },
+            ),
             api::CaptureInput::Scan { value, entered } => {
-                if value.len() > fieldlink::limits::MAX_SCAN_BYTES {
+                if value.len() > fieldlink_core::limits::MAX_SCAN_BYTES {
                     found.push(Fault {
                         field: format!("{field}/value"),
                         code: "too-long".to_owned(),
@@ -790,30 +844,13 @@ async fn held(
                     });
                     continue;
                 }
-                evidence.captures.insert(id, Captured::Scan(value.clone()));
-                let kept = Stored::Scan {
-                    value: value.clone(),
-                    entered: *entered,
-                };
-                stored.insert(name.clone(), kept);
-            }
-            api::CaptureInput::Reading { values } => {
-                evidence
-                    .captures
-                    .insert(id, Captured::Reading(values.clone()));
-                let kept = Stored::Reading {
-                    values: values.clone(),
-                };
-                stored.insert(name.clone(), kept);
-            }
-            api::CaptureInput::Choice { option } => {
-                evidence
-                    .captures
-                    .insert(id, Captured::Choice(option.clone()));
-                let kept = Stored::Choice {
-                    option: option.clone(),
-                };
-                stored.insert(name.clone(), kept);
+                (
+                    Captured::Scan(value.clone()),
+                    Stored::Scan {
+                        value: value.clone(),
+                        entered: *entered,
+                    },
+                )
             }
             api::CaptureInput::Photo { digest, kept } => {
                 let Some(upload) = upload(conn, visit, name, digest).await? else {
@@ -832,16 +869,12 @@ async fn held(
                 }
                 let text = kept
                     .map(|kept| visit::kept_text(keep_reason(kept.reason), kept.note.as_deref()));
-                evidence.captures.insert(
-                    id,
+                (
                     Captured::Photo {
                         digest: digest.clone(),
                         findings: BTreeMap::from([(Check::Sharp, sharp)]),
                         kept: text,
                     },
-                );
-                stored.insert(
-                    name.clone(),
                     Stored::Photo {
                         digest: digest.clone(),
                         sharpness: upload.sharpness,
@@ -851,9 +884,11 @@ async fn held(
                         height: upload.height,
                         kept: kept.cloned(),
                     },
-                );
+                )
             }
-        }
+        };
+        evidence.captures.insert(id, captured);
+        stored.insert(name.clone(), retained);
     }
     Ok(if found.is_empty() {
         Ok((evidence, stored))
@@ -1009,6 +1044,7 @@ pub async fn einsatz_submit(
             explain::visit_closed(),
         ));
     }
+    crate::jobs::check_site_authority(&state, &mut tx, locked.job.id, &who.firm).await?;
     if locked.job_state != JobState::Placed.as_str() {
         return Err(Problem::new(
             ProblemCode::WrongState,
@@ -1023,7 +1059,7 @@ pub async fn einsatz_submit(
         let detail = explain::person_not_eligible(&person.holder.name, &job_type.name, today);
         return Err(not_eligible(detail, &answer));
     }
-    let (evidence, stored) = match held(&mut tx, id, &request).await? {
+    let (evidence, mut stored) = match held(&mut tx, id, &request).await? {
         Ok(held) => held,
         Err(found) => {
             return Err(Problem::invalid(explain::submission_invalid()).faults(found));
@@ -1056,6 +1092,12 @@ pub async fn einsatz_submit(
     let now = state.clock.now();
     let decision = decision_record(&state, &catalog, &job_type, firm, person, today)?;
     let terms = crate::acceptance::job_terms(&state, &mut tx, locked.job.id).await?;
+    // A validation-only capture has served its purpose when completeness passes.
+    for (_, capture) in job_type.captures() {
+        if !job_type.exposes_capture(capture) {
+            stored.remove(capture.id.as_str());
+        }
+    }
     let captures = serde_json::to_value(&stored).map_err(|_| Problem::internal())?;
     sqlx::query(
         "UPDATE visit SET state = 'submitted', ended_at = $2, ended_link = $3, captures = $4,
@@ -1096,7 +1138,7 @@ pub async fn einsatz_submit(
         person: &who.person,
         captures: &stored,
     };
-    let (named, _) = results::store(
+    let named = results::store(
         &state,
         &mut tx,
         now,
@@ -1111,20 +1153,30 @@ pub async fn einsatz_submit(
         .iter()
         .map(|mark| json!({ "code": mark.code.as_str(), "label": explain::photo_kept_label() }))
         .collect();
-    let data = json!({
-        "job_id": locked.job.id,
-        "visit_id": id,
-        "attempt": locked.attempt,
-        "firm": who.firm,
-        "firm_name": firm_name,
-        "result": named.event(),
-        "started_at": rfc3339(locked.started_at),
-        "ended_at": rfc3339(now),
-        "held": !marks.is_empty(),
-        "marks": marks,
-        "accept_by": notice.accept_by.iso(),
-        "returns": locked.returns,
-    });
+    let data = Appointment {
+        reference: &locked.job.reference,
+        id: id.to_string(),
+        status: Status::Completed,
+        on: berlin_day(now),
+        window: None,
+        performer: Some(&firm_name),
+        reason: None,
+        responsible: None,
+        extension: json!({
+            "job_id": locked.job.id,
+            "visit_id": id,
+            "attempt": locked.attempt,
+            "firm": who.firm,
+            "result": named.event(),
+            "started_at": rfc3339(locked.started_at),
+            "ended_at": rfc3339(now),
+            "held": !marks.is_empty(),
+            "marks": marks,
+            "accept_by": notice.accept_by.iso(),
+            "returns": locked.returns,
+        }),
+    }
+    .document();
     let event = |job: &Moving| NewEvent {
         job_id: Some(job.id),
         kind: catalog::JOB_SUBMITTED,
@@ -1160,7 +1212,7 @@ pub async fn einsatz_submit(
     }
     // The sample is decided once, at the first submission; a mark never holds a job.
     if locked.returns == 0
-        && fieldlink::sample::picked(
+        && fieldlink_core::sample::picked(
             &state.sample_key.0,
             &locked.job.id.to_string(),
             terms.sample_percent,
@@ -1293,6 +1345,7 @@ pub async fn einsatz_outcome(
             explain::visit_closed(),
         ));
     }
+    crate::jobs::check_site_authority(&state, &mut tx, locked.job.id, &who.firm).await?;
     if locked.job_state != JobState::Placed.as_str() {
         return Err(Problem::new(
             ProblemCode::WrongState,
@@ -1325,6 +1378,14 @@ pub async fn einsatz_outcome(
 
     let (catalog, job_type) =
         job_type_at(&state, &locked.job.catalog_version, &locked.job_type_id).await?;
+    if !job_type.profile().allowed_outcomes.contains(&end.outcome) {
+        let detail = "Dieser Abschluss ist für den Auftragstyp nicht freigegeben.";
+        return Err(Problem::invalid(detail).faults(vec![Fault {
+            field: "/outcome".to_owned(),
+            code: "outcome-not-allowed".to_owned(),
+            sentence: detail.to_owned(),
+        }]));
+    }
     // A rework round counts its attempts afresh.
     let before = u8::try_from(locked.round_failed_visits).unwrap_or(u8::MAX);
     let after = visit::after_failure(before, job_type.attempts, end.outcome);
@@ -1382,29 +1443,42 @@ pub async fn einsatz_outcome(
     let coded = |code: &str, label: &str| json!({ "code": code, "label": label });
     let outcome = coded(end.outcome.as_str(), end.outcome.label());
     let responsible = coded(party.as_str(), party.label());
+    // A sentence staff read: the outcome, and its reason where it has one.
+    let sentence = end.reason.map_or_else(
+        || end.outcome.label().to_owned(),
+        |reason| format!("{}: {}", end.outcome.label(), reason.label()),
+    );
     let visit_failed = NewEvent {
         job_id: Some(locked.job.id),
         kind: catalog::VISIT_FAILED,
         subject: locked.job.reference.clone(),
-        data: json!({
-            "job_id": locked.job.id,
-            "visit_id": id,
-            "attempt": locked.attempt,
-            "attempts_allowed": job_type.attempts,
-            "firm": who.firm,
-            "firm_name": firm.name,
-            "outcome": outcome,
-            "reason": end.reason.map(|reason| coded(reason.as_str(), reason.label())),
-            "responsible": responsible,
-            "photo": end.photo.is_some(),
-            "final": last,
-            "ended_at": rfc3339(now),
-        }),
+        data: Appointment {
+            reference: &locked.job.reference,
+            id: id.to_string(),
+            status: Status::Failed,
+            on: berlin_day(now),
+            window: None,
+            performer: Some(&firm.name),
+            reason: Some(sentence),
+            responsible: Some(party.as_str()),
+            extension: json!({
+                "job_id": locked.job.id,
+                "visit_id": id,
+                "attempt": locked.attempt,
+                "attempts_allowed": job_type.attempts,
+                "firm": who.firm,
+                "outcome": outcome,
+                "reason": end.reason.map(|reason| coded(reason.as_str(), reason.label())),
+                "photo": end.photo.is_some(),
+                "final": last,
+                "ended_at": rfc3339(now),
+            }),
+        }
+        .document(),
     };
     events::append(&mut tx, &state.source(), now, &[visit_failed]).await?;
     if last {
-        let (named, _) =
-            results::store(&state, &mut tx, now, &job_type, &locked.job, None, id).await?;
+        let named = results::store(&state, &mut tx, now, &job_type, &locked.job, None, id).await?;
         let data = json!({
             "job_id": locked.job.id,
             "failed_visits": failed_visits,
@@ -1540,7 +1614,7 @@ fn kept_view(kept: &api::KeepInput) -> api::KeptView {
 /// The evidence of a submitted visit in step order.
 fn capture_views(
     job_type: &JobType,
-    registers: &[fieldlink::Register],
+    registers: &[fieldlink_core::Register],
     serial: Option<&str>,
     stored: &BTreeMap<String, Stored>,
 ) -> Vec<api::CaptureView> {
@@ -1550,6 +1624,7 @@ fn capture_views(
             continue;
         };
         let mut view = api::CaptureView {
+            text: None,
             step: step.id.as_str().to_owned(),
             step_label: step.label.clone(),
             capture: capture.id.as_str().to_owned(),
@@ -1561,6 +1636,11 @@ fn capture_views(
             choice: None,
         };
         match recorded {
+            Stored::Text { value } => {
+                view.kind = api::RecordedKind::Text;
+                view.text = Some(value.clone());
+            }
+            Stored::Opaque { .. } => view.kind = api::RecordedKind::Opaque,
             Stored::Scan { value, entered } => {
                 let compared = matches!(
                     capture.kind,
@@ -1581,8 +1661,8 @@ fn capture_views(
                     Some(api::ReadingView {
                         register: register.code.clone(),
                         unit: match register.unit {
-                            fieldlink::Unit::KWh => api::Unit::KWh,
-                            fieldlink::Unit::M3 => api::Unit::M3,
+                            fieldlink_core::Unit::KWh => api::Unit::KWh,
+                            fieldlink_core::Unit::M3 => api::Unit::M3,
                         },
                         value: values.get(&register.code)?.clone(),
                     })
@@ -1643,7 +1723,7 @@ pub fn decision_record(
     let mut of_person = decide(catalog, job_type.id.as_str(), firm, Some(person), on)?;
     of_person
         .reasons
-        .retain(|reason| reason.subject == fieldlink::Subject::Person);
+        .retain(|reason| reason.subject == fieldlink_core::Subject::Person);
     of_person.eligible = of_person.reasons.is_empty();
     if of_person.eligible {
         of_person.from = None;
@@ -1668,7 +1748,7 @@ pub fn decision_record(
                     "scope": requirement.scope.as_ref().map(Id::as_str),
                     "valid_from": record.valid_from.iso(),
                     "valid_until": record.valid_until.map(Date::iso),
-                    "rule": kind.and_then(|kind| kind.rule.as_ref()).map(fieldlink::RuleId::as_str),
+                    "rule": kind.and_then(|kind| kind.rule.as_ref()).map(fieldlink_core::RuleId::as_str),
                 }));
             }
         }
@@ -1697,7 +1777,7 @@ fn visit_eligibility(
     // The person's answer is about the person: the firm's reasons are the firm's.
     of_person
         .reasons
-        .retain(|reason| reason.subject == fieldlink::Subject::Person);
+        .retain(|reason| reason.subject == fieldlink_core::Subject::Person);
     of_person.eligible = of_person.reasons.is_empty();
     if of_person.eligible {
         of_person.from = None;

@@ -1,0 +1,29 @@
+name = "Telekommunikationsstörung beheben"
+profile = "address-work.v1"
+result = "repair.v1"
+attempts = 1
+prices = ["done"]
+retention = "werk-2"
+
+[price_for]
+accepted = "done"
+
+[[step]]
+id = "repair"
+label = "Anschluss prüfen"
+
+[[step.capture]]
+id = "diagnosis"
+label = "Prüfergebnis"
+kind = "choice"
+fills = "data.outcome_code"
+options = [
+  { id = "service-restored", label = "Anschluss wiederhergestellt" },
+  { id = "follow-up-required", label = "Weiterer Einsatz erforderlich" },
+]
+
+[[step.capture]]
+id = "test-id"
+label = "Prüfreferenz"
+kind = "text"
+fills = "data.test_reference"

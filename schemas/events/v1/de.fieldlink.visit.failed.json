@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.visit.failed.json",
+  "title": "fieldlink's detail of a failed visit",
+  "description": "The `data` of this type is an `appointment@1` document (`dataschema` names the profile). This schema is fieldlink's own detail of a failed visit, under `extensions[\"de.fieldlink\"]`.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    },
+    "visit_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The visit."
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Which visit of the job it is."
+    },
+    "attempts_allowed": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The failed visit that ends a job of this type."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm's id."
+    },
+    "outcome": {
+      "type": "object",
+      "description": "Why the visit ended without the work.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable code.",
+          "enum": [
+            "no-access",
+            "nobody-home",
+            "finding",
+            "aborted"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "reason": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The outcome's reason; `null` for an outcome without reasons.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The stable code.",
+          "enum": [
+            "room-locked",
+            "meter-blocked",
+            "access-refused",
+            "cabinet-not-compliant",
+            "installation-damaged",
+            "wrong-device",
+            "unsafe",
+            "material-missing",
+            "other"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "photo": {
+      "type": "boolean",
+      "description": "Whether the outcome has a photo."
+    },
+    "final": {
+      "type": "boolean",
+      "description": "Whether this failed visit ended the job."
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the visit ended, by the service's clock."
+    }
+  },
+  "required": [
+    "job_id",
+    "visit_id",
+    "attempt",
+    "attempts_allowed",
+    "firm",
+    "outcome",
+    "reason",
+    "photo",
+    "final",
+    "ended_at"
+  ],
+  "additionalProperties": false
+}

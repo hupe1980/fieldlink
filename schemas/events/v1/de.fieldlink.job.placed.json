@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.placed.json",
+  "title": "A job is placed with a firm",
+  "description": "The firm took the job's Paket. `subject` is the client's reference.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    },
+    "client_reference": {
+      "type": "string",
+      "description": "The client's reference of the job, unchanged; the event's `subject` carries the same value."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm's id."
+    },
+    "firm_name": {
+      "type": "string",
+      "description": "The firm's name."
+    },
+    "paket_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The Paket."
+    }
+  },
+  "required": [
+    "job_id",
+    "client_reference",
+    "firm",
+    "firm_name",
+    "paket_id"
+  ],
+  "additionalProperties": false
+}

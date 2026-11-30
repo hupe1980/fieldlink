@@ -3,7 +3,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { jobQuery, paketQuery, whyQuery } from "../../api/queries";
 import { useT } from "../../i18n";
-import { formatDate, formatDateTime } from "../../i18n/format";
+import { formatAgreed, formatDate, formatDateTime } from "../../i18n/format";
 import { announce, focusOn } from "../../ui/announce";
 import { shapes } from "../../ui/icons";
 import { Page } from "../../ui/Page";
@@ -46,12 +46,13 @@ export function JobPage() {
 
   const facts: [label: string, value: string | null | undefined, mono?: boolean][] = [
     [t("jobs.type"), job.job_type_name],
-    [t("jobs.address"), `${site.street} ${site.house_number}${site.addition ? ` ${site.addition}` : ""}, ${site.postcode} ${site.town}`],
+    [t("jobs.address"), site ? `${site.street} ${site.house_number}${site.addition ? ` ${site.addition}` : ""}, ${site.postcode} ${site.town}` : job.location_label ?? job.document.site_ref],
     [t("jobs.customer"), job.customer_name],
     [t("jobs.serial"), job.serial, true],
     [t("jobs.registers"), job.document.registers?.map((register) => `${register.code} (${register.unit})`).join(", ")],
     [t("jobs.assets"), job.document.assets?.join(", "), true],
     [t("jobs.notBefore"), job.not_before ? formatDate(job.not_before) : null],
+    [t("jobs.agreed"), job.agreed ? formatAgreed(job.agreed) : null],
     [t("jobs.due"), formatDate(job.due)],
     [t("jobs.created"), formatDateTime(job.created_at)],
     [t("jobs.catalog"), job.catalog_version],

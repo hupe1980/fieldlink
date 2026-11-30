@@ -1,0 +1,23 @@
+{
+  "scope": {
+    "profile": "telco-repair",
+    "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+    "shape": "repair.v1",
+    "schema_digest": "sha256:4b6cdecd64ef2c6801f3ed0817d65350bab16448b4601a4f66eacc2bde15a997",
+    "receiver": "service-desk",
+    "environment": "reference",
+    "action": "update-ticket",
+    "version": "1"
+  },
+  "source": "urn:fieldlink:reference",
+  "job_id": "00004000-0000-4000-8000-0000000002bc",
+  "visit_id": "00004000-0000-4000-8000-0000000002bd",
+  "digest": "sha256:0c0e7cfc380d69fcd0214d831611340893551dea84d4de7963d7ce0fc349df0b",
+  "record": "ROW-7-1",
+  "status": "applied",
+  "fields": {
+    "work_order": "R-007",
+    "resolution": "service-restored",
+    "test_record": "WRONG"
+  }
+}

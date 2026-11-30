@@ -28,6 +28,8 @@ exceptions = [{ name = "jpeg-encoder", allow = ["IJG"] }]
 [bans]
 multiple-versions = "warn"
 wildcards         = "deny"
+# The command's tests start the unpublished service by path; `cargo publish` drops them.
+allow-wildcard-paths = true
 deny = [
     { name = "openssl-sys" },
     { name = "openssl" },

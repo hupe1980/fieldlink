@@ -5,8 +5,8 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use fieldlink::limits::MAX_PHOTO_BYTES;
-use fieldlink::{Date, KeepReason, Outcome, explain, photo};
+use fieldlink_core::limits::MAX_PHOTO_BYTES;
+use fieldlink_core::{Date, KeepReason, Outcome, explain, photo};
 use fieldlink_service::Problem;
 use fieldlink_service::auth::Einsatz;
 use sqlx::Row as _;
@@ -44,8 +44,8 @@ fn outcomes() -> Vec<api::OutcomeDef> {
             },
             label: outcome.label().to_owned(),
             photo: match outcome.photo() {
-                fieldlink::PhotoRule::Required => api::PhotoRule::Required,
-                fieldlink::PhotoRule::Optional => api::PhotoRule::Optional,
+                fieldlink_core::PhotoRule::Required => api::PhotoRule::Required,
+                fieldlink_core::PhotoRule::Optional => api::PhotoRule::Optional,
             },
             ends_job: outcome.ends_job(),
             responsible: outcome
@@ -168,18 +168,37 @@ pub async fn einsatz_day(
     let mut conn = state.pool.acquire().await?;
     let jobs = visits::his_jobs(&state, &mut conn, who.monteur_id, which).await?;
     let mut buildings: Vec<api::EinsatzBuilding> = Vec::new();
+    let site_jobs: Vec<_> = jobs
+        .iter()
+        .filter(|job| job.document.get("site_ref").is_some())
+        .map(|job| job.job.id)
+        .collect();
+    let withheld =
+        crate::site_authority::withheld(&state, &mut conn, &mut None, &site_jobs, &who.firm)
+            .await?;
+    let mut previous_site = None;
     for job in jobs {
+        let site = job
+            .document
+            .get("site_ref")
+            .and_then(serde_json::Value::as_str);
+        if withheld.contains(&job.job.id) {
+            continue;
+        }
         let same = buildings.last_mut().filter(|building| {
-            (
-                &building.street,
-                &building.house_number,
-                &building.addition,
-                &building.postcode,
-            ) == (&job.street, &job.house_number, &job.addition, &job.postcode)
+            previous_site.as_deref() == site
+                && (
+                    &building.street,
+                    &building.house_number,
+                    &building.addition,
+                    &building.postcode,
+                ) == (&job.street, &job.house_number, &job.addition, &job.postcode)
         });
+        previous_site = site.map(str::to_owned);
         match same {
             Some(building) => building.jobs.push(job.job),
             None => buildings.push(api::EinsatzBuilding {
+                location_label: job.location_label,
                 street: job.street,
                 house_number: job.house_number,
                 addition: job.addition,
@@ -255,6 +274,9 @@ pub async fn einsatz_job(
         .await?
         .pop()
         .ok_or_else(Problem::not_found)?;
+    if job.document.get("site_ref").is_some() {
+        crate::site_authority::check(&state, &mut conn, id, &who.firm).await?;
+    }
     let (catalog, job_type) =
         job_type_at(&state, &job.job.catalog_version, &job.job.job_type).await?;
     let facts = crate::results::JobFacts {
@@ -269,8 +291,8 @@ pub async fn einsatz_job(
         .map(|register| api::Register {
             code: register.code,
             unit: match register.unit {
-                fieldlink::Unit::KWh => api::Unit::KWh,
-                fieldlink::Unit::M3 => api::Unit::M3,
+                fieldlink_core::Unit::KWh => api::Unit::KWh,
+                fieldlink_core::Unit::M3 => api::Unit::M3,
             },
         })
         .collect();
@@ -286,7 +308,20 @@ pub async fn einsatz_job(
         Some(visit) => photos::of_visit(&mut conn, visit.id).await?,
         None => Vec::new(),
     };
+    let allowed_outcomes = job_type
+        .profile()
+        .allowed_outcomes
+        .iter()
+        .map(|outcome| match outcome {
+            fieldlink_core::visit::Outcome::NoAccess => api::OutcomeCode::NoAccess,
+            fieldlink_core::visit::Outcome::NobodyHome => api::OutcomeCode::NobodyHome,
+            fieldlink_core::visit::Outcome::Finding => api::OutcomeCode::Finding,
+            fieldlink_core::visit::Outcome::Aborted => api::OutcomeCode::Aborted,
+        })
+        .collect();
     Ok(Json(api::EinsatzJobDetail {
+        allowed_outcomes,
+        location_label: job.location_label,
         street: job.street,
         house_number: job.house_number,
         addition: job.addition,

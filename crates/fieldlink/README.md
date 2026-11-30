@@ -1,146 +1,47 @@
 # fieldlink
 
-The core of fieldlink: a catalogue of job types its author can test, two
-decisions about a contracted job that always say why, and the rules a job, a
-framework, a Paket, a visit and its result keep.
+The `fieldlink` command: check a catalogue against its golden tests, show a job
+type, ask „Darf er?“ and „Ist es fertig?“ from the terminal, send a list of jobs
+to a running `fieldlinkd`, ask it why a firm has a job, print a job's result
+document, check a receiver handoff offline, walk a development service through
+a job, and export, verify or sign an Akte.
 
-- `compile` turns the TOML files of a catalogue into a validated `Catalog` with a
-  content version, or into every error with its file, line and column.
-- `eligible` answers „Darf er?“: may this firm, and this person, do this job type
-  on this day.
-- `complete` answers „Ist es fertig?“: is the evidence of a visit complete.
-- `golden::run` runs the golden tests a catalogue carries.
-- `job::validate` checks a job document and returns the job or every fault with
-  its field; `sheet` turns a spreadsheet row into such a document.
-- `party::compile` reads a data directory: the Auftraggeber, the firms with their
-  Nachweise, and the frameworks with lots and prices. `framework::assign` finds
-  the firm whose framework covers a job.
-- `paket::summarise` sums up the jobs of a Paket without anything that identifies
-  a customer.
-- `visit::check_end` decides whether a visit may end with an outcome and who is
-  responsible; `visit::after_failure` whether the job goes on.
-- `photo::measure` gives the sharpness and brightness of a picture; `jpeg::frame`
-  reads a baseline JPEG's size from its header and `jpeg::strip_metadata` removes what a
-  camera adds; `scan::serial_of` finds the serial in a meter's label.
-- `result::device_change` builds the result document of an exchanged device from
-  the job and its visits.
-- `accept::accept_by` gives the day by whose end silence accepts a submitted job,
-  in working days of the Bundesland; `accept::check_objection` checks the defects
-  and the note of an objection; `sample::picked` decides from a key and a job
-  whether it is sampled.
-- `owed::of_job` turns a job's acceptance and failed visits into owed items;
-  `settle::settle` prices them by the framework in force into a firm's weekly
-  statement in cents, with its canonical document and CSV; `settle::expect`
-  tells the firm early what a job will bring.
-- `akte::build` answers „Darf er?“, „Ist es fertig?“ and „Was ist geschuldet?“
-  for one job from its stored facts; `bundle::write` packs the Akte into a
-  signed ZIP and `bundle::verify` checks one: archive, digests, signature and
-  key, with a verdict in German.
-
-Reasons are German sentences, because a coordinator and a Monteur read them.
-
-[Documentation](https://hupe1980.github.io/fieldlink/docs/) ·
-[Playground](https://hupe1980.github.io/fieldlink/playground/)
-
-## Guarantees
-
-- **Sans-I/O.** No clock, file, environment, network or random source. The day
-  asked about is an argument; a signature is deterministic Ed25519 and needs no
-  random source.
-- **Deterministic.** Equal inputs give byte-identical answers, natively and in
-  WebAssembly; no answer depends on a hash order.
-- **Total.** Every parser and both decisions return a `Result` and never panic on
-  input. Input that is not well-formed is refused with a code and a sentence; a
-  refusal and a compile error are `std::error::Error`s, so `?` passes them on.
-- **Float-free.** A reading is a decimal; money is whole cents.
-- **Portable.** No `unsafe`; builds for `wasm32-unknown-unknown`.
-
-## Example
-
-```rust
-use fieldlink::{Date, Evidence, Id, JobFacts, Parties, SourceFile, compile, complete, eligible};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // A catalogue is TOML: the Nachweis kinds, and one file per job type.
-    let file = |path: &str, text: &str| SourceFile { path: path.into(), text: text.into() };
-    let catalog = compile(&[
-        file("catalog.toml", r#"
-            [catalogue]
-            name = "Beispiel"
-
-            [nachweis.installateurverzeichnis]
-            subject = "firm"
-            label   = "Eintrag im Installateurverzeichnis"
-        "#),
-        file("jobs/zaehlerwechsel.toml", r#"
-            name      = "Zählerwechsel Strom"
-            result    = "device-change.v1"
-            prices    = ["done"]
-            retention = "messgeraet-5"
-            price_for = { accepted = "done" }
-
-            [[requires.firm]]
-            nachweis = "installateurverzeichnis"
-
-            [[step]]
-            id    = "exchange"
-            label = "Zähler wechseln"
-
-            [[step.capture]]
-            id    = "old-serial"
-            kind  = "scan"
-            label = "Nummer des alten Zählers"
-            fills = "old.serial"
-
-            [[step.capture]]
-            id    = "old-reading"
-            kind  = "reading"
-            label = "Stand des alten Zählers"
-            per   = "register"
-            fills = "old.readings"
-
-            [[step.capture]]
-            id    = "new-serial"
-            kind  = "scan"
-            label = "Nummer des neuen Zählers"
-            fills = "new.serial"
-
-            [[step.capture]]
-            id    = "new-reading"
-            kind  = "reading"
-            label = "Stand des neuen Zählers"
-            per   = "register"
-            fills = "new.readings"
-        "#),
-    ])
-    .map_err(|errors| errors[0].to_string())?;
-    let job = Id::parse("zaehlerwechsel")?;
-
-    // „Darf er?“ The firm's entry ended on 31 December 2027.
-    let parties = Parties::from_json(r#"{ "firm": { "name": "Elektro Meier GmbH", "nachweise": [
-        { "kind": "installateurverzeichnis", "issuer": "Stadtwerke Musterstadt Netz",
-          "valid_from": "2024-01-01", "valid_until": "2027-12-31",
-          "review": { "by": "j.schmidt", "on": "2026-11-02" } }
-    ] } }"#)?;
-    let day = Date::parse("2028-01-12")?;
-
-    let answer = eligible(&catalog, &job, &parties.firm, None, day)?;
-    assert!(!answer.eligible);
-    assert_eq!(
-        answer.reasons[0].sentence,
-        "Der Nachweis ‚Eintrag im Installateurverzeichnis‘ ist am 31.12.2027 abgelaufen."
-    );
-
-    // „Ist es fertig?“ A visit that recorded nothing lacks every capture, in the order of the steps.
-    let facts = JobFacts::from_json(r#"{ "registers": [{ "code": "1.8.0", "unit": "kWh" }] }"#)?;
-    let answer = complete(&catalog, &job, &facts, &Evidence::default())?;
-    assert!(!answer.complete);
-    assert_eq!(answer.items[0].sentence, "Zähler wechseln: ‚Nummer des alten Zählers‘ fehlt.");
-    Ok(())
-}
+```text
+cargo install fieldlink
 ```
 
-## Licence
+```text
+fieldlink catalog check <DIR>
+fieldlink catalog show  <DIR> <JOB>
+fieldlink eligible <DIR> --job <JOB> --parties <FILE> --on <YYYY-MM-DD> [--person] [--json]
+fieldlink complete <DIR> --job <JOB> --facts <FILE> --evidence <FILE> [--json]
+fieldlink job import <FILE> --server <URL> [--token-env <VAR>] [--dry-run]
+fieldlink job why <REFERENCE> --server <URL> [--token-env <VAR>]
+fieldlink job result <REFERENCE> [--visit <VISIT_ID>] --server <URL> [--token-env <VAR>]
+fieldlink posting check <TRIAL_DIR> [--catalog <DIR>] [--expect] [--json]
+fieldlink play --until <STATE> --server <URL> [--json]
+fieldlink akte verify <FILE> [--keys <KEYS>] [--require-published] [--json]
+fieldlink akte export [<REFERENCE> | --last] --server <URL> --out <FILE> [--token-env <VAR>]
+fieldlink akte keygen --out <FILE>
+```
 
-Licensed under either of the Apache License, Version 2.0 or the MIT license, at
-your option.
+The exit status is the verdict: 0 for yes, 1 for no, 2 when there is no answer.
+`akte verify` reads at most 64 MB and needs no network: it checks the archive,
+every digest, the signature and the key exactly as the verifier page does.
+The `job` commands and `akte export` take the token from the environment variable `--token-env`
+names; without it they ask a service in development mode for one.
+
+From the repository root, run the synthetic receiver suite:
+
+```sh
+fieldlink posting check examples/field-work/receiver-conformance --expect --json
+```
+
+`posting check` compares stored results with locally supplied receiver records.
+The default mode exits 0 when every case confirms its business outcome.
+`--expect` exits 0 when every case matches its expected verdict and counts,
+including deliberate rejections. Both modes exit 1 on a failed check or 2 when
+the bundle or catalogue cannot be processed.
+
+The [CLI page](https://hupe1980.github.io/fieldlink/docs/cli/) shows each command
+with its output and the exit statuses.

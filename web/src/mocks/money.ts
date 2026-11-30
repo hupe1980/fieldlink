@@ -303,6 +303,7 @@ export function acceptances(query: URLSearchParams): C.Page<C.AcceptanceItem> & 
         job_type_label: JOB_TYPE_LABEL,
         postcode: job.postcode,
         street: job.street,
+        location_label: job.location_label,
         house_number: job.house_number,
         firm: notice.firm,
         firm_name: notice.firm_name,
@@ -1097,11 +1098,13 @@ export function seedStatements() {
 function templateJob(): Job {
   return {
     id: "",
+    agreed: null,
     reference: "",
     job_type: "zaehlerwechsel",
     job_type_name: "Zählerwechsel",
     state: "created",
     state_label: "Angelegt",
+    location_label: null,
     street: "Am Markt",
     house_number: "1",
     postcode: "48143",

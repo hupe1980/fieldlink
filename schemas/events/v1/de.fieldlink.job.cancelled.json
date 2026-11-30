@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.cancelled.json",
+  "title": "fieldlink's detail of a cancelled job",
+  "description": "The `data` of this type is an `appointment@1` document (`dataschema` names the profile). This schema is fieldlink's own detail of a cancelled job, under `extensions[\"de.fieldlink\"]`.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    }
+  },
+  "required": [
+    "job_id"
+  ],
+  "additionalProperties": false
+}

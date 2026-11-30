@@ -40,7 +40,7 @@ async fn production_refuses_to_start_for_each_fault_of_its_keys() {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
         path
     };
-    let development = fieldlink::keys::hex(&fieldlink::keys::development_seed());
+    let development = fieldlink_core::keys::hex(&fieldlink_core::keys::development_seed());
     for (path, reason) in [
         (dir.join("absent.key"), "does not exist"),
         (
@@ -78,7 +78,10 @@ async fn development_mode_signs_with_the_published_development_key_and_says_so()
         .request("GET", "/.well-known/fieldlink-keys.json", &[], None)
         .await
         .json();
-    assert_eq!(keys["keys"][0]["kid"], fieldlink::keys::DEVELOPMENT_KID);
+    assert_eq!(
+        keys["keys"][0]["kid"],
+        fieldlink_core::keys::DEVELOPMENT_KID
+    );
     assert_eq!(keys["keys"][0]["development"], true);
     ctx.close().await;
 }

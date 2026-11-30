@@ -13,7 +13,7 @@ beforeEach(() => {
 
 describe("a submitted job's page", () => {
   it("shows the visit, each capture's value, the photos' measure, who was allowed and the result", async () => {
-    const { job } = seedSubmitted(true);
+    const { job, visit: submittedVisit } = seedSubmitted(true);
     renderAt(`/desk/auftraege/${job.id}`);
     expect(await screen.findByText("Eingereicht", { selector: ".row .status" })).toBeInTheDocument();
     const visits = screen.getByRole("region", { name: "Besuche" });
@@ -39,7 +39,7 @@ describe("a submitted job's page", () => {
     const result = screen.getByRole("region", { name: "Ergebnis" });
     expect(within(result).getByText("Ergebnis vom 19.11.2026 · device-change.v1")).toBeInTheDocument();
     expect(await within(result).findByText(/"shape": "device-change.v1"/)).toBeInTheDocument();
-    expect(within(result).getByText(new RegExp(`^curl -s -H "Authorization: Bearer \\$TOKEN" .*/api/v1/jobs/${job.id}/result$`))).toBeInTheDocument();
+    expect(within(result).getByText(new RegExp(`^curl -s -H "Authorization: Bearer \\$TOKEN" .*/api/v1/jobs/${job.id}/results/${submittedVisit.id}$`))).toBeInTheDocument();
     expect(within(result).getByRole("button", { name: "Kopieren" })).toBeEnabled();
   });
 

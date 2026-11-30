@@ -11,7 +11,7 @@ head_title = "Running fieldlinkd: configuration, development mode, clock and dat
 `fieldlinkd` is the daemon: one process, one PostgreSQL database, one
 Auftraggeber. It serves the [HTTP interface](@/docs/api.md) and the screens, and
 reads the [catalogue](@/docs/catalogue.md) and the
-[data directory](@/docs/frameworks.md) once, at start.
+[data directory](@/docs/frameworks.md) at startup. Live checks also read the current site grants.
 
 ```text
 fieldlinkd [--config <file>]   run the service
@@ -36,8 +36,9 @@ are faults.
 | `migration_url` | none | PostgreSQL as the owner role. With it the schema is applied to an empty database. |
 | `data_dir` | required | The [data directory](@/docs/frameworks.md). |
 | `catalog_dir` | required | The [catalogue](@/docs/catalogue.md). |
-| `tokens.coordinator`, `tokens.system` | required outside development | The SHA-256 digest of each [bearer token](@/docs/api.md#credentials-and-roles), 64 hex digits. |
-| `tokens.subscriber` | none | The digest of a token that reads events and nothing else. |
+| `tokens.coordinator` | required outside development | The SHA-256 digest of the coordinator's [bearer token](@/docs/api.md#credentials-and-roles), 64 hex digits. |
+| `tokens.system`, `tokens.subscriber` | development only | Static tokens for a client system and an event reader; production refuses them, since a static secret shared with another platform is no credential there. |
+| `machines.issuer`, `machines.audience`, `machines.jwks_file` | none; all three or none | The operator's identity provider: its issuer, fieldlink's audience, and a file with its public keys (a JWK set) that verifies the [access tokens](@/docs/api.md#client-systems) of client systems. Without them no machine caller is admitted. |
 | `blob_dir` | required; in development `.blobs` | The directory of photos, one file per digest. It is created for the service's user alone (mode 0700). |
 | `webhooks.allow_hosts` | none | `host:port` pairs that may be subscription addresses although they are not public, also over `http`: `["adapter.internal:8443"]`, an IPv6 address in brackets (`"[fd00::5]:8443"`). An entry is exactly that port of that host. As a variable, `FIELDLINK_WEBHOOKS_ALLOW_HOSTS` separates them with commas. |
 | `smtp.url` | none | The mail server, such as `smtps://user:password@mail.example`. Required outside development mode, where e-mail otherwise stays in the outbox. |
@@ -79,8 +80,7 @@ configuration: `public_url` is missing
 configuration: `database_url` is missing
 configuration: `data_dir` is missing
 configuration: `catalog_dir` is missing
-configuration: `tokens.coordinator` is missing: outside development mode both tokens are required
-configuration: `tokens.system` is missing: outside development mode both tokens are required
+configuration: `tokens.coordinator` is missing: outside development mode the coordinator's token is required
 ```
 
 Logs go to standard output as JSON, one event per line; `FIELDLINK_LOG=pretty`
@@ -96,7 +96,7 @@ just dev
 ```
 
 starts PostgreSQL in Docker, builds the screens and runs the service on
-<http://127.0.0.1:8080/dev> with the sample Stadtwerk of `examples/musterstadt`.
+<http://127.0.0.1:8080/dev> with the mixed sample catalogue and `examples/field-work`.
 `environment = "development"` adds, and nothing else does:
 
 - **Tokens and link keys on request.** `GET /api/v1/dev/session?role=` hands
@@ -156,8 +156,9 @@ can get the coordinator's token. A `listen` beyond loopback is refused unless
 `environment = "production"` is the default, so a service that is not told
 otherwise is closed. It refuses to start
 
-- without both `tokens.coordinator` and `tokens.system`, each a digest of 64 hex
-  digits;
+- without `tokens.coordinator`, a digest of 64 hex digits;
+- with `tokens.system` or `tokens.subscriber`: a client system brings an access
+  token of the operator's identity provider instead (`machines.*`);
 - with a `public_url` that does not begin with `https://`, because offer links
   are built from it;
 - with a simulated `clock`;
@@ -168,7 +169,6 @@ otherwise is closed. It refuses to start
 ```text
 configuration: `public_url` must begin with https:// outside development mode: offer links are built from it
 configuration: `tokens.coordinator` is the SHA-256 digest of a token of at least 32 characters, written as 64 hex digits; `fieldlinkd token` prints a token and its digest
-configuration: `tokens.system` is missing: outside development mode both tokens are required
 configuration: a simulated `clock` exists only in development mode
 configuration: `akte.signing_key_file` is missing: outside development mode bundles and statements are signed with the deployment's own key; `fieldlink akte keygen` makes one
 configuration: `akte.signing_key_valid_from` is missing: the first day the key signs
@@ -248,3 +248,22 @@ development).
 | `GET /health/ready` | `200` when the database answers, else `503` with the code `unavailable`. |
 
 Neither needs a credential.
+
+## The image
+
+The repository's `Dockerfile` builds one image with `fieldlinkd`, the `fieldlink`
+command and the screens, from base images pinned by digest and with locked
+dependencies. It runs as a non-root user, listens on `0.0.0.0:8080`, keeps photos
+in the volume `/var/lib/fieldlink`, and carries the sample catalogue and data
+directory under `/usr/share/fieldlink`. A deployment mounts its own and sets
+`FIELDLINK_DATA_DIR` and `FIELDLINK_CATALOG_DIR`, with every other key of the
+[configuration](#configuration) as an environment variable.
+
+```sh
+docker build -t fieldlink .
+docker compose --profile app up --build   # development mode against the compose database
+```
+
+The `app` profile of `compose.yaml` starts the image in development mode beside
+its PostgreSQL; open <http://127.0.0.1:8080/dev>. The probes above serve a
+container platform's liveness and readiness checks.

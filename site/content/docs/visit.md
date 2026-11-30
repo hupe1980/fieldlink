@@ -89,7 +89,8 @@ two.
 
 - A failed visit with attempts left: the job stays `placed` and assigned, its
   count of failed visits rises, and `de.fieldlink.visit.failed` is recorded with
-  `final: false`.
+  `final: false`: an [`appointment@1`](@/docs/api.md#events) `failed` with the
+  outcome's label as `reason` and the responsible party.
 - The last allowed failed visit, or a `finding` at any time: the job becomes
   `failed`. `visit.failed` is recorded with `final: true` and directly after it
   `de.fieldlink.job.failed`. A result document with `outcome: "failed"` and every

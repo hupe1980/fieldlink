@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use base64::Engine as _;
-use fieldlink::bundle;
-use fieldlink::keys::Signing;
+use fieldlink_core::bundle;
+use fieldlink_core::keys::Signing;
 use sha2::{Digest, Sha256};
 
 /// The policy of the single file: its own inline script by hash, WebAssembly, no
@@ -43,7 +43,7 @@ fn csp_hash(bytes: &[u8]) -> String {
 
 /// Lower-case hex of SHA-256 over `bytes`.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    fieldlink::keys::hex(&Sha256::digest(bytes))
+    fieldlink_core::keys::hex(&Sha256::digest(bytes))
 }
 
 /// Writes `site/static/pruefen/fieldlink-pruefen.html`: the verifier page without the
@@ -138,7 +138,7 @@ fn sample_photos(root: &Path) -> Result<Vec<Vec<u8>>, Vec<String>> {
 /// The sample bundle and a copy with one byte of a photo changed.
 pub fn sample_bundles(root: &Path) -> Result<(Vec<u8>, Vec<u8>), Vec<String>> {
     let photos = sample_photos(root)?;
-    let good = fieldlink::demo::bundle(&photos, &Signing::development(), false);
+    let good = fieldlink_core::demo::bundle(&photos, &Signing::development(), false);
     let mut changed = good.clone();
     // A byte in the middle of the first photo's data.
     let probe = &photos[0][photos[0].len() / 2..photos[0].len() / 2 + 16];
@@ -160,12 +160,12 @@ pub fn test_bundles(root: &Path, dir: &Path) -> Result<String, Vec<String>> {
     };
     write(
         "markup.zip",
-        &fieldlink::demo::bundle(&photos, &Signing::development(), true),
+        &fieldlink_core::demo::bundle(&photos, &Signing::development(), true),
     )?;
     let test_key = Signing::from_seed(&[42; 32]);
     write(
         "testkey.zip",
-        &fieldlink::demo::bundle(&photos, &test_key, false),
+        &fieldlink_core::demo::bundle(&photos, &test_key, false),
     )?;
     // Ten photos of 2 MB each, of bytes no two alike.
     let mut state = 0x9e37_79b9_7f4a_7c15_u64;
@@ -183,12 +183,12 @@ pub fn test_bundles(root: &Path, dir: &Path) -> Result<String, Vec<String>> {
         .collect();
     write(
         "large.zip",
-        &fieldlink::demo::bundle(&large, &Signing::development(), false),
+        &fieldlink_core::demo::bundle(&large, &Signing::development(), false),
     )?;
     Ok(format!(
         "🗂️ test bundles in {}; the test key's fingerprint is {}",
         dir.display(),
-        fieldlink::keys::grouped(test_key.kid())
+        fieldlink_core::keys::grouped(test_key.kid())
     ))
 }
 
@@ -201,7 +201,7 @@ pub fn sample_akte(root: &Path, markup: bool) -> Result<String, Vec<String>> {
     };
     if markup {
         let photos = sample_photos(root)?;
-        let bundle = fieldlink::demo::bundle(&photos, &Signing::development(), true);
+        let bundle = fieldlink_core::demo::bundle(&photos, &Signing::development(), true);
         write("beispiel-akte-markup.zip", &bundle)?;
         return Ok("🗂️ sample Akte with markup written".to_owned());
     }
@@ -323,7 +323,7 @@ pub fn repository_pages(root: &Path) -> Result<(Pages, Pages), Vec<String>> {
     let photos = sample_photos(root)?;
     let mut pages = Vec::new();
     for markup in [false, true] {
-        let bytes = fieldlink::demo::bundle(&photos, &Signing::development(), markup);
+        let bytes = fieldlink_core::demo::bundle(&photos, &Signing::development(), markup);
         let entries: BTreeMap<String, Vec<u8>> = bundle::unzip(&bytes)
             .ok_or_else(|| vec!["the sample bundle does not read".to_owned()])?
             .into_iter()
@@ -372,10 +372,10 @@ pub fn locked_versions(lock: &str, package: &str) -> Vec<String> {
 )]
 pub fn parity_bundles(root: &Path, dir: &Path) -> Result<String, Vec<String>> {
     let photos = sample_photos(root)?;
-    let dev = fieldlink::demo::bundle(&photos, &Signing::development(), false);
+    let dev = fieldlink_core::demo::bundle(&photos, &Signing::development(), false);
     let test_key = Signing::from_seed(&[42; 32]);
-    let tested = fieldlink::demo::bundle(&photos, &test_key, false);
-    let public = fieldlink::keys::base64url::encode(&test_key.public_key());
+    let tested = fieldlink_core::demo::bundle(&photos, &test_key, false);
+    let public = fieldlink_core::keys::base64url::encode(&test_key.public_key());
     let document = |until: &str| {
         format!(
             "{{\"keys\":[{{\"kid\":\"{}\",\"alg\":\"Ed25519\",\"public_key\":\"{public}\",\"valid_from\":\"2026-01-01\",\"valid_until\":{until},\"development\":false}}]}}",
@@ -424,14 +424,14 @@ pub fn parity_bundles(root: &Path, dir: &Path) -> Result<String, Vec<String>> {
             .iter()
             .map(|(path, data)| {
                 serde_json::json!({ "bytes": data.len(), "path": path,
-                    "sha256": fieldlink::keys::hex(&Sha256::digest(data)) })
+                    "sha256": fieldlink_core::keys::hex(&Sha256::digest(data)) })
             })
             .collect();
-        let text = fieldlink::canonical::write(&manifest).into_bytes();
+        let text = fieldlink_core::canonical::write(&manifest).into_bytes();
         let key = Signing::development();
         let signature =
-            fieldlink::keys::base64url::encode(&key.sign(&bundle::signed_message(&text)));
-        let signature = fieldlink::canonical::write(&serde_json::json!({
+            fieldlink_core::keys::base64url::encode(&key.sign(&bundle::signed_message(&text)));
+        let signature = fieldlink_core::canonical::write(&serde_json::json!({
             "alg": "Ed25519", "kid": key.kid(), "signature": signature
         }));
         files.push(("manifest.json".to_owned(), text));
@@ -467,12 +467,12 @@ pub fn parity_bundles(root: &Path, dir: &Path) -> Result<String, Vec<String>> {
         (
             "valid-fingerprint",
             tested.clone(),
-            fieldlink::keys::grouped(test_key.kid()),
+            fieldlink_core::keys::grouped(test_key.kid()),
         ),
         (
             "valid-unknown",
             tested.clone(),
-            fieldlink::keys::grouped(Signing::from_seed(&[7; 32]).kid()),
+            fieldlink_core::keys::grouped(Signing::from_seed(&[7; 32]).kid()),
         ),
         ("valid-retired", tested.clone(), document("\"2026-12-01\"")),
         ("development-pasted", dev.clone(), document("null")),

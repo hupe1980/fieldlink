@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
+import { Checkbox } from "react-aria-components";
 import { call, type Schemas } from "../../api/lite";
 import { ApiProblem } from "../../api/problem";
 import { useT, type T } from "../../i18n";
@@ -33,6 +34,18 @@ export function nextWorkingDay(now: string): string {
   return day.toISOString().slice(0, 10);
 }
 
+/** The day all `targets` are agreed for, if they share one. */
+function sharedAgreedDay(targets: readonly FirmJob[]): string | null {
+  const days = new Set(targets.map((job) => job.agreed?.on ?? ""));
+  const [only] = [...days];
+  return days.size === 1 && only ? only : null;
+}
+
+/** Both times or neither, the end after the start; `HH:MM` compares as text. */
+export function windowFits(from: string, until: string): boolean {
+  return (!from && !until) || (Boolean(from) && Boolean(until) && from < until);
+}
+
 /** Every sentence of a refused assignment, each once. Nothing was assigned. */
 function refusal(t: T, error: unknown, name: string, type: string, day: string): string[] {
   if (!(error instanceof ApiProblem)) return [problemText(t, error)];
@@ -61,24 +74,33 @@ function AssignForm({ targets, street, onClose, onDone }: Omit<Props, "isOpen">)
   const { data: home } = useSuspenseQuery(firmHomeQuery);
   const people = useQuery(firmPeopleQuery);
   const [person, setPerson] = useState("");
-  const [day, setDay] = useState(() => nextWorkingDay(home.clock.now));
+  const [day, setDay] = useState(() => sharedAgreedDay(targets) ?? nextWorkingDay(home.clock.now));
+  const [agreed, setAgreed] = useState(false);
+  const [from, setFrom] = useState("");
+  const [until, setUntil] = useState("");
   const [tried, setTried] = useState(false);
+  const windowOk = !agreed || windowFits(from, until);
   const linked = (people.data?.items ?? []).filter((candidate) => candidate.link.state === "active");
   const name = linked.find((candidate) => candidate.person === person)?.name ?? "";
   const type = targets[0]?.job_type_name ?? "";
 
   const assign = useMutation({
-    mutationFn: () => call(firmApi.POST("/api/v1/firm/assignments", { body: { person, day, jobs: street ? null : targets.map((job) => job.id), street } })),
+    mutationFn: () =>
+      call(
+        firmApi.POST("/api/v1/firm/assignments", {
+          body: { person, day, jobs: street ? null : targets.map((job) => job.id), street, agreed: agreed ? { from: from || null, until: until || null } : null },
+        }),
+      ),
     onSuccess: async (done) => {
       await queryClient.invalidateQueries({ queryKey: ["firm"] });
-      onDone(t("firm.assign.done", { count: done.assigned, name: done.name, day: formatWeekday(done.day) }));
+      onDone(t(agreed ? "firm.assign.doneAgreed" : "firm.assign.done", { count: done.assigned, name: done.name, day: formatWeekday(done.day) }));
     },
   });
 
   function submit(event: FormEvent) {
     event.preventDefault();
     setTried(true);
-    if (!person || !day) return;
+    if (!person || !day || !windowOk) return;
     assign.mutate();
   }
 
@@ -144,6 +166,26 @@ function AssignForm({ targets, street, onClose, onDone }: Omit<Props, "isOpen">)
         }}
         error={tried && !day ? t("firm.assign.whenMissing") : undefined}
       />
+      <Checkbox
+        className="check"
+        isSelected={agreed}
+        onChange={(next) => {
+          setAgreed(next);
+          assign.reset();
+        }}
+      >
+        <span className="box" aria-hidden="true" />
+        {t("firm.assign.agreed")}
+      </Checkbox>
+      {agreed ? (
+        <div className="stack gap-2">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("firm.assign.windowFrom")} type="time" value={from} onChange={setFrom} error={tried && !windowOk ? t("firm.assign.windowWrong") : undefined} />
+            <Field label={t("firm.assign.windowUntil")} type="time" value={until} onChange={setUntil} />
+          </div>
+          <p className="field-hint m-0">{t("firm.assign.agreedHint")}</p>
+        </div>
+      ) : null}
       {assign.error ? (
         <div className="notice no" role="alert">
           <div>

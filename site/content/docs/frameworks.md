@@ -12,7 +12,7 @@ A utility does not hire a craft firm job by job. It signs a **Rahmenvertrag**, a
 framework agreement: which kinds of job the firm does, in which area, at what
 price per job. The area is cut into **Lose** (lots), sets of postcodes, and a
 postcode belongs to one firm. A job that arrives is therefore not assigned by a
-person: its job type and postcode name the firm.
+person. Its job type and postcode name the firm for postal work. A site-reference job uses an operator-approved grant and a matching framework.
 
 The service reads all of this from a directory of TOML files, the data directory
 (`data_dir`). The sample is
@@ -156,9 +156,20 @@ No postcode may lie in two lots, of one firm or of two, so the question has one
 answer. `GET /api/v1/jobs/{id}/why` and
 [`fieldlink job why`](@/docs/cli.md#job-why) give it for a stored job.
 
+## Site-reference grants
+
+The operator manages `site-authority.json` in the data directory. Each grant names the
+client, site reference, job type, allowed assets, permitted framework and lot, and
+the physical location label for the field team. It includes an active flag and a
+date interval. See the [mixed sample](https://github.com/hupe1980/fieldlink/tree/main/examples/field-work).
+
+The service requires one applicable grant and checks the firm's eligibility.
+It pins the grant digest at intake and rechecks current authority before disclosure,
+assignment and work. Withdrawing or changing a grant blocks a stale authorisation.
+
 ## What stops the start
 
-The catalogue and the data directory are read once, when the service starts. A
+The service loads the catalogue and frameworks at startup. A
 fault in any file stops the start, and every fault of every file is printed as
 `file:line:column: sentence [code]`. A data directory with an unknown state, a
 deadline of 0 days, a postcode in two ranges and a missing price:

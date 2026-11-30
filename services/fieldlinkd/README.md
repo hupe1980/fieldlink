@@ -9,7 +9,7 @@ submission is the firm's completion notice: silence accepts the job after its
 window, an objection returns it for rework, and each firm's week is sealed as a
 signed statement. Each job's Akte answers the three questions and is exported as
 a signed bundle anyone can check offline.
-Everything it decides it takes from [`fieldlink`](../../crates/fieldlink); what it
+Everything it decides it takes from [`fieldlink-core`](../../crates/fieldlink-core); what it
 adds is PostgreSQL, HTTP, files and time.
 
 ## Run it
@@ -50,8 +50,9 @@ fault refuses the start and names every fault.
 | `database_url` | the runtime role, which owns nothing |
 | `migration_url` | the owner role; with it the schema is applied to an empty database |
 | `data_dir`, `catalog_dir` | the Auftraggeber, firms and frameworks; the catalogue |
-| `tokens.coordinator`, `tokens.system` | SHA-256 digests (64 hex digits) of the two bearer tokens; required outside development mode |
-| `tokens.subscriber` | optional: the digest of a token that reads events only |
+| `tokens.coordinator` | the SHA-256 digest (64 hex digits) of the coordinator's bearer token; required outside development mode |
+| `tokens.system`, `tokens.subscriber` | development mode only: static tokens for a client system and an event reader |
+| `machines.issuer`, `machines.audience`, `machines.jwks_file` | the operator's identity provider, whose signed access tokens (scope `fieldlink:system` or `fieldlink:subscriber`) admit client systems |
 | `blob_dir` | the directory of photos; required outside development mode, where it is `.blobs` |
 | `webhooks.allow_hosts` | `host:port` pairs a subscription's address may name although they are not public |
 | `smtp.url` | the mail server; required outside development mode, where e-mail otherwise stays in the outbox |
@@ -64,7 +65,7 @@ fault refuses the start and names every fault.
 `fieldlinkd token` prints a new random token and its digest. A token shorter than
 32 characters is never accepted.
 
-The catalogue and the data directory are read once, at start. A fault in any file
+The catalogue and frameworks are loaded at startup. The service rechecks site grants when it authorises field work. A fault in any file
 stops the start, with every fault of every file printed.
 
 ## The interface
@@ -73,8 +74,9 @@ stops the start, with every fault of every file printed.
 it (`just openapi`), committed, and compared with the service by
 `cargo xtask openapi --check`. The service serves it at `/openapi.json`.
 
-- Every route but `/health/*` needs `Authorization: Bearer <token>`: the token of
-  a role, or the key of a firm's or a Monteur's link, which reaches only the
+- Every route but `/health/*` needs `Authorization: Bearer <token>`: the
+  coordinator's token, a client system's access token from the operator's
+  identity provider (verified against `machines.jwks_file`), or the key of a firm's or a Monteur's link, which reaches only the
   routes under `/api/v1/firm` or `/api/v1/einsatz` and only that firm's or that
   Monteur's jobs. The routes under `/api/v1/offers/{key}` take the key of the
   e-mailed offer instead.
@@ -86,10 +88,16 @@ it (`just openapi`), committed, and compared with the service by
 - Before a Paket is taken, the e-mail and the offer carry its summary only: job
   type, count, postcodes, streets with counts, prices, the payment term, the
   deadline. Addresses and names follow the take.
-- Every change is an event, read at `GET /api/v1/events` as CloudEvents 1.0. The
-  schema of each type's `data` is in [`schemas/events`](../../schemas/events),
-  named by the envelope's `dataschema`. No event carries an address, a name, a
-  serial, a reading, who did the work, or any text a person entered.
+- Every change is an event, read at `GET /api/v1/events` as CloudEvents 1.0, with
+  its `dataclassification` and, about a job, `partitionkey` and
+  `data.client_reference` equal to the subject. Visit facts are `appointment@1`
+  documents (`dataschema` `urn:open-utility-stack:appointment:1`); every other
+  type's schema is in [`schemas/events/v1`](../../schemas/events/v1). No event
+  carries an address, a name, a serial, a reading, who did the work, or any text
+  a person entered.
+- `POST /mcp` is the agent surface: MCP read tools, each the twin of a `GET`
+  operation with its level in `x-mcp`, behind the coordinator's token; the service
+  does not start when a tool's level is undeclared.
 - A subscription sends the events it matches to an `https` address that is
   public, signed, with ten attempts over three days. Each subscription is sent
   to on its own, so a receiver that does not answer delays nobody else.
@@ -108,7 +116,10 @@ it (`just openapi`), committed, and compared with the service by
   after the picture's end. A submission is decided by the service: the photos
   are the ones it stored and measured, completeness is the domain's answer under the job's catalogue
   version, and the result is held to
-  [`schemas/results`](../../schemas/results) before it is stored.
+  [`schemas/results`](../../schemas/results) before it is stored. The visit-specific
+  URL in the event always returns that receipt, including after rework.
+  [Mixed sample inputs and site grants](../../examples/field-work) exercise postal
+  and unattended work in one deployment.
 
 The [documentation](https://hupe1980.github.io/fieldlink/docs/api/) describes the
 interface, [running the service](https://hupe1980.github.io/fieldlink/docs/running/)

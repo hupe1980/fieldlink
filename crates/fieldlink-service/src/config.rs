@@ -47,8 +47,11 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// The catalogue directory.
     pub catalog_dir: PathBuf,
-    /// The accepted bearer tokens, as digests.
+    /// The accepted static bearer tokens, as digests: the coordinator's, and in
+    /// development mode the system's and the subscriber's.
     pub tokens: Tokens,
+    /// The issuer whose access tokens admit machine callers.
+    pub machines: Option<crate::machines::Machines>,
     /// The mail server; only development mode runs without one, and keeps its e-mail
     /// in the outbox.
     pub smtp_url: Option<String>,
@@ -135,6 +138,8 @@ struct File {
     #[serde(default)]
     tokens: FileTokens,
     #[serde(default)]
+    machines: FileMachines,
+    #[serde(default)]
     smtp: FileSmtp,
     dev_public: Option<bool>,
     clock: Option<String>,
@@ -181,6 +186,14 @@ struct FileTokens {
     coordinator: Option<String>,
     system: Option<String>,
     subscriber: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileMachines {
+    issuer: Option<String>,
+    audience: Option<String>,
+    jwks_file: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -305,6 +318,13 @@ impl Config {
             ),
         ] {
             match var(name, from_file) {
+                // A machine is no person: it brings its operator's access token.
+                Some(_) if !development && role != Role::Coordinator => faults.push(format!(
+                    "`{key}` is a static secret shared with a client system, which production \
+                     does not accept: a client system authenticates with an access token of the \
+                     operator's identity provider (`machines.issuer`, `machines.audience`, \
+                     `machines.jwks_file`)"
+                )),
                 Some(digest) => {
                     if tokens.add_digest(role, &digest).is_err() {
                         faults.push(format!(
@@ -314,13 +334,35 @@ impl Config {
                         ));
                     }
                 }
-                // A deployment without subscribers of its own configures none.
-                None if !development && role != Role::Subscriber => faults.push(format!(
-                    "`{key}` is missing: outside development mode both tokens are required"
+                None if !development && role == Role::Coordinator => faults.push(format!(
+                    "`{key}` is missing: outside development mode the coordinator's token is required"
                 )),
                 None => {}
             }
         }
+        let machines = match (
+            var("MACHINES_ISSUER", file.machines.issuer),
+            var("MACHINES_AUDIENCE", file.machines.audience),
+            var("MACHINES_JWKS_FILE", file.machines.jwks_file),
+        ) {
+            (None, None, None) => None,
+            (Some(issuer), Some(audience), Some(jwks)) => {
+                match crate::machines::Machines::load(&issuer, &audience, Path::new(&jwks)) {
+                    Ok(machines) => Some(machines),
+                    Err(fault) => {
+                        faults.push(fault);
+                        None
+                    }
+                }
+            }
+            _ => {
+                faults.push(
+                    "`machines.issuer`, `machines.audience` and `machines.jwks_file` go together"
+                        .to_owned(),
+                );
+                None
+            }
+        };
         let clock = check_clock(
             var("CLOCK", file.clock).as_deref(),
             development,
@@ -427,6 +469,7 @@ impl Config {
             data_dir,
             catalog_dir,
             tokens,
+            machines,
             smtp_url,
             dev_public,
             clock,
@@ -551,7 +594,6 @@ mod tests {
             ("DATA_DIR", "data"),
             ("CATALOG_DIR", "catalog"),
             ("TOKENS_COORDINATOR", DIGEST),
-            ("TOKENS_SYSTEM", DIGEST),
             ("SMTP_URL", "smtps://mail.example"),
             ("BLOB_DIR", "/var/lib/fieldlink/blobs"),
             ("AKTE_SIGNING_KEY_FILE", "/etc/fieldlink/signing.key"),
@@ -657,11 +699,37 @@ mod tests {
             found[0].starts_with("`tokens.coordinator` is missing"),
             "{found:?}"
         );
-        let both: Vec<_> = production()
-            .into_iter()
-            .filter(|(key, _)| !key.starts_with("TOKENS"))
-            .collect();
-        assert_eq!(faults(&both).len(), 2);
+    }
+
+    #[test]
+    fn production_refuses_a_static_secret_for_a_machine() {
+        for key in ["TOKENS_SYSTEM", "TOKENS_SUBSCRIBER"] {
+            let mut pairs = production();
+            pairs.push((key, DIGEST));
+            let found = faults(&pairs);
+            assert_eq!(found.len(), 1, "{key}");
+            assert!(found[0].contains("static secret") && found[0].contains("machines.issuer"));
+        }
+    }
+
+    #[test]
+    fn machine_callers_need_issuer_audience_and_keys_together() {
+        let mut pairs = production();
+        pairs.push(("MACHINES_ISSUER", "https://idp.example"));
+        assert!(faults(&pairs)[0].contains("go together"));
+        let dir = std::env::temp_dir().join(format!("fieldlink-jwks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let jwks = dir.join("jwks.json");
+        std::fs::write(
+            &jwks,
+            r#"{"keys":[{"kty":"OKP","crv":"Ed25519","x":"pa4XTIhYXXL4aPiMeoLOffrbxlUV_i0Dctk6gX5_07o","kid":"k1"}]}"#,
+        )
+        .unwrap();
+        pairs.push(("MACHINES_AUDIENCE", "fieldlink"));
+        pairs.push(("MACHINES_JWKS_FILE", jwks.to_str().unwrap()));
+        let config = Config::from_parts(None, &env(&pairs)).unwrap();
+        assert!(config.machines.is_some());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -672,9 +740,9 @@ mod tests {
             &format!("{DIGEST}0"),
             &DIGEST.replace('9', "g"),
         ] {
-            let pairs = with("TOKENS_SYSTEM", "");
+            let pairs = with("TOKENS_COORDINATOR", "");
             let mut env = env(&pairs);
-            env.insert("FIELDLINK_TOKENS_SYSTEM".to_owned(), bad.to_owned());
+            env.insert("FIELDLINK_TOKENS_COORDINATOR".to_owned(), bad.to_owned());
             let found = Config::from_parts(None, &env).unwrap_err().0;
             assert_eq!(found.len(), 1, "{bad}");
             assert!(found[0].contains("at least 32 characters"), "{found:?}");
@@ -729,7 +797,7 @@ mod tests {
             "environment = \"production\"\nlisten = \"127.0.0.1:9000\"\n\
              public_url = \"https://a.example/\"\ndatabase_url = \"postgres://file\"\n\
              data_dir = \"d\"\ncatalog_dir = \"c\"\nblob_dir = \"blobs\"\n[tokens]\n\
-             coordinator = \"{DIGEST}\"\nsystem = \"{DIGEST}\"\nsubscriber = \"{DIGEST}\"\n\
+             coordinator = \"{DIGEST}\"\n\
              [smtp]\nurl = \"smtp://mail.example\"\n[webhooks]\n\
              allow_hosts = [\"Adapter.internal:8443\", \"127.0.0.1:9000\"]\n\
              [akte]\nsigning_key_file = \"signing.key\"\nsigning_key_valid_from = \"2027-01-01\"\n"
@@ -775,18 +843,20 @@ mod tests {
     }
 
     #[test]
-    fn the_subscriber_token_is_optional_and_a_digest() {
-        let config = Config::from_parts(None, &env(&production())).unwrap();
-        assert!(format!("{:?}", config.tokens).matches("subscriber").count() == 0);
-        let mut pairs = production();
-        pairs.push(("TOKENS_SUBSCRIBER", DIGEST));
-        let config = Config::from_parts(None, &env(&pairs)).unwrap();
+    fn development_keeps_its_own_static_tokens_for_the_system() {
+        let config = Config::from_parts(
+            None,
+            &env(&[
+                ("ENVIRONMENT", "development"),
+                ("DATABASE_URL", "postgres://app@db/fieldlink"),
+                ("DATA_DIR", "data"),
+                ("CATALOG_DIR", "catalog"),
+                ("TOKENS_SYSTEM", DIGEST),
+                ("TOKENS_SUBSCRIBER", DIGEST),
+            ]),
+        )
+        .unwrap();
         assert!(format!("{:?}", config.tokens).contains("subscriber"));
-        let mut pairs = production();
-        pairs.push(("TOKENS_SUBSCRIBER", "too-short"));
-        let found = faults(&pairs);
-        assert_eq!(found.len(), 1);
-        assert!(found[0].starts_with("`tokens.subscriber` is the SHA-256 digest"));
     }
 
     #[test]

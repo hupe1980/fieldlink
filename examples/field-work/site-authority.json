@@ -1,0 +1,16 @@
+[
+  {
+    "client": "stadtwerke-musterstadt",
+    "scope": "innenstadt",
+    "site_ref": "plant-demo/cabinet-02",
+    "location_label": "Technikraum West",
+    "permitted_framework": "elektro-meier",
+    "job_type": "hems-commissioning",
+    "assets": [
+      "demo-asset-2"
+    ],
+    "valid_from": "2026-01-01",
+    "valid_until": "2030-12-31",
+    "active": true
+  }
+]

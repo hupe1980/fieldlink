@@ -8,9 +8,11 @@ use axum::extract::multipart::{MultipartError, MultipartRejection};
 use axum::extract::{Multipart, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use fieldlink::limits::{MAX_RESULT_ROWS, MAX_UPLOAD_BYTES};
-use fieldlink::sheet::{Defaults, Field, Mapping, Row, check_row, headers_digest, propose_mapping};
-use fieldlink::{Id, explain};
+use fieldlink_core::limits::{MAX_RESULT_ROWS, MAX_UPLOAD_BYTES};
+use fieldlink_core::sheet::{
+    Defaults, Field, Mapping, Row, check_row, headers_digest, propose_mapping,
+};
+use fieldlink_core::{Id, explain};
 use fieldlink_service::auth::Coordinator;
 use fieldlink_service::tx;
 use fieldlink_service::{Fault, Problem, ProblemCode};
@@ -102,7 +104,7 @@ async fn load(conn: &mut PgConnection, id: Uuid, lock: bool) -> ApiResult<Arriva
 
 impl Arrival {
     /// The fields of the columns that are mapped to one.
-    fn mapping(&self) -> Result<Mapping, Vec<fieldlink::Fault>> {
+    fn mapping(&self) -> Result<Mapping, Vec<fieldlink_core::Fault>> {
         let mut columns = BTreeMap::new();
         for (column, choice) in &self.choices {
             let field = choice.as_deref().and_then(Field::parse);
@@ -183,7 +185,7 @@ impl Arrival {
     /// The mapping, complete enough to check rows with; otherwise the refusal that
     /// names each field still without a column.
     fn usable_mapping(&self, state: &AppState) -> ApiResult<Mapping> {
-        let as_problem = |detail: String, faults: Vec<fieldlink::Fault>| {
+        let as_problem = |detail: String, faults: Vec<fieldlink_core::Fault>| {
             let faults = faults
                 .into_iter()
                 .map(|fault| Fault {

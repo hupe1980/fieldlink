@@ -185,7 +185,8 @@ describe("a visit", () => {
     db.cancel(job.id, "doppelt angelegt");
     expect(db.job(job.id).history.at(-1)).toMatchObject({ cause: "cancelled", label: "Storniert", reason: "doppelt angelegt" });
     const cancelled = db.events(0, 500).items.find((event) => event.type === "de.fieldlink.job.cancelled");
-    expect(cancelled?.data).toEqual({ job_id: job.id });
+    expect(cancelled?.dataschema).toBe("urn:open-utility-stack:appointment:1");
+    expect(cancelled?.data).toMatchObject({ status: "cancelled", client_reference: job.reference, reason: "Vom Auftraggeber storniert", extensions: { "de.fieldlink": { job_id: job.id } } });
   });
 
   it("is hidden from the coordinator's reads while it is open: no person, no assignment", () => {

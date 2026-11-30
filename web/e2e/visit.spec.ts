@@ -150,7 +150,7 @@ test("a meter is exchanged on a 360 px phone, the result leaves, and the kept ph
   await expect(page.getByText("Das geht jetzt an Stadtwerke Musterstadt:")).toBeVisible();
   await expect(page.getByText("1.8.1: 45.210,5 kWh")).toBeVisible();
   await expect(page.getByText("Ein Foto wird im Büro des Auftraggebers angesehen.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Nächster Zähler" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Nächster Auftrag" })).toBeVisible();
   await expectNoSidewaysScroll(page);
   await expectAccessible(page, "Einsatz, finished");
   await neverAsked();

@@ -376,10 +376,10 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
     {
         use base64::Engine as _;
         use sha2::Digest as _;
-        let seed = fieldlink::keys::development_seed();
+        let seed = fieldlink_core::keys::development_seed();
         let sample_key: [u8; 32] = sha2::Sha256::digest(b"fieldlink-development-sample-1").into();
         for bytes in [seed, sample_key] {
-            secrets.push(fieldlink::keys::hex(&bytes));
+            secrets.push(fieldlink_core::keys::hex(&bytes));
             secrets.push(base64::engine::general_purpose::STANDARD_NO_PAD.encode(bytes));
             secrets.push(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes));
         }

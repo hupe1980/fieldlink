@@ -1531,7 +1531,7 @@ export interface components {
             /** @description The firm's name. */
             firm_name: string;
             /** @description The house number. */
-            house_number: string;
+            house_number: string | null;
             /**
              * Format: uuid
              * @description The job.
@@ -1539,10 +1539,12 @@ export interface components {
             job_id: string;
             /** @description The job type's German name. */
             job_type_label: string;
+            /** @description The approved location label of a site-reference job. */
+            location_label: string | null;
             /** @description Why a person is asked to look at it. */
             marks: components["schemas"]["Mark"][];
             /** @description The postcode. */
-            postcode: string;
+            postcode: string | null;
             /** @description The client's reference. */
             reference: string;
             /**
@@ -1551,7 +1553,7 @@ export interface components {
              */
             returns: number;
             /** @description The street. */
-            street: string;
+            street: string | null;
             /** @description When it was submitted, RFC 3339. */
             submitted_at: string;
             /**
@@ -1592,6 +1594,22 @@ export interface components {
              * @description The count.
              */
             accepted: number;
+        };
+        /** @description The day a firm agreed with the customer. */
+        AgreedAppointment: {
+            /** @description The window's start, `HH:MM` in Europe/Berlin; `null` for the whole day. */
+            from: string | null;
+            /** @description The day, `YYYY-MM-DD`. */
+            on: string;
+            /** @description The window's end, `HH:MM`. */
+            until: string | null;
+        };
+        /** @description The window agreed within the day, both times or neither. */
+        AgreedInput: {
+            /** @description Its start, `HH:MM` in Europe/Berlin. */
+            from?: string | null;
+            /** @description Its end, `HH:MM`, after the start. */
+            until?: string | null;
         };
         /** @description A job's three answers with their evidence. */
         Akte: {
@@ -1903,6 +1921,7 @@ export interface components {
         };
         /** @description Whom to give which jobs for which day. Exactly one of `jobs` and `street` is set. */
         AssignmentInput: {
+            agreed?: components["schemas"]["AgreedInput"] | null;
             /** @description The day, `YYYY-MM-DD`. */
             day: string;
             /** @description The jobs, at most 500. */
@@ -1975,13 +1994,23 @@ export interface components {
          * @description A field of the result that a capture fills.
          * @enum {string}
          */
-        CaptureFills: "old.serial" | "old.readings" | "old.photo" | "new.serial" | "new.readings" | "new.photo" | "seals";
+        CaptureFills: "old.serial" | "old.readings" | "old.photo" | "new.serial" | "new.readings" | "new.photo" | "seals" | "data.outcome_code" | "data.test_reference" | "data.record_b64" | "data.observations";
         /**
          * @description What was recorded for one capture. A photo is named by the digest of an upload of
          *     this visit and that capture; what the photo measures is the service's knowledge
          *     and is not sent.
          */
         CaptureInput: {
+            /** @enum {string} */
+            kind: "opaque";
+            /** @description The captured value. */
+            value: string;
+        } | {
+            /** @enum {string} */
+            kind: "text";
+            /** @description The captured value. */
+            value: string;
+        } | {
             /** @description How it came to be. */
             entered: components["schemas"]["Entered"];
             /** @enum {string} */
@@ -2011,7 +2040,7 @@ export interface components {
          * @description The kind of a capture of a job type.
          * @enum {string}
          */
-        CaptureKind: "scan" | "reading" | "photo" | "signature" | "choice";
+        CaptureKind: "opaque" | "text" | "scan" | "reading" | "photo" | "signature" | "choice";
         /** @description One option of a choice. */
         CaptureOption: {
             /** @description The option's id. */
@@ -2044,6 +2073,8 @@ export interface components {
             step: string;
             /** @description The step's German label. */
             step_label: string;
+            /** @description The short text for a text capture. Device record bytes travel in the receiver result. */
+            text?: string | null;
         };
         /** @description One file of a catalogue. */
         CatalogFile: {
@@ -2224,15 +2255,17 @@ export interface components {
             /** @description What follows the house number. */
             addition: string | null;
             /** @description The house number. */
-            house_number: string;
+            house_number: string | null;
             /** @description The jobs of the building. */
             jobs: components["schemas"]["EinsatzJob"][];
+            /** @description The approved location label of a site-reference job. */
+            location_label: string | null;
             /** @description The postcode. */
-            postcode: string;
+            postcode: string | null;
             /** @description The street. */
-            street: string;
+            street: string | null;
             /** @description The town. */
-            town: string;
+            town: string | null;
         };
         /** @description A Monteur's day. */
         EinsatzDay: {
@@ -2292,7 +2325,7 @@ export interface components {
              */
             catalog_version: string;
             /** @description The customer's name. */
-            customer_name: string;
+            customer_name: string | null;
             /** @description The day it is assigned for, `YYYY-MM-DD`. */
             day: string;
             /** @description The moment by which the work must be done, as the job states it. */
@@ -2313,6 +2346,8 @@ export interface components {
             job_type_name: string;
             /** @description The first day the work may be done, `YYYY-MM-DD`. */
             not_before: string | null;
+            /** @description The opaque job reference the firm operates under. */
+            reference: string;
             rework: components["schemas"]["Rework"] | null;
             /** @description The device's serial. */
             serial: string | null;
@@ -2326,14 +2361,18 @@ export interface components {
         EinsatzJobDetail: components["schemas"]["EinsatzJob"] & {
             /** @description What follows the house number. */
             addition: string | null;
+            /** @description The terminal visit outcomes allowed by this job profile. */
+            allowed_outcomes: components["schemas"]["OutcomeCode"][];
             /** @description The visit facts the job states. */
             facts: string[];
             /** @description The house number. */
-            house_number: string;
+            house_number: string | null;
+            /** @description The approved location label of a site-reference job. */
+            location_label: string | null;
             /** @description The photos of his open visit, the newest upload of each capture last. */
             photos: components["schemas"]["Photo"][];
             /** @description The postcode. */
-            postcode: string;
+            postcode: string | null;
             /** @description The registers a reading is taken for, in the order they are asked. */
             registers: components["schemas"]["Register"][];
             /**
@@ -2344,9 +2383,9 @@ export interface components {
             /** @description The steps of the job type. */
             steps: components["schemas"]["Step"][];
             /** @description The street. */
-            street: string;
+            street: string | null;
             /** @description The town. */
-            town: string;
+            town: string | null;
         };
         /**
          * @description A job's state as Einsatz shows it.
@@ -2441,19 +2480,23 @@ export interface components {
          */
         Entered: "scanned" | "typed";
         /**
-         * @description A recorded change as a CloudEvents 1.0 envelope in structured-mode JSON. Types
-         *     are never renamed and a field is never removed or retyped; fields may be added,
-         *     so a subscriber ignores what it does not know.
+         * @description A recorded change as a CloudEvents 1.0 envelope in structured-mode JSON. Route on
+         *     `dataschema`; correlate on `data.client_reference`.
          * @example {
          *       "data": {
+         *         "client_reference": "PM-4711",
          *         "firm": "elektro-meier",
          *         "firm_name": "Elektro Meier GmbH",
          *         "job_id": "01938f2e-0000-7000-8000-000000000001",
          *         "paket_id": "01938f2e-0000-7000-8000-000000000002"
          *       },
+         *       "datacategory": "standard",
+         *       "dataclassification": "confidential",
          *       "datacontenttype": "application/json",
-         *       "dataschema": "https://fieldlink.dev/schemas/events/de.fieldlink.job.placed.json",
+         *       "dataregulation": "GDPR",
+         *       "dataschema": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.placed.json",
          *       "id": "01938f2e-7c1a-7b3e-9d43-0d6f1f4f2a10",
+         *       "partitionkey": "PM-4711",
          *       "sequence": "2",
          *       "source": "urn:fieldlink:fieldlinkd:tenant:stadtwerke-musterstadt",
          *       "specversion": "1.0",
@@ -2465,15 +2508,26 @@ export interface components {
         Event: {
             /** @description The data of the type. It never holds an address, a customer's name or a serial. */
             data: components["schemas"]["EventData"];
+            /** @description `standard` with `dataregulation`. */
+            datacategory?: string;
+            /** @description `confidential`, or `public` for the test event. */
+            dataclassification: string;
             /** @description `application/json`. */
             datacontenttype: string;
-            /** @description Where the JSON Schema of this type's `data` is published. */
+            /** @description `GDPR` when the data is about a household's order or a firm. */
+            dataregulation?: string;
+            /**
+             * @description The schema of `data`: a role contract's URI (`urn:open-utility-stack:appointment:1`
+             *     for a visit fact), or fieldlink's own under `https://fieldlink.dev/schemas/events/v1/`.
+             */
             dataschema: string;
             /**
              * Format: uuid
              * @description The id, a UUID v7.
              */
             id: string;
+            /** @description For a job event: the client's reference, so a broker keeps a job's events in order. */
+            partitionkey?: string;
             /**
              * @description For a job event: its position among the job's events, from `1` without a
              *     gap, as the CloudEvents `sequence` extension writes it, a string.
@@ -2517,7 +2571,7 @@ export interface components {
          * @description What a column of a spreadsheet can hold.
          * @enum {string}
          */
-        Field: "reference" | "type" | "street" | "house_number" | "street_and_number" | "addition" | "postcode" | "town" | "customer" | "serial" | "registers" | "not_before" | "due" | "asset";
+        Field: "reference" | "type" | "street" | "house_number" | "street_and_number" | "addition" | "postcode" | "town" | "customer" | "serial" | "registers" | "not_before" | "due" | "asset" | "site_ref";
         /** @description Who does a job and on which day. Only a firm's routes carry it. */
         FirmAssignment: {
             /** @description The day, `YYYY-MM-DD`. */
@@ -2569,6 +2623,7 @@ export interface components {
         FirmJob: {
             /** @description What follows the house number. */
             addition: string | null;
+            agreed: components["schemas"]["AgreedAppointment"] | null;
             assignment: components["schemas"]["FirmAssignment"] | null;
             /**
              * Format: int32
@@ -2576,7 +2631,7 @@ export interface components {
              */
             attempts_allowed: number;
             /** @description The customer's name. */
-            customer_name: string;
+            customer_name: string | null;
             /** @description The moment by which the work must be done, as the job states it. */
             due: string;
             /**
@@ -2585,7 +2640,7 @@ export interface components {
              */
             failed_visits: number;
             /** @description The house number. */
-            house_number: string;
+            house_number: string | null;
             /**
              * Format: uuid
              * @description The job.
@@ -2596,10 +2651,14 @@ export interface components {
             /** @description The job type's German name. */
             job_type_name: string;
             line: components["schemas"]["MoneyLine"] | null;
+            /** @description The approved location label of a site-reference job. */
+            location_label: string | null;
             /** @description The earliest moment, as the job states it. */
             not_before: string | null;
             /** @description The postcode. */
-            postcode: string;
+            postcode: string | null;
+            /** @description The client’s reference on the placed job. */
+            reference: string;
             rework: components["schemas"]["Rework"] | null;
             /** @description The device's serial. */
             serial: string | null;
@@ -2608,9 +2667,9 @@ export interface components {
             /** @description The German label of the state. */
             state_label: string;
             /** @description The street. */
-            street: string;
+            street: string | null;
             /** @description The town. */
-            town: string;
+            town: string | null;
         };
         /** @description A firm's job with its visits. */
         FirmJobDetail: components["schemas"]["FirmJob"] & {
@@ -2735,8 +2794,9 @@ export interface components {
             /**
              * @description What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,
              *     `mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,
-             *     `visit-abandoned`, `flag-seen`. A failed visit and an acknowledgement leave
-             *     the state as it was.
+             *     `visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,
+             *     `line-objected`, `agreed`. A failed visit, an acknowledgement, an objection to
+             *     a line and an agreed day leave the state as it was.
              */
             cause: string;
             from: components["schemas"]["JobState"] | null;
@@ -2826,6 +2886,7 @@ export interface components {
         /** @description A job with its document and history. */
         Job: components["schemas"]["JobListItem"] & {
             acceptance: components["schemas"]["Acceptance"] | null;
+            agreed: components["schemas"]["AgreedAppointment"] | null;
             /**
              * Format: int32
              * @description The failed visit that ends a job of this type.
@@ -2908,26 +2969,27 @@ export interface components {
          */
         JobDocument: {
             /** @description The client's asset identifiers: opaque, at most 20. */
-            assets?: string[];
+            assets?: string[] | null;
             /** @description The customer. */
-            customer: components["schemas"]["Customer"];
-            /** @description The device, where the job type compares a scan with its serial. */
-            device?: components["schemas"]["Device"];
+            customer?: components["schemas"]["Customer"];
+            device?: components["schemas"]["Device"] | null;
             /** @description The moment by which the work must be done: `YYYY-MM-DD` or an RFC 3339 instant. */
             due: string;
             /** @description Facts of the visit the job type names. */
-            facts?: string[];
+            facts?: string[] | null;
             /** @description The earliest moment: `YYYY-MM-DD` or an RFC 3339 instant. */
-            not_before?: string;
+            not_before?: string | null;
             /**
              * @description The client's reference: opaque, stored byte for byte, the key of the job and
              *     the subject of its events; 1 to 200 characters.
              */
             reference: string;
             /** @description The registers; without any, the job type's own registers are taken. */
-            registers?: components["schemas"]["Register"][];
+            registers?: components["schemas"]["Register"][] | null;
             /** @description Where the work is done. */
-            site: components["schemas"]["Site"];
+            site?: components["schemas"]["Site"];
+            /** @description The operator-issued reference for a job at a registered site. */
+            site_ref?: string;
             /** @description A job type of the catalogue. */
             type: string;
         };
@@ -2945,7 +3007,7 @@ export interface components {
             /** @description Whether a framework covers the job. */
             covered: boolean;
             /** @description The customer's name. */
-            customer_name: string;
+            customer_name: string | null;
             /** @description The moment by which the work must be done, as the document states it. */
             due: string;
             /**
@@ -2958,7 +3020,7 @@ export interface components {
             /** @description The firm's name. */
             firm_name: string | null;
             /** @description The house number. */
-            house_number: string;
+            house_number: string | null;
             /**
              * Format: uuid
              * @description The job.
@@ -2968,6 +3030,8 @@ export interface components {
             job_type: string;
             /** @description The job type's German name. */
             job_type_name: string;
+            /** @description The approved location label of a site-reference job. */
+            location_label: string | null;
             /** @description Whether a person is asked to look at the job: a kept photo or the sample. */
             marked: boolean;
             /**
@@ -2976,7 +3040,7 @@ export interface components {
              */
             paket_id: string | null;
             /** @description The postcode. */
-            postcode: string;
+            postcode: string | null;
             /** @description The client's reference. */
             reference: string;
             /** @description The device's serial. */
@@ -2986,9 +3050,9 @@ export interface components {
             /** @description The German label of the state. */
             state_label: string;
             /** @description The street. */
-            street: string;
+            street: string | null;
             /** @description The town. */
-            town: string;
+            town: string | null;
             /** @description Whether a visit is open. */
             visit_open: boolean;
         };
@@ -3151,7 +3215,7 @@ export interface components {
          * @description What a column is mapped to: a field, or `ignore`.
          * @enum {string}
          */
-        MappingChoice: "reference" | "type" | "street" | "house_number" | "street_and_number" | "addition" | "postcode" | "town" | "customer" | "serial" | "registers" | "not_before" | "due" | "asset" | "ignore";
+        MappingChoice: "reference" | "type" | "street" | "house_number" | "street_and_number" | "addition" | "postcode" | "town" | "customer" | "serial" | "registers" | "not_before" | "due" | "asset" | "site_ref" | "ignore";
         /** @description By column index: a field, `ignore` for a column the user chose not to use, `null` for a column without a choice. */
         MappingChoices: {
             [key: string]: components["schemas"]["MappingChoice"] | null;
@@ -3360,19 +3424,23 @@ export interface components {
             /** @description What follows the house number. */
             addition: string | null;
             /** @description The customer's name. */
-            customer_name: string;
+            customer_name: string | null;
             /** @description The moment by which the work must be done. */
             due: string;
             /** @description The house number. */
-            house_number: string;
+            house_number: string | null;
+            /** @description The approved location label of a site-reference job. */
+            location_label: string | null;
             /** @description The postcode. */
-            postcode: string;
+            postcode: string | null;
+            /** @description The client’s reference on the placed job. */
+            reference: string;
             /** @description The device's serial. */
             serial: string | null;
             /** @description The street. */
-            street: string;
+            street: string | null;
             /** @description The town. */
-            town: string;
+            town: string | null;
         };
         /**
          * @description The state of an offer.
@@ -3813,7 +3881,7 @@ export interface components {
          * @description The kind of a capture that Einsatz records.
          * @enum {string}
          */
-        RecordedKind: "scan" | "reading" | "photo" | "choice";
+        RecordedKind: "opaque" | "text" | "scan" | "reading" | "photo" | "choice";
         /** @description One register of the device. */
         Register: {
             /** @description 1 to 20 digits and `. : * -`, such as the OBIS code `1.8.1`. */
@@ -3901,7 +3969,7 @@ export interface components {
         };
         /** @description A document or a row that is not simply ready or created. */
         RowResult: {
-            /** @description Whether a framework covers its postcode. */
+            /** @description Whether an eligible routing scope covers the job. */
             covered: boolean;
             /** @description What is wrong. */
             faults: components["schemas"]["RowFault"][];
@@ -4004,14 +4072,14 @@ export interface components {
         /** @description Where the work is done. */
         Site: {
             /** @description What follows the house number. */
-            addition?: string;
+            addition?: string | null;
             /** @description The house number; 1 to 20 characters. */
             house_number: string;
             /** @description Exactly five digits. */
             postcode: string;
-            /** @description The street, without the house number; 1 to 120 characters. */
+            /** @description The street, without the house number. The profile sets its length limit. */
             street: string;
-            /** @description The town; 1 to 120 characters. */
+            /** @description The town. The profile sets its length limit. */
             town: string;
         };
         /** @description A statement with its facts, notice and objections. */
@@ -4252,12 +4320,12 @@ export interface components {
              */
             removed: number;
         };
-        /** @description Jobs in one postcode no framework covers. */
+        /** @description Unrouted jobs grouped by postcode or site-routing refusal. */
         UncoveredPostcode: {
             /** @description The number of ready or created jobs in it. */
             count: number;
-            /** @description The postcode. */
-            postcode: string;
+            /** @description The postcode for postal jobs, absent for site reference routing. */
+            postcode: string | null;
             /** @description „Kein Rahmenvertrag deckt 48231 ab." */
             sentence: string;
         };
@@ -5713,6 +5781,8 @@ export interface operations {
     firm_jobs: {
         parameters: {
             query?: {
+                /** @description Only jobs routed by an operator-approved site reference. */
+                site_only?: boolean;
                 /** @description Only jobs of this postcode. */
                 postcode?: string;
                 /** @description Only jobs of this street, as it is written. */

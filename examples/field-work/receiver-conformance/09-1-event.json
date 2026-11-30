@@ -1,0 +1,47 @@
+{
+  "specversion": "1.0",
+  "id": "00004000-0000-4000-8000-000000002a95",
+  "source": "urn:fieldlink:reference",
+  "type": "de.fieldlink.job.submitted",
+  "subject": "W-002",
+  "time": "2027-02-02T13:05:00Z",
+  "datacontenttype": "application/json",
+  "dataschema": "urn:open-utility-stack:appointment:1",
+  "dataclassification": "confidential",
+  "dataregulation": "GDPR",
+  "datacategory": "standard",
+  "sequence": "3",
+  "partitionkey": "W-002",
+  "data": {
+    "profile": "appointment@1",
+    "client_reference": "W-002",
+    "appointment": {
+      "id": "00004000-0000-4000-8000-000000000385"
+    },
+    "status": "completed",
+    "on": {
+      "date": "2027-02-02",
+      "zone": "Europe/Berlin"
+    },
+    "performer": "Beispielfirma",
+    "extensions": {
+      "de.fieldlink": {
+        "job_id": "00004000-0000-4000-8000-000000000384",
+        "result": {
+          "shape": "commissioning.v1",
+          "href": "https://fieldlink.example/api/v1/jobs/00004000-0000-4000-8000-000000000384/results/00004000-0000-4000-8000-000000000385",
+          "digest": "sha256:9bbe3f6a9c43578368f2b1eb6317ad4372f4fc9793e344fea9fd304b0b1a5cce"
+        },
+        "visit_id": "00004000-0000-4000-8000-000000000385",
+        "attempt": 1,
+        "firm": "beispiel",
+        "started_at": "2027-02-02T13:00:00Z",
+        "ended_at": "2027-02-02T13:05:00Z",
+        "held": false,
+        "marks": [],
+        "accept_by": "2027-02-09",
+        "returns": 0
+      }
+    }
+  }
+}

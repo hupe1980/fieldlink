@@ -120,7 +120,7 @@ A record that does not fit the catalogue is refused, never skipped.
 ## From Rust
 
 ```rust
-use fieldlink::{Date, Id, Parties, SourceFile, compile, eligible};
+use fieldlink_core::{Date, Id, Parties, SourceFile, compile, eligible};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = |path: &str, text: &str| SourceFile { path: path.into(), text: text.into() };

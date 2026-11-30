@@ -1,6 +1,6 @@
 import type { FirmJob } from "../../api/contract";
 import { useT } from "../../i18n";
-import { formatDate, formatWeekday } from "../../i18n/format";
+import { formatAgreed, formatDate, formatWeekday } from "../../i18n/format";
 import type { Shape } from "../../ui/icons";
 import { Status } from "../../ui/Status";
 
@@ -14,11 +14,10 @@ export function JobState({ job }: { job: FirmJob }) {
   if (job.line && (job.line.state === "owed" || job.line.state === "sealed" || job.line.state === "paid")) {
     return <Status kind="yes">{t(job.line.state === "owed" ? "firmMoney.state.accepted" : "firmMoney.state.settled")}</Status>;
   }
-  return (
-    <Status kind={JOB_SHAPE[job.state]}>
-      {job.state === "assigned" && job.assignment ? t("firm.street.assignedTo", { name: job.assignment.name, day: formatWeekday(job.assignment.day) }) : t(`firm.state.${job.state}`)}
-    </Status>
-  );
+  const state = job.state === "assigned" && job.assignment ? t("firm.street.assignedTo", { name: job.assignment.name, day: formatWeekday(job.assignment.day) }) : t(`firm.state.${job.state}`);
+  // Until the visit, the agreed day is what the office plans around.
+  const agreed = job.agreed && (job.state === "open" || job.state === "assigned") ? t("firm.street.agreed", { when: formatAgreed(job.agreed) }) : null;
+  return <Status kind={JOB_SHAPE[job.state]}>{agreed ? `${state} · ${agreed}` : state}</Status>;
 }
 
 /** „38,50 € · Abnahme bis 03.12.2026" and so on: what the job earns and where that stands; nothing before submission. */
@@ -34,4 +33,4 @@ export function moneyCell(t: ReturnType<typeof useT>, job: FirmJob): string | nu
 }
 
 /** `12 a` */
-export const houseOf = (job: Pick<FirmJob, "house_number" | "addition">) => `${job.house_number}${job.addition ? ` ${job.addition}` : ""}`;
+export const houseOf = (job: Pick<FirmJob, "house_number" | "addition">) => [job.house_number, job.addition].filter(Boolean).join(" ");

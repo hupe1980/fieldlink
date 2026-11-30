@@ -40,7 +40,7 @@ export function uncoveredSentence(t: T, result: Result): string | null {
   const count = result.summary.uncovered;
   if (count === 0) return null;
   const postcodes = (result.uncovered ?? []).map((entry) => entry.postcode);
-  return postcodes.length > 0 ? t("import.uncoveredIn", { count, postcodes: formatList(postcodes) }) : t("import.uncovered", { count });
+  return postcodes.length > 0 && postcodes.every((postcode) => postcode !== null) ? t("import.uncoveredIn", { count, postcodes: formatList(postcodes) }) : t("import.uncovered", { count });
 }
 
 /** What stands above the mapping table: one sentence per missing field and per column without a field. */

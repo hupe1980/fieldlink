@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::extract::State;
-use fieldlink::job::validate;
-use fieldlink::paket::{MAIL_NOT_SENT, NO_ANSWER, summarise};
-use fieldlink::{
+use fieldlink_core::job::validate;
+use fieldlink_core::paket::{MAIL_NOT_SENT, NO_ANSWER, summarise};
+use fieldlink_core::{
     Date, HistoryCause, JobDocument, JobState, PaketState, PaketSummary, ValidJob, eligible,
     explain, workdays,
 };
@@ -40,15 +40,10 @@ struct Stored {
 
 /// What a firm may know before it takes a Paket, from the stored summary and from
 /// nothing else.
-pub fn public(
-    state: &AppState,
-    job_type: &str,
-    count: usize,
-    summary: Value,
-) -> ApiResult<api::PaketPublic> {
+pub fn public(job_type_name: String, count: usize, summary: Value) -> ApiResult<api::PaketPublic> {
     let stored: Stored = serde_json::from_value(summary).map_err(|_| Problem::internal())?;
     Ok(api::PaketPublic {
-        job_type_name: state.job_type_name(job_type),
+        job_type_name,
         count,
         postcodes: stored.postcodes,
         streets: stored.streets,
@@ -59,12 +54,15 @@ pub fn public(
     })
 }
 
-fn from_row(state: &AppState, row: &PgRow) -> ApiResult<api::Paket> {
+async fn from_row(state: &AppState, row: &PgRow) -> ApiResult<api::Paket> {
     let firm: String = row.try_get("firm")?;
     let job_type: String = row.try_get("job_type")?;
     let paket_state: String = row.try_get("state")?;
     let count = usize::try_from(row.try_get::<i32, _>("count")?).unwrap_or(0);
-    let public = public(state, &job_type, count, row.try_get("summary")?)?;
+    let name = state
+        .job_type_name_at(row.try_get("catalog_version")?, &job_type)
+        .await?;
+    let public = public(name, count, row.try_get("summary")?)?;
     let answer_due: Option<OffsetDateTime> = row.try_get("answer_due")?;
     let reason: Option<String> = row.try_get("reason")?;
     Ok(api::Paket {
@@ -123,7 +121,11 @@ pub async fn select(
     .bind(in_state)
     .fetch_all(conn)
     .await?;
-    rows.iter().map(|row| from_row(state, row)).collect()
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(from_row(state, row).await?);
+    }
+    Ok(items)
 }
 
 /// One Paket with its eligibility answer and its history.
@@ -137,9 +139,11 @@ async fn read_full(conn: &mut PgConnection, state: &AppState, id: Uuid) -> ApiRe
     .fetch_optional(&mut *conn)
     .await?
     .ok_or_else(Problem::not_found)?;
-    let mut paket = from_row(state, &row)?;
+    let mut paket = from_row(state, &row).await?;
     if let Ok(last_due) = Date::parse(&paket.last_due) {
-        paket.eligibility = jobs::eligibility(state, &paket.job_type, &paket.firm, last_due);
+        let pinned = state.catalog_at(&paket.catalog_version).await?;
+        paket.eligibility =
+            jobs::eligibility(state, &pinned, &paket.job_type, &paket.firm, last_due);
     }
     let mut history = vec![api::PaketHistoryEntry {
         at: rfc3339(row.try_get("created_at")?),
@@ -245,10 +249,11 @@ pub async fn resummarise(
     state: &AppState,
     paket_id: Uuid,
 ) -> ApiResult<Option<PaketSummary>> {
-    let firm: String = sqlx::query_scalar("SELECT firm FROM paket WHERE id = $1")
-        .bind(paket_id)
-        .fetch_one(&mut *conn)
-        .await?;
+    let (firm, version): (String, String) =
+        sqlx::query_as("SELECT firm, catalog_version FROM paket WHERE id = $1")
+            .bind(paket_id)
+            .fetch_one(&mut *conn)
+            .await?;
     let documents: Vec<Value> = sqlx::query_scalar(
         "SELECT document FROM job WHERE paket_id = $1 AND state <> 'cancelled' ORDER BY id",
     )
@@ -258,9 +263,10 @@ pub async fn resummarise(
     // A stored job was valid on the day it arrived; its due day may have passed since.
     let long_ago = Date::from_ymd(1, 1, 1).ok_or_else(Problem::internal)?;
     let outdated = || Problem::new(ProblemCode::Conflict, explain::jobs_no_longer_valid());
+    let catalog = state.catalog_at(&version).await?;
     let jobs = documents
         .into_iter()
-        .map(|document| validate(&state.catalog, &JobDocument::from_value(document), long_ago))
+        .map(|document| validate(&catalog, &JobDocument::from_value(document), long_ago))
         .collect::<Result<Vec<ValidJob>, _>>()
         .map_err(|_| outdated())?;
     let framework = state
@@ -439,13 +445,14 @@ pub async fn call_off(
     ApiId(id): ApiId,
 ) -> ApiResult<Json<api::Paket>> {
     let mut tx = tx::begin(&state.pool).await?;
-    let row = sqlx::query("SELECT firm, job_type, state FROM paket WHERE id = $1 FOR UPDATE")
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(Problem::not_found)?;
+    let row = sqlx::query(
+        "SELECT firm, job_type, state, catalog_version FROM paket WHERE id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(Problem::not_found)?;
     let firm_id: String = row.try_get("firm")?;
-    let job_type: String = row.try_get("job_type")?;
     let current =
         PaketState::parse(&row.try_get::<String, _>("state")?).ok_or_else(Problem::internal)?;
     if !matches!(current, PaketState::Proposed | PaketState::Unplaced) {
@@ -459,9 +466,12 @@ pub async fn call_off(
         .await?
         .ok_or_else(|| Problem::new(ProblemCode::WrongState, explain::paket_empty()))?;
 
+    crate::site_authority::check_paket(&state, &mut tx, id, &firm_id).await?;
+    let version: String = row.try_get("catalog_version")?;
+    let pinned = state.catalog_at(&version).await?;
     // Decided here, whatever a screen showed.
     let answer = eligible(
-        &state.catalog,
+        &pinned,
         &summary.job_type,
         &firm.holder(),
         None,
@@ -494,7 +504,7 @@ pub async fn call_off(
     .bind(id)
     .bind(now)
     .bind(answer_due)
-    .bind(state.catalog.version().as_str())
+    .bind(&version)
     .bind(framework.version.as_str())
     .execute(&mut *tx)
     .await?;
@@ -537,7 +547,9 @@ pub async fn call_off(
     let link = format!("{}/a/{key}", state.config.public_url);
     let message = mail::offer(
         &summary,
-        &state.job_type_name(&job_type),
+        pinned
+            .job(&summary.job_type)
+            .ok_or_else(Problem::internal)?,
         &state.directory.auftraggeber.name,
         &framework.email,
         answer_day,

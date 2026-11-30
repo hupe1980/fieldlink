@@ -182,7 +182,7 @@ export function Abnahme() {
                         {item.reference}
                       </Link>
                     </td>
-                    <td className="c-address">{`${item.street} ${item.house_number}, ${item.postcode}`}</td>
+                    <td className="c-address">{item.location_label ?? `${item.street} ${item.house_number}, ${item.postcode}`}</td>
                     <td className="c-firm">{item.firm_name}</td>
                     <td className="c-date num" data-label={t("abnahme.columns.submitted")}>
                       {formatDate(item.submitted_at)}

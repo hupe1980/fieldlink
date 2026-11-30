@@ -5,8 +5,8 @@ use axum::Json;
 use axum::extract::{Path, State};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use fieldlink::paket::DeclineReason;
-use fieldlink::{HistoryCause, JobState, explain};
+use fieldlink_core::paket::DeclineReason;
+use fieldlink_core::{HistoryCause, JobState, explain};
 use fieldlink_service::auth::{digest, hex};
 use fieldlink_service::events::{self, NewEvent, catalog};
 use fieldlink_service::tx;
@@ -61,7 +61,7 @@ async fn find(conn: &mut PgConnection, key: &str, lock: bool) -> ApiResult<PgRow
         None
     } else if lock {
         sqlx::query(
-            "SELECT p.id, p.firm, p.job_type, p.count, p.summary, p.state, p.answer_due,
+            "SELECT p.id, p.firm, p.job_type, p.catalog_version, p.count, p.summary, p.state, p.answer_due,
                     p.answered_at, p.reason, p.note, p.last_due
              FROM offer_link l JOIN paket p ON p.id = l.paket_id
              WHERE l.key_digest = $1 FOR UPDATE OF p",
@@ -71,7 +71,7 @@ async fn find(conn: &mut PgConnection, key: &str, lock: bool) -> ApiResult<PgRow
         .await?
     } else {
         sqlx::query(
-            "SELECT p.id, p.firm, p.job_type, p.count, p.summary, p.state, p.answer_due,
+            "SELECT p.id, p.firm, p.job_type, p.catalog_version, p.count, p.summary, p.state, p.answer_due,
                     p.answered_at, p.reason, p.note, p.last_due
              FROM offer_link l JOIN paket p ON p.id = l.paket_id
              WHERE l.key_digest = $1",
@@ -96,26 +96,49 @@ async fn offer(state: &AppState, conn: &mut PgConnection, row: &PgRow) -> ApiRes
     let shown = sql_date(state.today()) <= last_due.saturating_add(JOBS_SHOWN);
     let jobs = if paket_state == "taken" && shown {
         let rows = sqlx::query(
-            "SELECT street, house_number, addition, postcode, town, customer_name, serial, due
+            "SELECT id, reference, street, house_number, addition, postcode, town, location_label, customer_name, serial, due
              FROM job WHERE paket_id = $1 AND state = 'placed'
              ORDER BY postcode, street, house_number, id",
         )
         .bind(id)
-        .fetch_all(conn)
+        .fetch_all(&mut *conn)
         .await?;
-        let jobs = rows.iter().map(|job| {
-            Ok(api::OfferJob {
+        let mut site_jobs = Vec::new();
+        for job in &rows {
+            if job
+                .try_get::<Option<String>, _>("location_label")?
+                .is_some()
+            {
+                site_jobs.push(job.try_get("id")?);
+            }
+        }
+        let withheld = crate::site_authority::withheld(
+            state,
+            conn,
+            &mut None,
+            &site_jobs,
+            row.try_get("firm")?,
+        )
+        .await?;
+        let mut visible = Vec::new();
+        for job in &rows {
+            if withheld.contains(&job.try_get::<Uuid, _>("id")?) {
+                continue;
+            }
+            visible.push(api::OfferJob {
+                reference: job.try_get("reference")?,
                 street: job.try_get("street")?,
                 house_number: job.try_get("house_number")?,
                 addition: job.try_get("addition")?,
                 postcode: job.try_get("postcode")?,
                 town: job.try_get("town")?,
                 customer_name: job.try_get("customer_name")?,
+                location_label: job.try_get("location_label")?,
                 serial: job.try_get("serial")?,
                 due: job.try_get("due")?,
-            })
-        });
-        Some(jobs.collect::<ApiResult<Vec<_>>>()?)
+            });
+        }
+        Some(visible)
     } else {
         None
     };
@@ -124,7 +147,13 @@ async fn offer(state: &AppState, conn: &mut PgConnection, row: &PgRow) -> ApiRes
         auftraggeber: api::OfferAuftraggeber {
             name: state.directory.auftraggeber.name.clone(),
         },
-        paket: pakete::public(state, &job_type, count, row.try_get("summary")?)?,
+        paket: pakete::public(
+            state
+                .job_type_name_at(row.try_get("catalog_version")?, &job_type)
+                .await?,
+            count,
+            row.try_get("summary")?,
+        )?,
         answer_due: answer_due.map(rfc3339).unwrap_or_default(),
         answered_at: row
             .try_get::<Option<OffsetDateTime>, _>("answered_at")?
@@ -234,6 +263,7 @@ pub async fn take(
 ) -> ApiResult<Json<api::Offer>> {
     let mut tx = tx::begin(&state.pool).await?;
     let (id, firm, count) = answerable(&state, &mut tx, &key).await?;
+    crate::site_authority::check_paket(&state, &mut tx, id, &firm).await?;
     let now = state.clock.now();
     sqlx::query("UPDATE paket SET state = 'taken', answered_at = $2 WHERE id = $1")
         .bind(id)

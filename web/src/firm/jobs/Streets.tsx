@@ -4,6 +4,7 @@ import { useT } from "../../i18n";
 import { formatDate } from "../../i18n/format";
 import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState, Skeleton } from "../../ui/states";
+import { SiteJobs } from "./SiteJobs";
 import { firmHomeQuery, firmStreetsQuery } from "../queries";
 
 /** The firm's jobs by street, with what is open, assigned, done and failed in each. */
@@ -21,7 +22,7 @@ export function Streets() {
       ) : !streets.data ? (
         <Skeleton rows={5} />
       ) : streets.data.items.length === 0 ? (
-        <EmptyState title={t("firm.jobs.empty")} />
+        Object.values(home.counts).every((count) => count === 0) ? <EmptyState title={t("firm.jobs.empty")} /> : null
       ) : (
         <div className="card">
           <table className="table firm-table firm-streets" role="table" aria-label={t("firm.jobs.table")}>
@@ -73,6 +74,7 @@ export function Streets() {
           </table>
         </div>
       )}
+      <SiteJobs />
     </Page>
   );
 }

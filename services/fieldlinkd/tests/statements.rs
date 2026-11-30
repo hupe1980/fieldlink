@@ -100,10 +100,10 @@ async fn a_week_is_sealed_after_its_review_days_with_one_line_per_item() {
             .starts_with("2026-11-26T23:01")
     );
     assert!(sealed["digest"].as_str().unwrap().starts_with("sha256:"));
-    assert_eq!(sealed["kid"], fieldlink::keys::DEVELOPMENT_KID);
+    assert_eq!(sealed["kid"], fieldlink_core::keys::DEVELOPMENT_KID);
     assert_eq!(
         sealed["key_fingerprint"],
-        fieldlink::keys::grouped(fieldlink::keys::DEVELOPMENT_KID)
+        fieldlink_core::keys::grouped(fieldlink_core::keys::DEVELOPMENT_KID)
     );
     assert_eq!(
         sealed["notice"],
@@ -141,15 +141,15 @@ async fn a_week_is_sealed_after_its_review_days_with_one_line_per_item() {
             .fetch_one(&ctx.pool)
             .await
             .unwrap();
-    assert_eq!(fieldlink::settle::digest(document.as_bytes()), digest);
-    let signature: [u8; 64] = fieldlink::keys::base64url::decode(&signature)
+    assert_eq!(fieldlink_core::settle::digest(document.as_bytes()), digest);
+    let signature: [u8; 64] = fieldlink_core::keys::base64url::decode(&signature)
         .unwrap()
         .try_into()
         .unwrap();
-    let public = fieldlink::keys::Signing::development().public_key();
-    assert!(fieldlink::keys::verify(
+    let public = fieldlink_core::keys::Signing::development().public_key();
+    assert!(fieldlink_core::keys::verify(
         &public,
-        &fieldlink::settle::signed_message(&document),
+        &fieldlink_core::settle::signed_message(&document),
         &signature
     ));
     // A week without lines has no statement.
@@ -628,7 +628,7 @@ async fn a_sealed_statement_shows_its_signed_document_and_its_lines_keep_their_a
     assert!(!akte.to_string().contains("99,00"), "{akte}");
     let bundle = get(&ctx, &format!("/api/v1/jobs/{}/akte/bundle", jobs[0])).await;
     assert_eq!(bundle.status, StatusCode::OK, "{}", bundle.text());
-    let entries = fieldlink::bundle::unzip(&bundle.bytes).unwrap();
+    let entries = fieldlink_core::bundle::unzip(&bundle.bytes).unwrap();
     let file = &entries
         .iter()
         .find(|(name, _)| name == "statement-line.json")

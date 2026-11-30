@@ -1,0 +1,16 @@
+**
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates/**
+!services/**
+!tools/**
+!xtask/**
+!catalog/**
+!schemas/**
+!examples/**
+!web/**
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report

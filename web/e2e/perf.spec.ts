@@ -109,4 +109,12 @@ test("the money screens and Einsatz's day are within their web vitals on a mid-r
   await measure(page, "the firm's statement", `/f/abrechnung/${seed.statement_id}`, async (p) => {
     await p.getByRole("link", { name: /^Widersprechen: PERF-S/ }).first().click();
   });
+
+  await page.goto(`/f/abrechnung/${seed.statement_id}`);
+  const objections = page.getByRole("link", { name: /^Widersprechen: / });
+  await expect(objections).toHaveCount(50);
+  await page.getByRole("button", { name: "Weitere laden" }).click();
+  await expect(objections).toHaveCount(100);
+  await objections.nth(99).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });

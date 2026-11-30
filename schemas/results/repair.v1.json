@@ -1,0 +1,153 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "shape",
+    "outcome",
+    "job",
+    "visit",
+    "data"
+  ],
+  "properties": {
+    "shape": {
+      "const": "repair.v1"
+    },
+    "outcome": {
+      "enum": [
+        "done",
+        "failed"
+      ]
+    },
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "reference",
+        "type",
+        "assets",
+        "catalog_version"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "assets": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "catalog_version": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "visit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempt",
+        "ended_at",
+        "id"
+      ],
+      "properties": {
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9
+        },
+        "ended_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "data": {}
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "if": {
+    "properties": {
+      "outcome": {
+        "const": "done"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "outcome_code",
+          "test_reference"
+        ],
+        "properties": {
+          "outcome_code": {
+            "enum": [
+              "service-restored",
+              "follow-up-required"
+            ]
+          },
+          "test_reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "outcome_code",
+          "reason",
+          "responsible"
+        ],
+        "properties": {
+          "outcome_code": {
+            "const": "aborted"
+          },
+          "reason": {
+            "enum": [
+              "material-missing",
+              "other"
+            ]
+          },
+          "responsible": {
+            "enum": [
+              "customer",
+              "firm",
+              "client",
+              "nobody"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$id": "https://fieldlink.dev/schemas/results/repair.v1.json"
+}

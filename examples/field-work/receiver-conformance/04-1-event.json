@@ -1,0 +1,33 @@
+{
+  "specversion": "1.0",
+  "id": "00004000-0000-4000-8000-0000000028a1",
+  "source": "urn:fieldlink:reference",
+  "type": "de.fieldlink.job.failed",
+  "subject": "R-004",
+  "time": "2027-02-02T13:05:00Z",
+  "datacontenttype": "application/json",
+  "dataschema": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.failed.json",
+  "dataclassification": "confidential",
+  "dataregulation": "GDPR",
+  "datacategory": "standard",
+  "sequence": "3",
+  "partitionkey": "R-004",
+  "data": {
+    "job_id": "00004000-0000-4000-8000-000000000190",
+    "client_reference": "R-004",
+    "result": {
+      "digest": "sha256:25427f7273cc8fe5878d0c7a65826a4894404634281f6b5279cfa00ef5b757a6",
+      "shape": "repair.v1",
+      "href": "https://fieldlink.example/api/v1/jobs/00004000-0000-4000-8000-000000000190/results/00004000-0000-4000-8000-000000000191"
+    },
+    "failed_visits": 1,
+    "outcome": {
+      "code": "aborted",
+      "label": "Abgebrochen"
+    },
+    "responsible": {
+      "code": "firm",
+      "label": "Firma"
+    }
+  }
+}

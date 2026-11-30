@@ -1,0 +1,33 @@
+name = "Standort begehen"
+profile = "postal-work.v1"
+result = "work-report.v1"
+prices = ["done"]
+retention = "werk-2"
+
+[price_for]
+accepted = "done"
+
+[[step]]
+id = "inspection"
+label = "Standort prüfen"
+
+[[step.capture]]
+id = "condition"
+label = "Zustand"
+kind = "choice"
+fills = "data.observations"
+options = [
+  { id = "intact", label = "In Ordnung" },
+  { id = "needs-repair", label = "Reparatur erforderlich" },
+]
+
+[[step.capture]]
+id = "inspection-reference"
+label = "Begehungsreferenz"
+kind = "text"
+fills = "data.observations"
+
+[[step.capture]]
+id = "internal-reference"
+label = "Interne Prüfreferenz"
+kind = "text"

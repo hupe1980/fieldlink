@@ -34,6 +34,22 @@ describe("a link's key", () => {
     expect(linkKey("firm")).toBe(FIRM);
   });
 
+  it("keeps the current link when a request made with the previous link is refused", async () => {
+    const replacement = `flf_${"b".repeat(43)}`;
+    localStorage.setItem("fieldlink.firm", FIRM);
+    server.use(http.get("*/api/v1/me", ({ request }) => {
+      expect(request.headers.get("authorization")).toBe(`Bearer ${FIRM}`);
+      localStorage.setItem("fieldlink.firm", replacement);
+      return HttpResponse.json({ code: "unauthorised" }, { status: 401 });
+    }));
+    let refused = 0;
+    const client = createLinkClient("firm", () => (refused += 1));
+
+    expect((await client.GET("/api/v1/me")).response.status).toBe(401);
+    expect(linkKey("firm")).toBe(replacement);
+    expect(refused).toBe(0);
+  });
+
   it("travels as a bearer token and is forgotten on a 401", async () => {
     const seen: (string | null)[] = [];
     let status = 200;

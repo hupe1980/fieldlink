@@ -167,7 +167,7 @@ async fn nothing_personal_reaches_the_firm_before_it_takes_the_paket() {
     assert_eq!(jobs.len(), 4);
     assert_eq!(
         jobs[0],
-        json!({ "street": "Am Markt", "house_number": "9872", "addition": "Hinterhaus-Z2", "postcode": "48143",
+        json!({ "reference": "REF-QX-55502", "location_label": null, "street": "Am Markt", "house_number": "9872", "addition": "Hinterhaus-Z2", "postcode": "48143",
                 "town": "Musterstadt", "customer_name": "Zebulon Quastenflosser-2", "serial": "1ZZZ9990000772",
                 "due": "2027-01-31" })
     );
@@ -603,7 +603,6 @@ fn production_refuses_a_plain_public_address() {
             ("FIELDLINK_DATA_DIR", "d"),
             ("FIELDLINK_CATALOG_DIR", "c"),
             ("FIELDLINK_TOKENS_COORDINATOR", digest.as_str()),
-            ("FIELDLINK_TOKENS_SYSTEM", digest.as_str()),
             ("FIELDLINK_SMTP_URL", "smtps://mail.example"),
             ("FIELDLINK_BLOB_DIR", "b"),
             ("FIELDLINK_AKTE_SIGNING_KEY_FILE", "signing.key"),

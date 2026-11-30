@@ -1,0 +1,23 @@
+{
+  "shape": "repair.v1",
+  "outcome": "failed",
+  "job": {
+    "id": "00004000-0000-4000-8000-000000000190",
+    "reference": "R-004",
+    "type": "telco-repair",
+    "assets": [
+      "demo-asset-1"
+    ],
+    "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5"
+  },
+  "visit": {
+    "id": "00004000-0000-4000-8000-000000000191",
+    "ended_at": "2027-02-02T13:05:00Z",
+    "attempt": 1
+  },
+  "data": {
+    "outcome_code": "aborted",
+    "reason": "material-missing",
+    "responsible": "firm"
+  }
+}

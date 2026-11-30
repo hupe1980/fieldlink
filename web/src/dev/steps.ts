@@ -52,7 +52,7 @@ export const useRoad = (): RoadState => useSyncExternalStore(subscribe, () => st
 export function commands(origin: string, road: RoadState, offerKey: string | undefined, day = "<day>") {
   const auth = `-H "Authorization: Bearer $TOKEN"`;
   const v1 = `${origin}/api/v1`;
-  const list = "examples/musterstadt/liste.csv";
+  const list = "examples/field-work/liste.csv";
   return {
     check: {
       curl: [

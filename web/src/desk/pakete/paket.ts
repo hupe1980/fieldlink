@@ -10,7 +10,7 @@ type Paket = Schemas["Paket"];
 
 /** „36 Zählerwechsel · 48143–48149 · fällig bis 31.01.2027" */
 export const paketLine = (t: T, paket: Pick<Paket, "count" | "job_type_name" | "postcodes" | "last_due">): string =>
-  [`${paket.count} ${paket.job_type_name}`, formatPostcodes(paket.postcodes), t("pakete.due", { date: formatDate(paket.last_due) })].join(" · ");
+  [`${paket.count} ${paket.job_type_name}`, formatPostcodes(paket.postcodes), t("pakete.due", { date: formatDate(paket.last_due) })].filter(Boolean).join(" · ");
 
 export const PAKET_SHAPE: Record<Paket["state"], Shape> = { proposed: "open", offered: "wait", taken: "yes", unplaced: "mark" };
 export const JOB_SHAPE: Record<JobState, Shape> = { created: "open", offered: "wait", placed: "yes", unplaced: "mark", cancelled: "no", submitted: "yes", accepted: "yes", settled: "yes", failed: "no" };

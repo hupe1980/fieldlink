@@ -136,7 +136,7 @@ A refusal and a compile error are `std::error::Error`s that print their sentence
 so `?` passes them on.
 
 ```rust
-use fieldlink::{Evidence, Id, JobFacts, SourceFile, compile, complete};
+use fieldlink_core::{Evidence, Id, JobFacts, SourceFile, compile, complete};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = |path: &str, text: &str| SourceFile { path: path.into(), text: text.into() };

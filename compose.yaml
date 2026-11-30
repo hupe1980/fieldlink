@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: fieldlink_owner
       POSTGRES_DB: fieldlink
     ports:
-      - "127.0.0.1:55433:5432"
+      - "127.0.0.1:${FIELDLINK_POSTGRES_PORT:-55433}:5432"
     volumes:
       - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
@@ -16,3 +16,21 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # The image in development mode against the database above:
+  # `docker compose --profile app up --build`, then http://127.0.0.1:8080/dev.
+  app:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FIELDLINK_ENVIRONMENT: development
+      FIELDLINK_DEV_PUBLIC: "true"
+      FIELDLINK_PUBLIC_URL: http://127.0.0.1:8080
+      FIELDLINK_DATABASE_URL: postgres://fieldlink_app:fieldlink_app@postgres:5432/fieldlink
+      FIELDLINK_MIGRATION_URL: postgres://fieldlink_owner:fieldlink_owner@postgres:5432/fieldlink
+      FIELDLINK_CLOCK: simulated:2026-11-19T08:00:00+01:00
+    ports:
+      - "127.0.0.1:8080:8080"

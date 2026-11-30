@@ -38,7 +38,7 @@ describe("the link", () => {
     await heading("Dein Tag");
     expect(location.href).not.toContain("flm_");
     expect(screen.getByText("Hallo Jonas")).toBeInTheDocument();
-    const building = screen.getByRole("list", { name: "Aufträge in Hauptstraße 12 · 48143 Musterstadt" });
+    const building = await screen.findByRole("list", { name: "Aufträge in Hauptstraße 12 · 48143 Musterstadt" });
     expect(within(building).getAllByRole("listitem")).toHaveLength(4);
     expect(within(building).getAllByRole("link")[1]).toHaveAccessibleName(/Zähler 1ESY1160123462/);
     expect(document.body).not.toHaveTextContent("Am Markt");
@@ -115,7 +115,7 @@ describe("a job's earliest day and its rework", () => {
     job.not_before = "2026-11-20";
     const { user } = open("/einsatz", monteurKey);
     await heading("Dein Tag");
-    expect(screen.getByText("Frühestens ab 20.11.2026")).toBeInTheDocument();
+    expect(await screen.findByText("Frühestens ab 20.11.2026")).toBeInTheDocument();
     await user.click(screen.getAllByRole("link", { name: /Zähler/ })[0] as HTMLElement);
     await heading("Zählerwechsel Strom");
     expect(screen.getByText("Dieser Auftrag darf erst ab dem 20.11.2026 ausgeführt werden.")).toBeInTheDocument();
@@ -132,8 +132,8 @@ describe("a job's earliest day and its rework", () => {
     mock.assign({ person, day: mock.today(), jobs: [id], street: null });
     const { user } = open("/einsatz", monteurKey);
     await heading("Dein Tag");
-    expect(screen.getByText("Nacharbeit")).toBeInTheDocument();
-    await user.click(screen.getByText("Nacharbeit").closest("a") as HTMLElement);
+    const rework = await screen.findByRole("link", { name: /Nacharbeit/ });
+    await user.click(rework);
     await heading("Zählerwechsel Strom");
     expect(screen.getByText("Nacharbeit: Foto nicht verwertbar.")).toBeInTheDocument();
     expect(screen.getByText("Foto ist unscharf")).toBeInTheDocument();
@@ -351,7 +351,7 @@ describe.skipIf(!moduleBuilt)("„Fertig“", () => {
     expect(await heading("Erledigt.")).toBeInTheDocument();
     expect(screen.getByText("Das geht jetzt an Stadtwerke Musterstadt:")).toBeInTheDocument();
     expect(screen.getByText("1.8.1: 45.210,5 kWh")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Nächster Zähler" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nächster Auftrag" })).toBeInTheDocument();
     expect(db.world.db.visits[0]?.captures?.["old-reading"]).toEqual({ kind: "reading", values: { "1.8.1": "45210.5", "1.8.2": "1200" } });
     expect(sessionStorage.getItem(`fieldlink.visit.${visit.id}`)).toBeNull();
   });

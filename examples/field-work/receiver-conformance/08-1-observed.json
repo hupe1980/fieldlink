@@ -1,0 +1,25 @@
+{
+  "scope": {
+    "profile": "site-inspection",
+    "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+    "shape": "work-report.v1",
+    "schema_digest": "sha256:5b933afd85fcd47ce49b6d75667931e972c25970d5a3f79fe75fe87bd3635596",
+    "receiver": "site-inspection-reference",
+    "environment": "reference",
+    "action": "file-inspection",
+    "version": "1"
+  },
+  "source": "urn:fieldlink:reference",
+  "job_id": "00004000-0000-4000-8000-000000000320",
+  "visit_id": "00004000-0000-4000-8000-000000000321",
+  "digest": "sha256:1cd88ef21081805ac7c7a961bdff5bcb6d031b00efdeb0df2a0a689ba1204bd0",
+  "record": "ROW-8-1",
+  "status": "applied",
+  "fields": {
+    "work_order": "I-001",
+    "condition_code": "intact",
+    "inspection_reference": "B-021",
+    "first_capture": "condition",
+    "second_capture": "inspection-reference"
+  }
+}

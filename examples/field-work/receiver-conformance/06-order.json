@@ -1,0 +1,14 @@
+{
+  "reference": "R-006",
+  "type": "telco-repair",
+  "due": "2027-02-02T14:00:00Z",
+  "site": {
+    "postcode": "48143",
+    "town": "Musterstadt",
+    "street": "Werkstraße",
+    "house_number": "12"
+  },
+  "assets": [
+    "demo-asset-1"
+  ]
+}

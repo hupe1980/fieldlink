@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.unplaced.json",
+  "title": "A job has no firm again",
+  "description": "The firm reported that it cannot take the job's Paket, or the answer deadline passed. `subject` is the client's reference.",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The job."
+    },
+    "client_reference": {
+      "type": "string",
+      "description": "The client's reference of the job, unchanged; the event's `subject` carries the same value."
+    },
+    "paket_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The Paket."
+    },
+    "reason": {
+      "type": "object",
+      "description": "Why, as a stable code and its German label.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "`no-capacity`, `outside-area`, `price`, `other`, `no-answer` when the deadline passed, or `mail-not-sent` when the offer e-mail could not be delivered."
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "job_id",
+    "client_reference",
+    "paket_id",
+    "reason"
+  ],
+  "additionalProperties": false
+}

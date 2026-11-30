@@ -1,0 +1,22 @@
+{
+  "shape": "repair.v1",
+  "outcome": "done",
+  "job": {
+    "id": "00004000-0000-4000-8000-0000000001f4",
+    "reference": "R-005",
+    "type": "telco-repair",
+    "assets": [
+      "demo-asset-1"
+    ],
+    "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5"
+  },
+  "visit": {
+    "id": "00004000-0000-4000-8000-0000000001f5",
+    "ended_at": "2027-02-02T13:05:00Z",
+    "attempt": 1
+  },
+  "data": {
+    "outcome_code": "service-restored",
+    "test_reference": "ONT-T-01"
+  }
+}

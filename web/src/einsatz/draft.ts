@@ -10,7 +10,9 @@ export type CaptureDraft =
   /** Each register's reading as it was typed, comma and all. */
   | { kind: "reading"; values: Record<string, string> }
   | { kind: "photo"; digest: string; kept: Kept | null }
-  | { kind: "choice"; option: string };
+  | { kind: "choice"; option: string }
+  | { kind: "text"; value: string }
+  | { kind: "opaque"; value: string };
 export type OutcomeDraft = { outcome: string | null; reason: string | null; note: string; photo: string | null };
 export type Draft = { captures: Record<string, CaptureDraft>; outcome: OutcomeDraft };
 
@@ -94,6 +96,10 @@ export function useDraft(visit: string | null | undefined): Draft {
   const read = useCallback(() => (visit ? readDraft(visit) : EMPTY), [visit]);
   return useSyncExternalStore(subscribe, read);
 }
+
+/** Whether this reference meets the same UTF-8 and character limits as the domain. */
+export const validText = (value: string) =>
+  /\P{White_Space}/u.test(value) && !/\p{Cc}/u.test(value) && new TextEncoder().encode(value).length <= 80;
 
 // ── Readings ─────────────────────────────────────────────────────────────────
 

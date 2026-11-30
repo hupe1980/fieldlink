@@ -68,15 +68,16 @@
   <div class="wrap hero-grid">
     <div class="hero-text">
       <p class="eyebrow">Open source · contracted field work in Germany</p>
+      <p class="status-note"><strong>Experimental</strong> · not released yet · APIs can change</p>
       <h1>Hand contracted field work to the firms you trust.</h1>
       <p class="lede">
         Every job can say who was allowed to do it, how we know it was done, and
         what is owed for it.
       </p>
       <p class="hero-what">
-        fieldlink is for utilities and metering operators that pass meter
-        exchanges and similar jobs to craft firms. Today it answers the first two
-        questions, each with its reasons.
+        A field team can exchange a meter, repair a fibre connection, commission
+        an energy system or inspect a site. The job catalogue sets the checks,
+        the evidence the technician records and the result the client receives.
       </p>
       <div class="cta">
         <a class="btn primary" href="{{ playground | safe }}">Open the playground</a>
@@ -204,12 +205,12 @@
         <p class="trio-q">The statement</p>
         <p>
           What does the client owe the firm for exactly this outcome, a wasted
-          trip included? A job type already names its price items. Nothing
-          computes a statement from them yet.
+          trip included? Every accepted job and every paid failed visit becomes a
+          line of the firm's weekly statement, signed and sealed.
         </p>
-        <p class="state" data-state="open">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-open"/></svg>
-          Not built yet
+        <p class="state" data-state="yes">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-yes"/></svg>
+          Works today
         </p>
       </li>
     </ol>
@@ -338,7 +339,7 @@
 {% set code1 %}
 ```toml
 name      = "Zählerwechsel Strom"
-result    = "device-change.v1"             # the shape of the result; the only one in this release
+result    = "device-change.v1"             # result contract for this exchange
 attempts  = 2                              # optional, 1–9, default 1: the failed visit that ends the job
 prices    = ["done", "wasted-trip"]
 retention = "messgeraet-5"                 # messgeraet-5 | werk-2 | bauwerk-5
@@ -362,7 +363,7 @@ label = "Alten Zähler ablesen"
   id     = "old-serial"
   kind   = "scan"
   label  = "Zählernummer scannen"
-  expect = "device.serial"                 # optional; the only fact in this release
+  expect = "device.serial"                 # compare the scan with the expected device serial
   fills  = "old.serial"                    # the field of the result this capture fills
 ```
 {% endset %}{{ code1 | markdown | safe }}
@@ -547,7 +548,7 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
     <header class="band-head">
       <h2 id="status-h">Status</h2>
       <p class="section-lede">
-        fieldlink is young. This is what exists and what is not there.
+        fieldlink is in pre-release development. The examples use fictional firms and orders.
       </p>
     </header>
     <div class="status-grid">
@@ -572,7 +573,9 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
           <li>Frameworks name the firm for a postcode. A <span lang="de">Paket</span> is offered by e-mail and taken from a link.</li>
           <li>The firm assigns jobs to its <span lang="de">Monteure</span> from a workspace; a <span lang="de">Monteur</span> does the visit in his phone's browser.</li>
           <li>Photos are measured for sharpness on the phone and again by the service. A visit that cannot be done ends with a reason and the party responsible.</li>
-          <li>A result document for every finished job, and an event for every change, read or sent as a signed webhook.</li>
+          <li>A result document for every finished job, and an event for every change, read or sent as a signed webhook; visit facts in the stack's <code>appointment@1</code>.</li>
+          <li>Acceptance by silence or by act, the sealed weekly statement and the Akte, a signed bundle anyone can verify offline.</li>
+          <li>Client systems sign in with their identity provider's token; an assistant reads over MCP; one container image.</li>
         </ul>
       </article>
       <article>
@@ -582,9 +585,9 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
         </h3>
         <ul>
           <li>Offline use: the visit needs a connection.</li>
-          <li>Appointments with the customer, and letters.</li>
-          <li>Acceptance of the result by the client, and the statement, which answers the third question.</li>
-          <li>A sealed record of the job, and sign-in over OIDC.</li>
+          <li>Letters to the customer and a household's page for the appointment.</li>
+          <li>Invoices: a statement is a net calculation, no invoice and no <span lang="de">Gutschrift</span>.</li>
+          <li>Sign-in for people beyond a token and links.</li>
         </ul>
       </article>
     </div>
@@ -601,7 +604,7 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
 ```sh
 git clone https://github.com/hupe1980/fieldlink
 cd fieldlink
-cargo install --path crates/fieldlink-cli
+cargo install --path crates/fieldlink
 ```
 {% endset %}{{ code4 | markdown | safe }}
         <p><a href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Getting started, in five minutes</a></p>

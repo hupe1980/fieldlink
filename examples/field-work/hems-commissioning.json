@@ -1,0 +1,9 @@
+{
+  "reference": "W-002",
+  "type": "hems-commissioning",
+  "due": "2027-02-02T14:00:00Z",
+  "assets": [
+    "demo-asset-2"
+  ],
+  "site_ref": "plant-demo/cabinet-02"
+}

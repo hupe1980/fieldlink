@@ -2,9 +2,9 @@
 
 use axum::Json;
 use axum::extract::State;
-use fieldlink::paket::{DeclineReason, MAIL_NOT_SENT};
-use fieldlink::subscription::PauseReason;
-use fieldlink::{FlagKind, JobState, Outcome, Party, explain};
+use fieldlink_core::paket::{DeclineReason, MAIL_NOT_SENT};
+use fieldlink_core::subscription::PauseReason;
+use fieldlink_core::{FlagKind, JobState, Outcome, Party, explain};
 use fieldlink_service::Problem;
 use fieldlink_service::auth::Coordinator;
 use serde_json::Value;
@@ -30,7 +30,7 @@ use crate::state::{ApiResult, AppState, berlin_day, rfc3339};
 pub async fn inbox(State(state): State<AppState>, _: Coordinator) -> ApiResult<Json<api::Inbox>> {
     let mut items = Vec::new();
     let unplaced = sqlx::query(
-        "SELECT id, firm, job_type, count, answer_due, answered_at, reason, created_at
+        "SELECT id, firm, job_type, catalog_version, count, answer_due, answered_at, reason, created_at
          FROM paket WHERE state = 'unplaced' AND count > 0 ORDER BY answered_at, id",
     )
     .fetch_all(&state.pool)
@@ -56,7 +56,9 @@ pub async fn inbox(State(state): State<AppState>, _: Coordinator) -> ApiResult<J
             kind: "paket-unplaced".to_owned(),
             title: explain::paket_title(
                 count,
-                &state.job_type_name(&job_type),
+                &state
+                    .job_type_name_at(row.try_get("catalog_version")?, &job_type)
+                    .await?,
                 &state.firm_name(&firm),
             ),
             reason,
@@ -77,21 +79,25 @@ pub async fn inbox(State(state): State<AppState>, _: Coordinator) -> ApiResult<J
         });
     }
     let uncovered = sqlx::query(
-        "SELECT postcode, COUNT(*) AS count, MIN(created_at) AS since
-         FROM job WHERE firm IS NULL AND state = 'created' GROUP BY postcode ORDER BY postcode",
+        "SELECT postcode, routing_refusal, COUNT(*) AS count, MIN(created_at) AS since
+         FROM job WHERE firm IS NULL AND state = 'created' GROUP BY postcode, routing_refusal ORDER BY postcode, routing_refusal",
     )
     .fetch_all(&state.pool)
     .await?;
     for row in &uncovered {
-        let postcode: String = row.try_get("postcode")?;
+        let postcode: Option<String> = row.try_get("postcode")?;
+        let refusal: Option<String> = row.try_get("routing_refusal")?;
         let count = usize::try_from(row.try_get::<i64, _>("count")?).unwrap_or(0);
         items.push(api::InboxItem {
             kind: "jobs-uncovered".to_owned(),
             title: explain::uncovered_title(count),
-            reason: explain::uncovered(&postcode),
+            reason: postcode.as_deref().map_or_else(
+                || refusal.unwrap_or_else(|| crate::site_authority::denied().detail().to_owned()),
+                explain::uncovered,
+            ),
             since: rfc3339(row.try_get("since")?),
             paket_id: None,
-            postcodes: Some(vec![postcode]),
+            postcodes: postcode.map(|value| vec![value]),
             count,
             job_id: None,
             flag_id: None,
@@ -220,7 +226,9 @@ async fn flags(state: &AppState, items: &mut Vec<api::InboxItem>) -> ApiResult<(
                     .into_iter()
                     .flatten()
                     .filter_map(|code| code.as_str())
-                    .map(|code| fieldlink::accept::Defect::parse(code).map_or(code, |d| d.label()))
+                    .map(|code| {
+                        fieldlink_core::accept::Defect::parse(code).map_or(code, |d| d.label())
+                    })
                     .collect();
                 let about = of_job(found.try_get("id")?);
                 let reason = explain::inbox_returned_again(returns, &labels);
@@ -228,8 +236,10 @@ async fn flags(state: &AppState, items: &mut Vec<api::InboxItem>) -> ApiResult<(
             }
             Some(FlagKind::LineObjected) => {
                 let statement = text("statement_id").to_owned();
-                let week = fieldlink::week::Week::parse(text("week"))
-                    .map_or_else(|| text("week").to_owned(), fieldlink::week::Week::label);
+                let week = fieldlink_core::week::Week::parse(text("week")).map_or_else(
+                    || text("week").to_owned(),
+                    fieldlink_core::week::Week::label,
+                );
                 let title =
                     explain::inbox_line_objected_title(&state.firm_name(text("firm")), &week);
                 let reason = format!("{}.", explain::line_objection_reason(text("reason")));
@@ -250,8 +260,10 @@ async fn flags(state: &AppState, items: &mut Vec<api::InboxItem>) -> ApiResult<(
                 )
             }
             Some(FlagKind::StatementRefused) => {
-                let week = fieldlink::week::Week::parse(text("week"))
-                    .map_or_else(|| text("week").to_owned(), fieldlink::week::Week::label);
+                let week = fieldlink_core::week::Week::parse(text("week")).map_or_else(
+                    || text("week").to_owned(),
+                    fieldlink_core::week::Week::label,
+                );
                 let title =
                     explain::inbox_statement_refused_title(&week, &state.firm_name(text("firm")));
                 let about = About {

@@ -43,6 +43,11 @@ CREATE TABLE mapping (
 
 -- The sources of every catalogue version the service has run with: a job is decided
 -- under the version it was created with, whatever the directory holds today.
+CREATE TABLE result_contract (
+    shape       text PRIMARY KEY,
+    schema_text text NOT NULL
+);
+
 CREATE TABLE catalog_version (
     version       text PRIMARY KEY,
     -- `[{ "path": …, "text": … }]`: what the domain crate compiles.
@@ -91,13 +96,24 @@ CREATE TABLE job (
     catalog_version text        NOT NULL REFERENCES catalog_version (version),
     document        jsonb       NOT NULL,
     document_digest text        NOT NULL,
-    postcode        text        NOT NULL,
-    street          text        NOT NULL,
-    house_number    text        NOT NULL,
+    postcode        text,
+    street          text,
+    house_number    text,
     addition        text,
-    town            text        NOT NULL,
-    customer_name   text        NOT NULL,
+    town            text,
+    customer_name   text,
     serial          text,
+    location_label  text,
+    site_authority  text,
+    routing_refusal text,
+    CHECK (
+        (postcode IS NOT NULL AND street IS NOT NULL AND house_number IS NOT NULL
+            AND town IS NOT NULL AND NOT (document ? 'site_ref'))
+        OR (postcode IS NULL AND street IS NULL AND house_number IS NULL
+            AND town IS NULL AND document ? 'site_ref')
+    ),
+    CHECK ((location_label IS NULL) = (site_authority IS NULL)),
+    CHECK (site_authority IS NULL OR document ? 'site_ref'),
     -- As the document states them: a day or an instant.
     not_before      text,
     due             text        NOT NULL,
@@ -115,6 +131,16 @@ CREATE TABLE job (
     -- When the job was cancelled, submitted or failed: 14 days later a firm's
     -- workspace stops showing it.
     ended_at        timestamptz,
+    -- The day a firm agreed with the customer, perhaps with a window, and which firm
+    -- link stated it. Removing the assignment keeps it.
+    agreed_on       date,
+    agreed_from     time,
+    agreed_until    time,
+    agreed_at       timestamptz,
+    agreed_by       text,
+    CHECK ((agreed_on IS NULL) = (agreed_at IS NULL) AND (agreed_at IS NULL) = (agreed_by IS NULL)),
+    CHECK ((agreed_from IS NULL) = (agreed_until IS NULL)),
+    CHECK (agreed_from IS NULL OR (agreed_on IS NOT NULL AND agreed_from < agreed_until)),
     arrival_id      uuid        NOT NULL REFERENCES arrival (id),
     created_at      timestamptz NOT NULL
 );
@@ -127,6 +153,7 @@ CREATE INDEX job_postcode_prefix  ON job (postcode text_pattern_ops);
 CREATE INDEX job_paket            ON job (paket_id);
 CREATE INDEX job_uncovered        ON job (postcode) WHERE firm IS NULL;
 CREATE INDEX job_firm             ON job (firm, state, postcode, street);
+CREATE INDEX job_firm_site        ON job (firm, state, id) WHERE document ? 'site_ref';
 
 CREATE TABLE job_history (
     id         uuid PRIMARY KEY,
@@ -306,7 +333,7 @@ CREATE INDEX photo_digest ON photo (digest);
 CREATE TABLE result (
     visit_id   uuid PRIMARY KEY REFERENCES visit (id),
     job_id     uuid        NOT NULL REFERENCES job (id),
-    shape      text        NOT NULL,
+    shape      text        NOT NULL REFERENCES result_contract (shape),
     document   text        NOT NULL,
     digest     text        NOT NULL,
     created_at timestamptz NOT NULL
@@ -528,6 +555,8 @@ CREATE TRIGGER event_append_only BEFORE UPDATE OR DELETE ON event
 
 CREATE TRIGGER catalog_version_append_only BEFORE UPDATE OR DELETE ON catalog_version
     FOR EACH ROW EXECUTE FUNCTION refuse_change();
+CREATE TRIGGER result_contract_append_only BEFORE UPDATE OR DELETE ON result_contract
+    FOR EACH ROW EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER result_append_only BEFORE UPDATE OR DELETE ON result
     FOR EACH ROW EXECUTE FUNCTION refuse_change();
 
@@ -642,7 +671,7 @@ GRANT SELECT ON meta TO fieldlink_app;
 GRANT SELECT, INSERT, UPDATE ON clock, mapping, paket, job, mail TO fieldlink_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON arrival, idempotency_key TO fieldlink_app;
 GRANT SELECT, INSERT, DELETE ON offer_link TO fieldlink_app;
-GRANT SELECT, INSERT ON job_history, event, catalog_version, result, delivery_attempt TO fieldlink_app;
+GRANT SELECT, INSERT ON job_history, event, catalog_version, result_contract, result, delivery_attempt TO fieldlink_app;
 GRANT SELECT, INSERT ON framework_version, notice, acceptance, objection, statement,
     statement_line, statement_payment, line_objection, objection_answer TO fieldlink_app;
 -- A link ends and a visit closes by an update; neither is ever deleted.

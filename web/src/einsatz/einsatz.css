@@ -62,7 +62,7 @@
   .e-job .status { gap: 0; }
   .e-job .status .icon { width: var(--icon); height: var(--icon); }
   .e-serial { font-family: var(--mono); font-weight: 650; font-size: var(--text-m); }
-  .e-serial.none { font-family: var(--sans); font-weight: 400; color: var(--ink-soft); }
+  .e-reference { min-width: 0; max-width: 14ch; overflow-wrap: anywhere; font-weight: 650; }
   .e-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .e-state { font-size: var(--text-s); color: var(--ink-soft); white-space: nowrap; }
   .e-extra { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-s); color: var(--ink-soft); }

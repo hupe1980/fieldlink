@@ -1,6 +1,6 @@
 [package]
 name         = "fieldlink-service"
-description  = "The kit a fieldlink daemon is built from: configuration, the clock, bearer tokens, problems, events, idempotency, probes and logging. No domain."
+description  = "The kit a fieldlink daemon is built from: configuration, the clock, bearer tokens and access tokens, problems, the event catalogue, idempotency, probes and logging. No domain."
 readme       = "README.md"
 publish      = false
 version.workspace      = true
@@ -28,8 +28,11 @@ base64      = { workspace = true }
 hmac        = { workspace = true }
 reqwest     = { workspace = true }
 rustls      = { workspace = true }
+jsonwebtoken = { workspace = true }
 
 [dev-dependencies]
+# The tests sign tokens from a PEM key.
+jsonwebtoken = { workspace = true, features = ["use_pem"] }
 tower          = { workspace = true }
 http-body-util = { workspace = true }
 

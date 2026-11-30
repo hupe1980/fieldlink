@@ -127,7 +127,6 @@ fn development_mode_refuses_to_listen_beyond_loopback_and_production_a_simulated
         ("ENVIRONMENT", "production"),
         ("PUBLIC_URL", "https://fieldlink.example"),
         ("TOKENS_COORDINATOR", digest.as_str()),
-        ("TOKENS_SYSTEM", digest.as_str()),
         ("CLOCK", "simulated:2026-11-19T08:00:00+01:00"),
     ];
     let refused = Config::from_parts(None, &env(&production)).unwrap_err();
@@ -139,7 +138,7 @@ fn development_mode_refuses_to_listen_beyond_loopback_and_production_a_simulated
     // Without tokens, a mail server or a directory for photos production does not
     // start at all.
     let refused = Config::from_parts(None, &env(&production[..2])).unwrap_err();
-    assert_eq!(refused.0.len(), 6, "{refused}");
+    assert_eq!(refused.0.len(), 5, "{refused}");
     assert!(
         refused
             .to_string()
@@ -760,7 +759,7 @@ async fn development_keys_photos_and_scans_and_a_reset_that_leaves_nothing() {
     assert!(typed.starts_with("1ESY"));
     assert_eq!(scan["label"], format!("{{V1\r\nAA{typed}\r\n}}"));
     assert_eq!(
-        fieldlink::scan::serial_of(scan["label"].as_str().unwrap()),
+        fieldlink_core::scan::serial_of(scan["label"].as_str().unwrap()),
         typed
     );
 

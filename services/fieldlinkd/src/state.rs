@@ -5,12 +5,13 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
-use fieldlink::{Catalog, Date, Directory, FirmFile, Framework, Id, JobType, SourceFile};
+use fieldlink_core::{Catalog, Date, Directory, FirmFile, Framework, Id, JobType, SourceFile};
 use fieldlink_service::auth::{LinkLookup, Principal};
 use fieldlink_service::links::Kind;
 use fieldlink_service::{Clock, Config, Problem};
 use fieldlink_service::{blobs, outbound};
 use metering::DayBoundary;
+use metering::jiff::{Timestamp, civil};
 use metering::time::calendar::to_berlin;
 use metering::time::holiday::Bundesland;
 use sqlx::{PgPool, Row as _};
@@ -66,7 +67,7 @@ pub struct Inner {
     pub requests: tokio::sync::Semaphore,
     /// The published schema of the result shape, which every result is held to
     /// before it is stored.
-    pub result_schema: jsonschema::Validator,
+    pub result_schemas: BTreeMap<&'static str, jsonschema::Validator>,
     /// The Auftraggeber, the firms and the frameworks.
     pub directory: Directory,
     /// The tokens of development mode.
@@ -76,7 +77,7 @@ pub struct Inner {
     /// The mail server, if one is configured.
     pub sender: Option<Sender>,
     /// The key bundles and statements are signed with.
-    pub signer: fieldlink::keys::Signing,
+    pub signer: fieldlink_core::keys::Signing,
     /// The first day the signing key signs.
     pub key_valid_from: Date,
     /// The key of the framework's sample; never shown.
@@ -87,7 +88,7 @@ pub struct Inner {
     /// exports running. Never set by the service.
     pub export_gate: Mutex<Option<Arc<tokio::sync::Semaphore>>>,
     /// The framework terms read so far, by version.
-    pub terms: Mutex<BTreeMap<String, Arc<fieldlink::framework::FrameworkTerms>>>,
+    pub terms: Mutex<BTreeMap<String, Arc<fieldlink_core::framework::FrameworkTerms>>>,
 }
 
 /// The sample's key. Its `Debug` says nothing of it.
@@ -143,7 +144,7 @@ impl AppState {
             .ok_or_else(Problem::not_found)?;
         // The sources compiled when they were stored; that they no longer do is a
         // defect of the service, not of the request.
-        let catalog = fieldlink::compile(&files).map_err(|errors| {
+        let catalog = fieldlink_core::compile(&files).map_err(|errors| {
             tracing::error!(
                 version,
                 errors = errors.len(),
@@ -173,6 +174,16 @@ impl AppState {
             .map_or_else(|| id.to_owned(), |job| job.name.clone())
     }
 
+    /// The display name under the catalogue pin of an existing job or Paket.
+    pub async fn job_type_name_at(&self, version: &str, id: &str) -> ApiResult<String> {
+        let catalog = self.catalog_at(version).await?;
+        Id::parse(id)
+            .ok()
+            .and_then(|key| catalog.job(&key))
+            .map(|job| job.name.clone())
+            .ok_or_else(Problem::internal)
+    }
+
     /// The firm of this id.
     pub fn firm(&self, id: &str) -> Option<&FirmFile> {
         self.directory
@@ -199,7 +210,7 @@ impl AppState {
         let land = Bundesland::ALL
             .into_iter()
             .find(|land| land.as_str() == code);
-        land.zip(calendar_date(day))
+        land.zip(civil_date(day))
             .is_some_and(|(land, day)| land.is_holiday(day))
     }
 }
@@ -210,7 +221,7 @@ impl AppState {
     pub async fn terms_at(
         &self,
         version: &str,
-    ) -> ApiResult<Option<Arc<fieldlink::framework::FrameworkTerms>>> {
+    ) -> ApiResult<Option<Arc<fieldlink_core::framework::FrameworkTerms>>> {
         let cached = self
             .terms
             .lock()
@@ -227,8 +238,8 @@ impl AppState {
         let Some(terms) = terms else {
             return Ok(None);
         };
-        let terms: fieldlink::framework::FrameworkTerms =
-            serde_json::from_value(terms).map_err(|_| {
+        let terms: fieldlink_core::framework::FrameworkTerms = serde_json::from_value(terms)
+            .map_err(|_| {
                 tracing::error!(version, "stored framework terms cannot be read");
                 Problem::internal()
             })?;
@@ -272,9 +283,33 @@ pub type ApiResult<T> = Result<T, Problem>;
 pub async fn store_catalog(
     pool: &PgPool,
     clock: &Clock,
-    version: &str,
+    catalog: &Catalog,
     files: &[SourceFile],
-) -> Result<(), sqlx::Error> {
+) -> Result<(), crate::StartError> {
+    let mut tx = pool.begin().await.map_err(|e| crate::database(&e))?;
+    let shapes: std::collections::BTreeSet<_> = catalog
+        .jobs()
+        .values()
+        .map(|job| job.result.as_str())
+        .collect();
+    for shape in shapes {
+        let schema = fieldlink_core::result::schema_for(shape)
+            .ok_or_else(|| crate::StartError(format!("missing schema for {shape}")))?;
+        sqlx::query("INSERT INTO result_contract (shape, schema_text) VALUES ($1, $2) ON CONFLICT (shape) DO NOTHING")
+            .bind(shape).bind(schema).execute(&mut *tx).await.map_err(|e| crate::database(&e))?;
+        let matches: bool =
+            sqlx::query_scalar("SELECT schema_text = $2 FROM result_contract WHERE shape = $1")
+                .bind(shape)
+                .bind(schema)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|e| crate::database(&e))?;
+        if !matches {
+            return Err(crate::StartError(format!(
+                "result contract {shape} is already bound to another schema"
+            )));
+        }
+    }
     let files: Vec<serde_json::Value> = files
         .iter()
         .map(|file| serde_json::json!({ "path": file.path, "text": file.text }))
@@ -283,11 +318,13 @@ pub async fn store_catalog(
         "INSERT INTO catalog_version (version, files, first_seen_at) VALUES ($1, $2, $3)
          ON CONFLICT (version) DO NOTHING",
     )
-    .bind(version)
+    .bind(catalog.version().as_str())
     .bind(serde_json::Value::Array(files))
     .bind(clock.now())
-    .execute(pool)
-    .await?;
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| crate::database(&e))?;
+    tx.commit().await.map_err(|e| crate::database(&e))?;
     Ok(())
 }
 
@@ -399,16 +436,51 @@ pub fn sql_date(day: Date) -> time::Date {
     calendar_date(day).unwrap_or(time::Date::MIN)
 }
 
+/// A domain day as the calendar library `metering` reckons in.
+fn civil_date(day: Date) -> Option<civil::Date> {
+    let date = calendar_date(day)?;
+    let year = i16::try_from(date.year()).ok()?;
+    let (month, day) = (
+        i8::try_from(u8::from(date.month())).ok()?,
+        i8::try_from(date.day()).ok()?,
+    );
+    civil::Date::new(year, month, day).ok()
+}
+
+/// A domain day from `metering`'s calendar date.
+fn from_civil(date: civil::Date) -> Date {
+    let (year, month, day) = (
+        u16::try_from(date.year()).unwrap_or(1),
+        u8::try_from(date.month()).unwrap_or(1),
+        u8::try_from(date.day()).unwrap_or(1),
+    );
+    Date::from_ymd(year, month, day)
+        .or_else(|| Date::from_ymd(1, 1, 1))
+        .unwrap_or_else(|| unreachable!("the first day of the calendar exists"))
+}
+
+/// An instant as `metering` takes it. The service reckons in `time` because its
+/// database driver does; the two meet only here.
+fn timestamp(at: OffsetDateTime) -> Timestamp {
+    Timestamp::from_nanosecond(at.unix_timestamp_nanos()).unwrap_or(Timestamp::UNIX_EPOCH)
+}
+
+/// An instant from `metering`.
+fn instant(at: Timestamp) -> OffsetDateTime {
+    OffsetDateTime::from_unix_timestamp_nanos(at.as_nanosecond())
+        .unwrap_or(OffsetDateTime::UNIX_EPOCH)
+}
+
 /// The calendar day in Europe/Berlin an instant falls on.
 pub fn berlin_day(at: OffsetDateTime) -> Date {
-    domain_day(to_berlin(at).date())
+    from_civil(to_berlin(timestamp(at)).date())
 }
 
 /// The instant `day` ends in Europe/Berlin, which is the start of the next day: a
 /// deadline on `day` holds for every instant before it.
 pub fn end_of_day(day: Date) -> OffsetDateTime {
-    let period = calendar_date(day).and_then(|date| DayBoundary::Strom.day(date));
-    period.map_or_else(|| OffsetDateTime::UNIX_EPOCH, |period| period.end())
+    let period = civil_date(day).and_then(|date| DayBoundary::Strom.day(date));
+    period.map_or(OffsetDateTime::UNIX_EPOCH, |period| instant(period.end()))
 }
 
 /// The instants between which `day` lies in Europe/Berlin: its start and its end.
@@ -420,10 +492,10 @@ pub fn day_bounds(day: Date) -> (OffsetDateTime, OffsetDateTime) {
 
 /// `24.11.2026, 09:31`: an instant as German text writes it, in Europe/Berlin.
 pub fn local_time(at: OffsetDateTime) -> String {
-    let local = to_berlin(at);
+    let local = to_berlin(timestamp(at));
     format!(
         "{}, {:02}:{:02}",
-        domain_day(local.date()).german(),
+        from_civil(local.date()).german(),
         local.hour(),
         local.minute()
     )

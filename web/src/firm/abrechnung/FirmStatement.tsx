@@ -98,6 +98,43 @@ function ObjectionSheet({ statement, line, missing, onClose, onDone }: { stateme
   );
 }
 
+const LINES_PER_PAGE = 50;
+
+function FirmLines({ id, lines }: { id: string; lines: readonly StatementLine[] }) {
+  const t = useT();
+  const [visible, setVisible] = useState(LINES_PER_PAGE);
+  return (
+    <>
+      <div className="card table-wrap">
+        <LinesTable
+          lines={lines.slice(0, visible)}
+          jobLink={(line) => <span className="ref">{line.reference}</span>}
+          actions={(line) => (
+            <>
+              <Link to="/f/abrechnung/$id" params={{ id }} search={(prev) => ({ ...prev, zeile: line.key })} className="btn quiet" aria-label={t("statement.whyNamed", { reference: line.reference, item: line.item_label })}>
+                {t("statement.why")}
+              </Link>
+              <Link to="/f/abrechnung/$id" params={{ id }} search={(prev) => ({ ...prev, widerspruch: line.key })} className="btn" aria-label={t("firmMoney.objectNamed", { reference: line.reference, item: line.item_label })}>
+                {t("firmMoney.object")}
+              </Link>
+            </>
+          )}
+        />
+      </div>
+      {lines.length > LINES_PER_PAGE ? (
+        <div className="row justify-between mt-3">
+          <p className="faint m-0 num" role="status">
+            {t("statement.shown", { shown: Math.min(visible, lines.length), count: lines.length })}
+          </p>
+          {visible < lines.length ? (
+            <Button onPress={() => setVisible((count) => count + LINES_PER_PAGE)}>{t("statement.more")}</Button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 /** The firm's statement: as the Desk's, without the paid day and the CSV, and with „Widersprechen" on every line. */
 export function FirmStatement() {
   const t = useT();
@@ -163,22 +200,7 @@ export function FirmStatement() {
         ) : all.length === 0 ? (
           <p className="soft">{t("statement.noLines")}</p>
         ) : (
-          <div className="card table-wrap">
-            <LinesTable
-              lines={all}
-              jobLink={(line) => <span className="ref">{line.reference}</span>}
-              actions={(line) => (
-                <>
-                  <Link to="/f/abrechnung/$id" params={{ id }} search={(prev) => ({ ...prev, zeile: line.key })} className="btn quiet" aria-label={t("statement.whyNamed", { reference: line.reference, item: line.item_label })}>
-                    {t("statement.why")}
-                  </Link>
-                  <Link to="/f/abrechnung/$id" params={{ id }} search={(prev) => ({ ...prev, widerspruch: line.key })} className="btn" aria-label={t("firmMoney.objectNamed", { reference: line.reference, item: line.item_label })}>
-                    {t("firmMoney.object")}
-                  </Link>
-                </>
-              )}
-            />
-          </div>
+          <FirmLines key={id} id={id} lines={all} />
         )}
       </section>
 

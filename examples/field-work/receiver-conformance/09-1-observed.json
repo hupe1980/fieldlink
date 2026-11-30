@@ -1,0 +1,23 @@
+{
+  "scope": {
+    "profile": "hems-commissioning",
+    "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+    "shape": "commissioning.v1",
+    "schema_digest": "sha256:994e63536f21445dcba4ec1a161c025c01a2375cebd5d062ba459e69c4bb2a69",
+    "receiver": "hems-commissioning-reference",
+    "environment": "reference",
+    "action": "record-commissioning",
+    "version": "1"
+  },
+  "source": "urn:fieldlink:reference",
+  "job_id": "00004000-0000-4000-8000-000000000384",
+  "visit_id": "00004000-0000-4000-8000-000000000385",
+  "digest": "sha256:9bbe3f6a9c43578368f2b1eb6317ad4372f4fc9793e344fea9fd304b0b1a5cce",
+  "record": "ROW-9-1",
+  "status": "applied",
+  "fields": {
+    "work_order": "W-002",
+    "record": "eyJwYXlsb2FkX2I2NCI6ImV5SjFibWwwSWpvaVJFVk5UeTFJUlUxVExUQXlJaXdpYzNSaGRHVWlPaUpqYjIxdGFYTnphVzl1WldRaUxDSmpiM1Z1ZEdWeUlqb3pmUT09Iiwic2lnbmF0dXJlX2I2NCI6IlZVME5tUnl4SjNFY0hlckVXYS9iakxScjFWYzlnNHFPTW80YWVKd0dpdFV5Nmk2UjVsRXAvcTRETmJTV2huMGhFRUZqZW5TVldlOEpUZzMvcU1xYUJnPT0ifQ0K",
+    "checksum": "sha256:d8fab51a18cd9280c53c51bc364440cd987746d43b05a84b723c9d340f20e41c"
+  }
+}

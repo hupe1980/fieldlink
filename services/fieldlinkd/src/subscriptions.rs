@@ -5,11 +5,11 @@ use axum::Json;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use fieldlink::limits::{
+use fieldlink_core::limits::{
     Limit, MAX_NAME_CHARS, MAX_PATTERNS, MAX_REPLAY_EVENTS, MAX_SUBSCRIPTIONS,
 };
-use fieldlink::subscription::PauseReason;
-use fieldlink::{AddressFault, DeliveryError, explain};
+use fieldlink_core::subscription::PauseReason;
+use fieldlink_core::{AddressFault, DeliveryError, explain};
 use fieldlink_service::auth::Coordinator;
 use fieldlink_service::events::{self, StoredEvent, catalog};
 use fieldlink_service::{Fault, Problem, ProblemCode, outbound, tx, webhooks};

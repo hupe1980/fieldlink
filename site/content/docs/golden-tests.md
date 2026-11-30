@@ -135,7 +135,7 @@ that belongs to the other question, or a `refused` code that does not exist,
 `golden::run` returns how many tests passed, or every test that failed.
 
 ```rust
-use fieldlink::{SourceFile, compile, golden};
+use fieldlink_core::{SourceFile, compile, golden};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = |path: &str, text: &str| SourceFile { path: path.into(), text: text.into() };

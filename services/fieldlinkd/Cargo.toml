@@ -19,7 +19,7 @@ name = "fieldlinkd"
 path = "src/main.rs"
 
 [dependencies]
-fieldlink         = { workspace = true }
+fieldlink-core         = { workspace = true }
 fieldlink-service = { workspace = true }
 axum        = { workspace = true }
 tokio       = { workspace = true }
@@ -47,6 +47,8 @@ reqwest     = { workspace = true }
 zune-jpeg   = { workspace = true }
 jpeg-encoder = { workspace = true }
 jsonschema  = { workspace = true }
+rmcp        = { workspace = true }
+schemars    = { workspace = true }
 
 [dev-dependencies]
 tower          = { workspace = true }

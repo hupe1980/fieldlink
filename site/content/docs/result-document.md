@@ -1,37 +1,62 @@
 +++
 title = "The result document"
-description = "The document a client's system books from when a job is submitted or has failed: its fields, its digest, its JSON Schema, where it is read and what it does not contain yet."
+description = "Versioned visit results, schema and payload digests, and offline receiver checks for contracted field work."
 weight = 62
 
 [extra]
 group = "The service"
-head_title = "The result document device-change.v1: fields, digest and schema"
+head_title = "Visit result contracts and immutable receipts"
 +++
 
-When a job is submitted or has failed, the service stores one **result
-document**. It is what the client's system books from. It is stored once, never
-changed, and read byte for byte.
+A completed job or a terminal failure produces one JSON document for the closing visit.
+A later rework visit can produce another. The submission, failure and acceptance events
+carry the shape, digest and visit-specific URL. The receiver reads it with its system
+credential and hashes the response body before parsing or formatting it.
 
 ```sh
-curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/jobs/$JOB/result | jq .
+curl --fail --silent --show-error -H "Authorization: Bearer $TOKEN" \
+  "$FIELDLINK_URL/api/v1/jobs/$JOB/results/$VISIT" --output result.json
+shasum -a 256 result.json
 ```
 
-The answer is `application/json`; its `ETag` is the digest of the bytes, SHA-256
-as `sha256:` and 64 hex digits. Before there is a result the route answers
-`404 not-found` with „Für diesen Auftrag gibt es noch kein Ergebnis.“ The
-[command line](@/docs/cli.md#job-result) prints the same bytes.
+The response carries a quoted `ETag` containing `sha256:` and 64 lowercase hex digits.
+`GET /api/v1/jobs/{id}/result` reads the latest result. Before the first receipt it
+answers `404 not-found`. For replay, use the URL from the event or pass the visit ID
+to the [CLI](@/docs/cli.md#job-result).
 
-The events `de.fieldlink.job.submitted` and `de.fieldlink.job.failed` name the
-result by `shape`, `href` and `digest` and do not carry it: a result holds
-serials and readings, and [no event does](@/docs/api.md#events). A system that
-receives the event reads the document with its own credential and can compare
-the digest.
+| Result shape | Successful capture | Terminal failure |
+|---|---|---|
+| [work-report.v1](../../schemas/results/work-report.v1.json) | Catalogue-selected text and choices in capture order. Each observation names the capture, kind and value. | The closing visit, recorded outcome, reason and responsible party. |
+| [repair.v1](../../schemas/results/repair.v1.json) | A repair outcome and the technician's test reference. The receiver can distinguish restored service from a required follow-up. | The closing visit, recorded outcome, reason and responsible party. |
+| [commissioning.v1](../../schemas/results/commissioning.v1.json) | The original device record as base64 and the SHA-256 digest of its decoded bytes. | The closing visit, recorded outcome, reason and responsible party. |
+| [device-change.v1](../../schemas/results/device-change.v1.json) | The removed and installed devices, readings and evidence. | The history of failed visits through the final attempt. |
+
+For commissioning, the service checks the closed record format and limits the decoded
+file to 4,096 bytes. The receiver verifies the signature over the original payload
+against its trusted device key. Enrolment credentials belong to the device provider.
+Keep them out of job documents, capture values and device records. The technician
+and firm see a capture summary. The coordinator and system can fetch the result
+and its signed Akte bundle.
+
+## Receiver conformance
+
+A receiver rehearsal compares the event, stored bytes and an independent local
+observation for the same visit. Three digests answer different questions.
+
+| Digest | What it identifies |
+|---|---|
+| `input_schema_digest` | The exact bytes of the published [single-job input schema](../../schemas/jobs/job.v1.json). Validate one order with this schema, then apply the pinned catalogue’s rules. |
+| Mapping `scope.schema_digest` | The exact result schema for this job type and shape. |
+| Revision `digest` | The stored result bytes for this visit, including any final newline. The event and receiver observation must identify those bytes. |
+
+For example, retrieving a newer visit after rework gives a different result
+digest. Keep the older visit available under its own identity and link the
+correction to its predecessor. The bundled exchange and repair examples
+exercise this handoff locally. [Run the receiver check](@/docs/cli.md#posting-check)
 
 ## device-change.v1
 
-A job type names the shape of its result with
-[`result`](@/docs/catalogue.md). The service knows one shape,
-`device-change.v1`: a device was exchanged. Its JSON Schema (draft 2020-12) is
+The exchange contract's JSON Schema (draft 2020-12) is
 published at
 [`/schemas/results/device-change.v1.json`](../../schemas/results/device-change.v1.json)
 and kept in the repository under `schemas/results/`. A result that does not fit
@@ -146,19 +171,13 @@ JPEG without its metadata, served as a picture and nothing else. With `?w=480` t
 answer is a copy 480 pixels wide, made from it, for a small picture on a screen; the
 digest always names the stored original.
 
-The document holds only values of the job and of its visits. The keys are
-written in the order above, and the digest is over exactly those bytes.
+The exchange records what the Monteur captured and the service measured. The
+visit times are service timestamps. Device attestation, a trusted timestamp and
+customer confirmation each require separate evidence.
 
-## Compatibility
+## Schema versions
 
-A field may be added; none is removed or changes its type. The schema leaves
-`additionalProperties` open at every level, and a system that reads results
-ignores what it does not know. A change of meaning is a new shape with a new
-name.
-
-## What is not in it yet
-
-A trusted timestamp, a signature of the device, the type of the new device, a
-confirmation by the customer. Each arrives with the feature that produces it, as
-an added field. Until then the document says what a Monteur recorded and what
-the service measured, and it is not a legal record of the exchange.
+Each job pins its result shape and schema. The exchange schema permits additive
+fields. The other shapes specify their own field rules. A receiver validates
+the pinned schema and interprets only the fields its mapping declares. A changed
+contract gets a new shape identifier.

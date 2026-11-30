@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use axum::http::StatusCode;
 use common::{COORDINATOR, Options, SYSTEM, bearer, ctx, ctx_with};
-use fieldlink::bundle;
-use fieldlink::keys::Keys;
+use fieldlink_core::bundle;
+use fieldlink_core::keys::Keys;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -222,7 +222,10 @@ async fn a_bundle_lists_every_entry_verifies_and_is_the_same_bytes_twice() {
         bundle::unzip(&first.bytes).unwrap().into_iter().collect();
     let manifest: serde_json::Value = serde_json::from_slice(&entries["manifest.json"]).unwrap();
     assert_eq!(manifest["development"], true);
-    assert_eq!(manifest["key"]["kid"], fieldlink::keys::DEVELOPMENT_KID);
+    assert_eq!(
+        manifest["key"]["kid"],
+        fieldlink_core::keys::DEVELOPMENT_KID
+    );
     let listed: Vec<&str> = manifest["files"]
         .as_array()
         .unwrap()
@@ -528,7 +531,7 @@ async fn a_bundle_above_64_mb_is_refused_with_its_sentence() {
     assert_eq!(refused.json()["code"], "limit");
     assert_eq!(
         refused.json()["detail"],
-        fieldlink::explain::bundle_too_large()
+        fieldlink_core::explain::bundle_too_large()
     );
     // The slot is free again.
     assert_eq!(
@@ -611,7 +614,7 @@ async fn a_production_bundle_is_signed_by_the_deployment_s_key_and_says_so() {
         .await
         .unwrap();
     answers.extend(events);
-    let bytes: [u8; 32] = fieldlink::keys::parse_hex(&seed).unwrap();
+    let bytes: [u8; 32] = fieldlink_core::keys::parse_hex(&seed).unwrap();
     let secrets = {
         use base64::Engine as _;
         let engines = [

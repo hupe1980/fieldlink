@@ -10,7 +10,16 @@ head_title = "The job document: fields, dates, registers and faults"
 
 A job arrives as one JSON document, sent by a client system or read from a row of
 a [spreadsheet](@/docs/import.md). Both meet the same rules: a row is turned into
-this document and then checked as one.
+this document and then checked as one. The service resolves `type` before checking the job.
+For a site-routed job, supply `site_ref` and the authorised assets. An operator grants
+the client, job type, framework, site and assets in `site-authority.json` and sets its
+validity and field-readable location. A missing or ambiguous grant leaves the job
+unplaced. A repair at a postal address can omit the customer and meter inputs.
+
+The single-job schema contains the definitions needed for offline validation. It
+describes one element of the import request’s `documents` array. The catalogue
+and intake date determine whether the service can accept that job.
+[Download the input schema](../../schemas/jobs/job.v1.json).
 
 ```json
 { "type": "zaehlerwechsel",
@@ -32,14 +41,15 @@ this document and then checked as one.
 |---|---|---|
 | `type` | required | The id of a job type of the [catalogue](@/docs/catalogue.md). |
 | `reference` | required | The client's own number for the job, 1 to 200 characters. It is the job's key and is kept byte for byte. |
-| `assets` | | Up to 20 identifiers of the client's, such as a Messlokation or Marktlokation (the ids of a metering point and of a supply point). Kept byte for byte. |
+| `assets` | address-work and authorised-site profiles | Up to 20 identifiers of the client's, such as a Messlokation or Marktlokation (the ids of a metering point and of a supply point). Kept byte for byte. |
 | `not_before` | | The earliest [moment](#a-day-or-an-instant) the work may be done. |
 | `due` | required | The moment by which the work must be done. |
-| `site.street`, `site.town` | required | At most 120 characters each. |
-| `site.house_number` | required | At most 20 characters. |
+| `site.street`, `site.town` | postal profiles | At most 120 characters each. |
+| `site.house_number` | postal profiles | At most 20 characters. |
 | `site.addition` | | What follows the house number, such as a staircase. At most 20 characters. |
-| `site.postcode` | required | Exactly five digits. |
-| `customer.name` | required | At most 200 characters. |
+| `site.postcode` | postal profiles | Exactly five digits. |
+| `site_ref` | authorised-site profile | Site identifier scoped by the operator. |
+| `customer.name` | meter-address profile | At most 200 characters. |
 | `device.serial` | | The serial of the meter the job is about. Required when the job type compares a scan with it (`expect = "device.serial"`). |
 | `registers` | | The meter's [registers](#registers), at most 16. |
 | `facts` | | Visit facts known in advance. Each must be one a signature of the job type names in `unless`, such as `nobody-present`. |
@@ -193,8 +203,8 @@ every change of state, with the time and the cause.
 ## From Rust
 
 ```rust
-use fieldlink::job::validate;
-use fieldlink::{Date, JobDocument, SourceFile, compile};
+use fieldlink_core::job::validate;
+use fieldlink_core::{Date, JobDocument, SourceFile, compile};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = |path: &str, text: &str| SourceFile { path: path.into(), text: text.into() };

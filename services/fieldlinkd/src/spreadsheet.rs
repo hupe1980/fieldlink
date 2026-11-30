@@ -6,11 +6,11 @@ use std::collections::BTreeSet;
 use std::io::{Cursor, Read};
 
 use calamine::{DataRef, Reader, SheetVisible, Xlsx};
-use fieldlink::explain;
-use fieldlink::limits::{
+use fieldlink_core::explain;
+use fieldlink_core::limits::{
     MAX_CELL_CHARS, MAX_DECOMPRESSED_BYTES, MAX_SHEET_COLUMNS, MAX_SHEET_ROWS, MAX_UPLOAD_BYTES,
 };
-use fieldlink::sheet::{Row, normalise_header};
+use fieldlink_core::sheet::{Row, normalise_header};
 use fieldlink_service::{Problem, ProblemCode};
 
 /// A spreadsheet as rows of text.

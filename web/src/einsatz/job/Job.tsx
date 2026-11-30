@@ -105,7 +105,7 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
     <p className="e-note">{t("einsatz.job.notYet", { date: formatDate(notYet) })}</p>
   ) : job.state === "open" ? (
       <>
-        <p className="e-note">{t("einsatz.job.startHint")}</p>
+        <p className="e-note">{t(job.serial ? "einsatz.job.startHint" : "einsatz.job.siteStartHint")}</p>
         <Button variant="primary" large pending={start.pending} onClick={() => void begin()}>
           {t("einsatz.job.start")}
         </Button>
@@ -148,9 +148,10 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
     <Frame back={dayPath(job.state === "open" || job.state === "started" ? job.day : null)} where={addressLine(job)} heading={job.job_type_name} actions={actions}>
       <ul className="e-facts">
         <li>{addressLine(job)}</li>
-        <li>{job.customer_name}</li>
+        <li>{t("einsatz.day.reference", { reference: job.reference })}</li>
+        {job.customer_name ? <li>{job.customer_name}</li> : null}
         {job.serial ? <li className="num">{t("einsatz.job.meter", { serial: job.serial })}</li> : null}
-        <li className="num">{t("einsatz.job.registers", { registers: job.registers.map((register) => `${register.code} ${register.unit}`).join(" · ") })}</li>
+        {job.registers.length ? <li className="num">{t("einsatz.job.registers", { registers: job.registers.map((register) => `${register.code} ${register.unit}`).join(" · ") })}</li> : null}
         <li className="num">{t("einsatz.job.due", { date: formatDate(job.due) })}</li>
         {job.failed_visits > 0 ? <li className="num">{t("einsatz.job.failedVisits", { failed: job.failed_visits, allowed: job.attempts_allowed })}</li> : null}
       </ul>

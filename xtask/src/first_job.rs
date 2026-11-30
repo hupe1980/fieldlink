@@ -6,9 +6,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// The database of compose.yaml, as the owner role.
-const OWNER: &str = "postgres://fieldlink_owner:fieldlink_owner@127.0.0.1:55433";
+const OWNER: &str = "postgres://fieldlink_owner:fieldlink_owner@127.0.0.1";
 /// The runtime role.
-const APP: &str = "postgres://fieldlink_app:fieldlink_app@127.0.0.1:55433";
+const APP: &str = "postgres://fieldlink_app:fieldlink_app@127.0.0.1";
 
 /// Runs SQL against the `postgres` database of compose.yaml as the owner.
 fn psql(root: &Path, sql: &str) -> bool {
@@ -100,8 +100,12 @@ fn step(
 )]
 pub fn run(root: &Path, budget: u64) -> Result<String, Vec<String>> {
     let total = Instant::now();
+    let postgres_port: u16 = std::env::var("FIELDLINK_POSTGRES_PORT")
+        .unwrap_or_else(|_| "55433".to_owned())
+        .parse()
+        .map_err(|_| vec!["FIELDLINK_POSTGRES_PORT must be a port number".to_owned()])?;
     let built = Command::new("cargo")
-        .args(["build", "-q", "-p", "fieldlinkd", "-p", "fieldlink-cli"])
+        .args(["build", "-q", "-p", "fieldlinkd", "-p", "fieldlink"])
         .current_dir(root)
         .status()
         .is_ok_and(|status| status.success());
@@ -135,10 +139,16 @@ pub fn run(root: &Path, budget: u64) -> Result<String, Vec<String>> {
     let child = Command::new(root.join("target/debug/fieldlinkd"))
         .current_dir(root)
         .env("FIELDLINK_ENVIRONMENT", "development")
-        .env("FIELDLINK_DATABASE_URL", format!("{APP}/{database}"))
-        .env("FIELDLINK_MIGRATION_URL", format!("{OWNER}/{database}"))
-        .env("FIELDLINK_DATA_DIR", "examples/musterstadt")
-        .env("FIELDLINK_CATALOG_DIR", "catalog/example-msb")
+        .env(
+            "FIELDLINK_DATABASE_URL",
+            format!("{APP}:{postgres_port}/{database}"),
+        )
+        .env(
+            "FIELDLINK_MIGRATION_URL",
+            format!("{OWNER}:{postgres_port}/{database}"),
+        )
+        .env("FIELDLINK_DATA_DIR", "examples/field-work")
+        .env("FIELDLINK_CATALOG_DIR", "catalog/example-field-work")
         .env("FIELDLINK_CLOCK", "simulated:2026-11-19T08:00:00+01:00")
         .env("FIELDLINK_BLOB_DIR", scratch.join("blobs"))
         .env("FIELDLINK_LISTEN", format!("127.0.0.1:{port}"))
@@ -168,7 +178,7 @@ pub fn run(root: &Path, budget: u64) -> Result<String, Vec<String>> {
         &[
             "job",
             "import",
-            "examples/musterstadt/liste.csv",
+            "examples/field-work/liste.csv",
             "--server",
             &server,
         ],

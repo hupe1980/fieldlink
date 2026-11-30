@@ -17,7 +17,8 @@ export function Results({ job }: { job: Job }) {
   const navigate = useNavigate({ from: "/desk/auftraege/$id" });
   const shown = job.results.find((result) => result.visit_id === ergebnis);
   const index = shown ? job.results.indexOf(shown) + 1 : 0;
-  const document = useQuery({ ...visitResultQuery(job.id, ergebnis ?? ""), enabled: Boolean(shown) });
+  const opaque = job.visits.find((visit) => visit.id === ergebnis)?.captures.some((capture) => capture.kind === "opaque");
+  const document = useQuery({ ...visitResultQuery(job.id, ergebnis ?? ""), enabled: Boolean(shown) && !opaque });
   if (job.results.length < 2) return null;
   return (
     <section className="card pad" aria-labelledby="job-results">
@@ -42,7 +43,12 @@ export function Results({ job }: { job: Job }) {
         isOpen={Boolean(shown)}
         onOpenChange={(open) => !open && void navigate({ search: (prev) => ({ ...prev, ergebnis: undefined }), replace: true })}
       >
-        {document.data ? (
+        {shown && opaque ? (
+          <>
+            <p>{t("visit.deviceRecord")}{" · "}<code>{shown.digest}</code></p>
+            <pre>{`curl -s -H "Authorization: Bearer $TOKEN" ${location.origin}/api/v1/jobs/${job.id}/results/${shown.visit_id}`}</pre>
+          </>
+        ) : document.data ? (
           <pre className="result-json" tabIndex={0}>
             {JSON.stringify(document.data, null, 2)}
           </pre>

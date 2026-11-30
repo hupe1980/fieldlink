@@ -50,7 +50,8 @@ function OutcomeOf({ job, home, visit }: { job: JobDetail; home: Home; visit: st
   const t = useT();
   const draft = useDraft(visit).outcome;
   const end = useAction();
-  const chosen = home.outcomes.find((candidate) => candidate.code === draft.outcome) ?? null;
+  const outcomes = home.outcomes.filter((item) => job.allowed_outcomes.includes(item.code));
+  const chosen = outcomes.find((candidate) => candidate.code === draft.outcome) ?? null;
   const reason = chosen?.reasons.find((candidate) => candidate.code === draft.reason) ?? null;
   const responsible = reason?.responsible ?? (chosen && chosen.reasons.length === 0 ? chosen.responsible : null);
   const photo = draft.photo ? (job.photos.find((candidate) => candidate.digest === draft.photo && candidate.capture === "outcome") ?? null) : null;
@@ -90,7 +91,7 @@ function OutcomeOf({ job, home, visit }: { job: JobDetail; home: Home; visit: st
       <Radios
         legend={t("einsatz.outcome.title")}
         legendHidden
-        options={home.outcomes.map((outcome) => ({ value: outcome.code as string, label: outcome.label }))}
+        options={outcomes.map((outcome) => ({ value: outcome.code as string, label: outcome.label }))}
         value={draft.outcome}
         onChange={(code) => setOutcome(visit, { outcome: code as Code, reason: null })}
       />

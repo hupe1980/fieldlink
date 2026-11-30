@@ -242,7 +242,7 @@ pub fn write(dir: &Path) -> Result<String, Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use fieldlink::photo::{DARK_BELOW, Measure, measure};
+    use fieldlink_core::photo::{DARK_BELOW, Measure, measure};
     use zune_jpeg::JpegDecoder;
     use zune_jpeg::zune_core::bytestream::ZCursor;
     use zune_jpeg::zune_core::colorspace::ColorSpace;
@@ -251,7 +251,7 @@ mod tests {
     use super::*;
 
     fn measured(bytes: &[u8]) -> Measure {
-        let frame = fieldlink::jpeg::frame(bytes).unwrap();
+        let frame = fieldlink_core::jpeg::frame(bytes).unwrap();
         assert_eq!((frame.width, frame.height), (WIDTH, HEIGHT));
         let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::Luma);
         let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
@@ -278,7 +278,7 @@ mod tests {
             );
             // A sample carries no metadata, as no photo the service stores does.
             assert_eq!(
-                fieldlink::jpeg::strip_metadata(&committed).unwrap(),
+                fieldlink_core::jpeg::strip_metadata(&committed).unwrap(),
                 committed
             );
             assert!(committed.len() < 600 * 1024, "{name}: {}", committed.len());

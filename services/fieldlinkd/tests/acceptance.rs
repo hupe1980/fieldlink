@@ -151,9 +151,9 @@ async fn a_person_accepts_at_once_and_with_a_reserved_defect() {
     .fetch_one(&ctx.pool)
     .await
     .unwrap();
-    let credential = fieldlink_service::auth::hex(&fieldlink_service::auth::digest(SYSTEM));
+    // A machine is named by its issuer's `sub`.
     assert_eq!(row.0, "system");
-    assert_eq!(row.1, credential[..16]);
+    assert_eq!(row.1, "client-system");
     assert!(row.2 <= ctx.state.clock.now());
     ctx.close().await;
 }
@@ -611,6 +611,11 @@ async fn of_an_acceptance_and_an_objection_at_once_exactly_one_takes_effect() {
         if a.status == StatusCode::OK {
             accepted += 1;
             assert_eq!(lost.json()["accepted_on"], ctx.state.today().iso());
+            // An accepted job is done with: the next round takes a fresh one, while
+            // the sample has any left.
+            if jobs.is_empty() {
+                break;
+            }
             job = jobs.remove(0);
         } else {
             objected += 1;

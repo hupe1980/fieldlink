@@ -1,5 +1,5 @@
 name      = "Zählerwechsel Strom"
-result    = "device-change.v1"             # the shape of the result; the only one in this release
+result    = "device-change.v1"             # the reviewed shape of the result
 attempts  = 2                              # optional, 1–9, default 1: the failed visit that ends the job
 prices    = ["done", "wasted-trip"]
 retention = "messgeraet-5"                 # messgeraet-5 | werk-2 | bauwerk-5

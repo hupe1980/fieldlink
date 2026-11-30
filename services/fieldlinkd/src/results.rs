@@ -7,11 +7,10 @@ use std::collections::BTreeMap;
 use axum::extract::State;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use fieldlink::result::{
-    DeviceChange, Entered, FailedVisit, Kept, ResultCapture, ResultInput, ResultJob,
-    SubmittedVisit, device_change,
+use fieldlink_core::result::{
+    Entered, FailedVisit, Kept, ResultCapture, ResultInput, ResultJob, SubmittedVisit, build,
 };
-use fieldlink::{Id, JobType, KeepReason, Outcome, OutcomeReason, Party, Register, explain};
+use fieldlink_core::{Id, JobType, KeepReason, Outcome, OutcomeReason, Party, Register, explain};
 use fieldlink_service::auth::CoordinatorOrSystem;
 use fieldlink_service::{Problem, ProblemCode, blobs};
 use serde_json::Value;
@@ -23,13 +22,19 @@ use crate::api::{self, ApiId};
 use crate::state::{ApiResult, AppState, rfc3339};
 use crate::visits::Stored;
 
-/// The schema every result is held to: the file the docs site publishes.
-const SCHEMA: &str = include_str!("../../../schemas/results/device-change.v1.json");
-
-/// Compiles the published schema; done once, at start.
-pub fn schema() -> Result<jsonschema::Validator, String> {
-    let schema: Value = serde_json::from_str(SCHEMA).map_err(|error| error.to_string())?;
-    jsonschema::validator_for(&schema).map_err(|error| error.to_string())
+/// Compile the reviewed schema registry before accepting visits.
+pub fn schemas() -> Result<BTreeMap<&'static str, jsonschema::Validator>, String> {
+    fieldlink_core::catalog::RESULT_SHAPES
+        .into_iter()
+        .map(|shape| {
+            let source = fieldlink_core::result::schema_for(shape)
+                .ok_or_else(|| format!("missing schema for {shape}"))?;
+            let schema: Value = serde_json::from_str(source).map_err(|error| error.to_string())?;
+            let validator =
+                jsonschema::validator_for(&schema).map_err(|error| error.to_string())?;
+            Ok((shape, validator))
+        })
+        .collect()
 }
 
 /// Where a job's result is read: the absolute address under the public origin.
@@ -95,17 +100,26 @@ pub async fn job_result_of_visit(
             .fetch_optional(&state.pool)
             .await?
             .ok_or_else(Problem::not_found)?;
+    stored_response(&row)
+}
+
+fn stored_response(row: &sqlx::postgres::PgRow) -> ApiResult<Response> {
     let document: String = row.try_get("document")?;
     let digest: String = row.try_get("digest")?;
+    if blobs::digest_of(document.as_bytes()) != digest {
+        return Err(Problem::internal());
+    }
     let mut response = document.into_response();
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
     );
-    if let Ok(tag) = HeaderValue::from_str(&format!("\"{digest}\"")) {
-        headers.insert(header::ETAG, tag);
-    }
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::ETAG,
+        HeaderValue::from_str(&format!("\"{digest}\"")).map_err(|_| Problem::internal())?,
+    );
     Ok(response)
 }
 
@@ -184,6 +198,8 @@ pub struct Submission<'a> {
 
 fn capture(stored: &Stored) -> ResultCapture {
     match stored {
+        Stored::Opaque { value } => ResultCapture::Opaque(value.clone()),
+        Stored::Text { value } => ResultCapture::Text(value.clone()),
         Stored::Scan { value, entered } => ResultCapture::Scan {
             raw: value.clone(),
             entered: match entered {
@@ -267,7 +283,7 @@ pub async fn store(
     job: &JobFacts,
     submission: Option<&Submission<'_>>,
     closing: Uuid,
-) -> ApiResult<(Named, DeviceChange)> {
+) -> ApiResult<Named> {
     let submitted = match submission {
         Some(visit) => {
             let mut captures = BTreeMap::new();
@@ -299,17 +315,20 @@ pub async fn store(
         submitted,
         failed_visits: failed_visits(conn, job.id).await?,
     };
-    let document = device_change(job_type, &input).map_err(|refusal| {
+    let document = build(job_type, &input, &closing.to_string()).map_err(|refusal| {
         tracing::error!(job_id = %job.id, code = refusal.code.as_str(), "no result could be built");
         Problem::internal()
     })?;
-    let value = serde_json::to_value(&document).map_err(|_| Problem::internal())?;
-    if !state.result_schema.is_valid(&value) {
-        let faults = state.result_schema.iter_errors(&value).count();
-        tracing::error!(job_id = %job.id, faults, "a result does not fit its schema");
+    let text = serde_json::to_string(&document).map_err(|_| Problem::internal())?;
+    let value: Value = serde_json::from_str(&text).map_err(|_| Problem::internal())?;
+    let schema = state
+        .result_schemas
+        .get(job_type.result.as_str())
+        .ok_or_else(Problem::internal)?;
+    if !schema.is_valid(&value) {
+        tracing::error!(job_id = %job.id, shape = %job_type.result, "result rejected by pinned shape");
         return Err(Problem::internal());
     }
-    let text = serde_json::to_string(&document).map_err(|_| Problem::internal())?;
     let digest = blobs::digest_of(text.as_bytes());
     sqlx::query(
         "INSERT INTO result (job_id, visit_id, shape, document, digest, created_at)
@@ -317,18 +336,18 @@ pub async fn store(
     )
     .bind(job.id)
     .bind(closing)
-    .bind(document.shape)
+    .bind(&job_type.result)
     .bind(&text)
     .bind(&digest)
     .bind(now)
     .execute(conn)
     .await?;
     let named = Named {
-        shape: document.shape.to_owned(),
+        shape: job_type.result.clone(),
         digest,
-        href: href(state, job.id),
+        href: visit_href(state, job.id, closing),
     };
-    Ok((named, document))
+    Ok(named)
 }
 
 /// The stored result of a job as a job names it.
@@ -387,16 +406,5 @@ pub async fn job_result(
             None => Problem::not_found(),
         });
     };
-    let document: String = row.try_get("document")?;
-    let digest: String = row.try_get("digest")?;
-    let mut response = document.into_response();
-    let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    if let Ok(tag) = HeaderValue::from_str(&format!("\"{digest}\"")) {
-        headers.insert(header::ETAG, tag);
-    }
-    Ok(response)
+    stored_response(&row)
 }

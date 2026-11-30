@@ -4,8 +4,8 @@
 
 use std::fmt::Write as _;
 
-use fieldlink::paket::MAIL_NOT_SENT;
-use fieldlink::{Date, FlagKind, HistoryCause, PaketSummary, explain};
+use fieldlink_core::paket::MAIL_NOT_SENT;
+use fieldlink_core::{Date, FlagKind, HistoryCause, PaketSummary, explain};
 use fieldlink_service::{Problem, ProblemCode, tx};
 use lettre::message::{Mailbox, MultiPart};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
@@ -68,10 +68,22 @@ pub fn postcode_span(postcodes: &[String]) -> String {
     }
 }
 
+fn street_line(street: &fieldlink_core::paket::StreetCount) -> String {
+    let jobs = if street.count == 1 {
+        "Auftrag"
+    } else {
+        "Aufträge"
+    };
+    format!(
+        "{}  {}: {} {jobs}",
+        street.postcode, street.street, street.count
+    )
+}
+
 /// The offer of a Paket to its firm, addressed as „ihr".
 pub fn offer(
     summary: &PaketSummary,
-    job_type_name: &str,
+    job_type: &fieldlink_core::JobType,
     auftraggeber: &str,
     to: &str,
     answer_day: Date,
@@ -79,14 +91,24 @@ pub fn offer(
 ) -> ApiResult<Message> {
     let count = explain::thousands(summary.count);
     let span = postcode_span(&summary.postcodes);
+    let job_type_name = &job_type.name;
+    let area = if span.is_empty() {
+        String::new()
+    } else {
+        format!(" in {span}")
+    };
     let subject = format!(
-        "{count} {job_type_name} in {span} – Antwort bis {}",
+        "{count} {job_type_name}{area} – Antwort bis {}",
         answer_day.german()
     );
     header(&subject)?;
     header(to)?;
 
-    let mut window = format!("{span} · bis {}", summary.last_due.german());
+    let mut window = if span.is_empty() {
+        format!("Bis {}", summary.last_due.german())
+    } else {
+        format!("{span} · bis {}", summary.last_due.german())
+    };
     if let Some(not_before) = summary.not_before {
         let _ = write!(window, " · frühestens ab {}", not_before.german());
     }
@@ -95,30 +117,23 @@ pub fn offer(
         .iter()
         .map(|price| format!("{}  {}", price.amount.german(), price.label))
         .collect();
-    let streets: Vec<String> = summary
-        .streets
-        .iter()
-        .map(|street| {
-            let jobs = if street.count == 1 {
-                "Auftrag"
-            } else {
-                "Aufträge"
-            };
-            format!(
-                "{}  {}: {} {jobs}",
-                street.postcode, street.street, street.count
-            )
-        })
-        .collect();
+    let streets: Vec<String> = summary.streets.iter().map(street_line).collect();
     let deadline = format!("Antwort bis {}", weekday_date(answer_day));
-    let closing = "Über den Link könnt ihr das Paket annehmen oder absagen. Adressen und Namen \
-                   zeigt die Seite, sobald ihr angenommen habt.";
+    let closing = if job_type.profile().customer_required {
+        "Über den Link könnt ihr das Paket annehmen oder absagen. Adressen und Namen \
+         zeigt die Seite, sobald ihr angenommen habt."
+    } else {
+        "Über den Link könnt ihr das Paket annehmen oder absagen. Den Standort seht ihr nach der Annahme."
+    };
 
     let mut text = format!("{auftraggeber}\n\n{count} {job_type_name}\n{window}\n\n");
     for price in &prices {
         let _ = writeln!(text, "{price}");
     }
-    let _ = write!(text, "{}\n\nWo\n", summary.payment_term);
+    let _ = writeln!(text, "{}", summary.payment_term);
+    if !streets.is_empty() {
+        text.push_str("\nWo\n");
+    }
     for street in &streets {
         let _ = writeln!(text, "  {street}");
     }
@@ -143,7 +158,9 @@ pub fn offer(
         html.push_str(&paragraph(price));
     }
     html.push_str(&paragraph(&summary.payment_term));
-    html.push_str("<h2 style=\"font-size:16px;margin:16px 0 4px\">Wo</h2>\n");
+    if !streets.is_empty() {
+        html.push_str("<h2 style=\"font-size:16px;margin:16px 0 4px\">Wo</h2>\n");
+    }
     for street in &streets {
         html.push_str(&paragraph(street));
     }

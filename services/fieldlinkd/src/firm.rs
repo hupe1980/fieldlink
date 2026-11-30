@@ -6,11 +6,14 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use fieldlink::limits::{Limit, MAX_ASSIGN_JOBS};
-use fieldlink::{Date, FirmFile, Person, explain};
+use fieldlink_core::job::{HistoryCause, JobState};
+use fieldlink_core::limits::{Limit, MAX_ASSIGN_JOBS};
+use fieldlink_core::{Date, FirmFile, Person, explain};
 use fieldlink_service::auth::{Coordinator, FirmOffice};
+use fieldlink_service::events::{self, NewEvent, catalog};
 use fieldlink_service::links::{self, Kind};
 use fieldlink_service::{Fault, Problem, ProblemCode, tx};
+use serde_json::json;
 use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row as _};
 use time::format_description::well_known::Rfc3339;
@@ -18,6 +21,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson, ApiQuery};
+use crate::appointment::{Appointment, Status, Window};
 use crate::jobs::page_size;
 use crate::mail;
 use crate::state::{ApiResult, AppState, berlin_day, domain_day, rfc3339, sql_date};
@@ -87,7 +91,7 @@ async fn mint_link(
     .execute(&mut *conn)
     .await?;
     let paket = sqlx::query(
-        "SELECT count, job_type, summary -> 'postcodes' AS postcodes FROM paket
+        "SELECT count, job_type, catalog_version, summary -> 'postcodes' AS postcodes FROM paket
          WHERE firm = $1 AND state = 'taken' ORDER BY answered_at DESC, id DESC LIMIT 1",
     )
     .bind(firm)
@@ -113,16 +117,22 @@ async fn mint_link(
     .execute(&mut *conn)
     .await?;
     let auftraggeber = &state.directory.auftraggeber;
+    let name = state
+        .job_type_name_at(
+            paket.try_get("catalog_version")?,
+            paket.try_get("job_type")?,
+        )
+        .await?;
+    let mut description = format!("{} {name}", explain::thousands(count));
+    if !postcodes.is_empty() {
+        description.push_str(", ");
+        description.push_str(&mail::postcode_span(&postcodes));
+    }
     let message = mail::workspace(&mail::Workspace {
         auftraggeber: &auftraggeber.name,
         sender: &auftraggeber.sender_name,
         to: &framework.email,
-        paket: &format!(
-            "{} {}, {}",
-            explain::thousands(count),
-            state.job_type_name(&paket.try_get::<String, _>("job_type")?),
-            mail::postcode_span(&postcodes)
-        ),
+        paket: &description,
         link: &format!("{}/f#{key}", state.config.public_url),
         until: berlin_day(expires),
     })?;
@@ -242,9 +252,9 @@ pub async fn firm_link_send(
 /// the last 14 days. `$3` to `$8` narrow, `$9` to `$12` are where the page before
 /// ended.
 const JOBS: &str = "
-    SELECT j.id, j.job_type, j.catalog_version, j.street, j.house_number, j.addition,
-           j.postcode, j.town, j.customer_name, j.serial, j.not_before, j.due, j.state,
-           j.failed_visits, j.returns, a.day AS assigned_day, m.person AS assigned_person,
+    SELECT j.id, j.reference, j.job_type, j.catalog_version, j.street, j.house_number, j.addition,
+           j.postcode, j.town, j.location_label, j.customer_name, j.serial, j.not_before, j.due, j.state,
+           j.failed_visits, j.returns, j.agreed_on, j.agreed_from, j.agreed_until, a.day AS assigned_day, m.person AS assigned_person,
            m.name AS assigned_name, (v.id IS NOT NULL) AS started,
            ob.rework_defects, ob.rework_note, ob.rework_at
     FROM job j
@@ -269,17 +279,19 @@ const JOBS: &str = "
               ELSE 'open' END)
       AND ($7::text IS NULL OR m.person = $7)
       AND ($8::date IS NULL OR a.day = $8)
+      AND (NOT $14::boolean OR j.document ? 'site_ref')
       AND ($9::text IS NULL
-           OR (j.postcode, j.street, lpad(substring(j.house_number from '^[0-9]*'), 20, '0'),
-               j.house_number, j.id)
+           OR (COALESCE(j.postcode,''), COALESCE(j.street,''), lpad(substring(COALESCE(j.house_number,'') from '^[0-9]*'), 20, '0'),
+               COALESCE(j.house_number,''), j.id)
             > ($9, $10, lpad(substring($11 from '^[0-9]*'), 20, '0'), $11, $12::uuid))
-    ORDER BY j.postcode, j.street, lpad(substring(j.house_number from '^[0-9]*'), 20, '0'),
-             j.house_number, j.id
+    ORDER BY COALESCE(j.postcode,''), COALESCE(j.street,''), lpad(substring(COALESCE(j.house_number,'') from '^[0-9]*'), 20, '0'),
+             COALESCE(j.house_number,''), j.id
     LIMIT $13";
 
 /// Which of the firm's jobs to read.
 #[derive(Debug, Default)]
 struct Narrow {
+    site_only: bool,
     id: Option<Uuid>,
     postcode: Option<String>,
     street: Option<String>,
@@ -296,32 +308,74 @@ async fn jobs(
     narrow: Narrow,
     limit: i64,
 ) -> ApiResult<Vec<api::FirmJob>> {
-    let (postcode, street, house_number, id) = match narrow.after {
-        Some((postcode, street, house_number, id)) => {
-            (Some(postcode), Some(street), Some(house_number), Some(id))
-        }
-        None => (None, None, None, None),
-    };
-    let rows = sqlx::query(JOBS)
-        .bind(&who.firm)
-        .bind(state.clock.now() - SHOWN_AFTER_END)
-        .bind(narrow.id)
-        .bind(narrow.postcode)
-        .bind(narrow.street)
-        .bind(narrow.state)
-        .bind(narrow.person)
-        .bind(narrow.day.map(sql_date))
-        .bind(postcode)
-        .bind(street)
-        .bind(house_number)
-        .bind(id)
-        .bind(limit)
-        .fetch_all(&mut *conn)
-        .await?;
+    let mut after = narrow.after;
+    let mut snapshot = None;
+    let mut out = Vec::new();
+    let size = usize::try_from(limit).map_err(|_| Problem::internal())?;
     let firm = state.firm(&who.firm);
-    let mut out = Vec::with_capacity(rows.len());
-    for row in &rows {
-        out.push(job(state, &mut *conn, firm, row).await?);
+    while out.len() < size {
+        let (postcode, street, house_number, id) = match after.take() {
+            Some((postcode, street, house_number, id)) => {
+                (Some(postcode), Some(street), Some(house_number), Some(id))
+            }
+            None => (None, None, None, None),
+        };
+        let rows = sqlx::query(JOBS)
+            .bind(&who.firm)
+            .bind(state.clock.now() - SHOWN_AFTER_END)
+            .bind(narrow.id)
+            .bind(&narrow.postcode)
+            .bind(&narrow.street)
+            .bind(&narrow.state)
+            .bind(&narrow.person)
+            .bind(narrow.day.map(sql_date))
+            .bind(postcode)
+            .bind(street)
+            .bind(house_number)
+            .bind(id)
+            .bind(limit)
+            .bind(narrow.site_only)
+            .fetch_all(&mut *conn)
+            .await?;
+
+        let mut site_jobs = Vec::new();
+        for row in &rows {
+            if row
+                .try_get::<Option<String>, _>("location_label")?
+                .is_some()
+            {
+                site_jobs.push(row.try_get("id")?);
+            }
+        }
+        let withheld =
+            crate::site_authority::withheld(state, conn, &mut snapshot, &site_jobs, &who.firm)
+                .await?;
+        if narrow.id.is_some_and(|id| withheld.contains(&id)) {
+            return Err(crate::site_authority::denied());
+        }
+        for row in &rows {
+            let id: Uuid = row.try_get("id")?;
+            if !withheld.contains(&id) {
+                out.push(job(state, conn, firm, row).await?);
+                if out.len() == size {
+                    break;
+                }
+            }
+        }
+        if rows.len() < size || out.len() == size {
+            break;
+        }
+        if let Some(last) = rows.last() {
+            after = Some((
+                last.try_get::<Option<String>, _>("postcode")?
+                    .unwrap_or_default(),
+                last.try_get::<Option<String>, _>("street")?
+                    .unwrap_or_default(),
+                last.try_get::<Option<String>, _>("house_number")?
+                    .unwrap_or_default(),
+                last.try_get("id")?,
+            ));
+        }
     }
     Ok(out)
 }
@@ -357,6 +411,7 @@ async fn job(
         _ => (api::FirmJobState::Open, "open"),
     };
     Ok(api::FirmJob {
+        reference: row.try_get("reference")?,
         id: row.try_get("id")?,
         job_type_name: found.name.clone(),
         job_type,
@@ -366,6 +421,7 @@ async fn job(
         postcode: row.try_get("postcode")?,
         town: row.try_get("town")?,
         customer_name: row.try_get("customer_name")?,
+        location_label: row.try_get("location_label")?,
         serial: row.try_get("serial")?,
         not_before: row.try_get("not_before")?,
         due: row.try_get("due")?,
@@ -374,9 +430,52 @@ async fn job(
         failed_visits: u32::try_from(row.try_get::<i16, _>("failed_visits")?).unwrap_or(0),
         attempts_allowed: u32::from(found.attempts),
         assignment,
+        agreed: agreed_of(row)?,
         line: crate::statements::accepted_line(state, conn, row.try_get("id")?).await?,
         rework: crate::acceptance::rework_of_row(row)?,
     })
+}
+
+/// The appointment agreed with the customer, from a row with `agreed_on`,
+/// `agreed_from` and `agreed_until`.
+pub fn agreed_of(row: &PgRow) -> ApiResult<Option<api::AgreedAppointment>> {
+    let on: Option<time::Date> = row.try_get("agreed_on")?;
+    let from: Option<time::Time> = row.try_get("agreed_from")?;
+    let until: Option<time::Time> = row.try_get("agreed_until")?;
+    Ok(on.map(|on| api::AgreedAppointment {
+        on: domain_day(on).iso(),
+        from: from.map(clock_time),
+        until: until.map(clock_time),
+    }))
+}
+
+/// `HH:MM`.
+fn clock_time(time: time::Time) -> String {
+    format!("{:02}:{:02}", time.hour(), time.minute())
+}
+
+/// A wall-clock time `HH:MM`, 00:00 to 23:59.
+fn parse_clock(text: &str) -> Option<time::Time> {
+    let (hour, minute) = text.split_once(':')?;
+    if hour.len() != 2 || minute.len() != 2 {
+        return None;
+    }
+    time::Time::from_hms(hour.parse().ok()?, minute.parse().ok()?, 0).ok()
+}
+
+/// A window agreed within the day, local wall-clock times.
+type Slot = (time::Time, time::Time);
+
+/// The window of an agreement: both times or neither, the end after the start.
+fn agreed_window(input: &api::AgreedInput) -> Result<Option<Slot>, ()> {
+    match (input.from.as_deref(), input.until.as_deref()) {
+        (None, None) => Ok(None),
+        (Some(from), Some(until)) => match (parse_clock(from), parse_clock(until)) {
+            (Some(from), Some(until)) if from < until => Ok(Some((from, until))),
+            _ => Err(()),
+        },
+        _ => Err(()),
+    }
 }
 
 fn count(row: &PgRow, column: &str) -> ApiResult<u32> {
@@ -463,7 +562,7 @@ pub async fn firm_streets(
                 COUNT(*) FILTER (WHERE j.state = 'failed') AS failed,
                 MIN(j.due_day) FILTER (WHERE j.state = 'placed') AS earliest_due
          FROM job j LEFT JOIN assignment a ON a.job_id = j.id
-         WHERE j.firm = $1
+         WHERE j.firm = $1 AND j.street IS NOT NULL
            AND (j.state = 'placed' OR (j.state IN ('submitted', 'failed', 'accepted', 'settled') AND j.ended_at > $2))
          GROUP BY j.postcode, j.street ORDER BY j.postcode, j.street",
     )
@@ -528,6 +627,7 @@ pub async fn firm_jobs(
     };
     let narrow = Narrow {
         id: None,
+        site_only: query.site_only.unwrap_or(false),
         postcode: query.postcode,
         street: query.street,
         state: query.state,
@@ -542,7 +642,12 @@ pub async fn firm_jobs(
     items.truncate(size);
     let next_cursor = match items.last().filter(|_| more) {
         Some(last) => {
-            let place = (&last.postcode, &last.street, &last.house_number, last.id);
+            let place = (
+                last.postcode.as_deref().unwrap_or_default(),
+                last.street.as_deref().unwrap_or_default(),
+                last.house_number.as_deref().unwrap_or_default(),
+                last.id,
+            );
             let bytes = serde_json::to_vec(&place).map_err(|_| Problem::internal())?;
             Some(URL_SAFE_NO_PAD.encode(bytes))
         }
@@ -867,11 +972,27 @@ pub async fn firm_assign(
             sentence: explain::assignment_in_the_past(),
         });
     }
+    // The window of an agreement with the customer; `None` inside when it has none.
+    let agreed = match &request.agreed {
+        None => None,
+        Some(input) => {
+            let window = agreed_window(input);
+            if window.is_err() {
+                faults.push(Fault {
+                    field: "/agreed".to_owned(),
+                    code: "window".to_owned(),
+                    sentence: explain::agreed_window(),
+                });
+            }
+            window.ok()
+        }
+    };
     let now = state.clock.now();
     let mut tx = tx::begin(&state.pool).await?;
     // A street means its placed jobs that nobody has begun.
     let rows = sqlx::query(
-        "SELECT j.id, j.state, j.job_type, j.catalog_version, j.not_before,
+        "SELECT j.id, j.reference, j.state, j.job_type, j.catalog_version, j.not_before, j.location_label,
+                j.agreed_on, j.agreed_from, j.agreed_until,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = j.id AND v.state = 'open') AS started
          FROM job j
          WHERE j.firm = $1
@@ -903,6 +1024,12 @@ pub async fn firm_assign(
         if assigned.contains(id) {
             continue;
         }
+        if row
+            .try_get::<Option<String>, _>("location_label")?
+            .is_some()
+        {
+            crate::site_authority::check(&state, &mut tx, *id, &who.firm).await?;
+        }
         assigned.push(*id);
         let mut fault = |code: &str, sentence: String| {
             faults.push(Fault {
@@ -914,6 +1041,16 @@ pub async fn firm_assign(
         if row.try_get::<String, _>("state")? != "placed" || row.try_get("started")? {
             fault("not-open", explain::assignment_not_open());
             continue;
+        }
+        let agreed_on: Option<time::Date> = row.try_get("agreed_on")?;
+        if let Some(agreed_on) = agreed_on
+            .map(domain_day)
+            .filter(|agreed_on| request.agreed.is_none() && *agreed_on != day)
+        {
+            fault(
+                "agreed-elsewhere",
+                explain::assignment_agreed_elsewhere(agreed_on),
+            );
         }
         let not_before: Option<String> = row.try_get("not_before")?;
         if let Some(first) = not_before
@@ -951,6 +1088,9 @@ pub async fn firm_assign(
     .bind(now)
     .execute(&mut *tx)
     .await?;
+    if let Some(window) = agreed {
+        agree(&state, &mut tx, &who, &rows, &assigned, day, window, now).await?;
+    }
     tx.commit().await?;
     tracing::info!(firm = who.firm, jobs = assigned.len(), "jobs assigned");
     Ok(Json(api::AssignmentResult {
@@ -959,6 +1099,83 @@ pub async fn firm_assign(
         day: day.iso(),
         assigned: u32::try_from(assigned.len()).unwrap_or(u32::MAX),
     }))
+}
+
+/// Records the day, and the window, agreed with the customer for each assigned job
+/// whose agreement changes, and tells the Auftraggeber: one `visit.scheduled` each.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the parts of the one transaction of an assignment"
+)]
+async fn agree(
+    state: &AppState,
+    tx: &mut PgConnection,
+    who: &FirmOffice,
+    rows: &[PgRow],
+    assigned: &[Uuid],
+    day: Date,
+    window: Option<Slot>,
+    now: OffsetDateTime,
+) -> ApiResult<()> {
+    let firm_name = state.firm_name(&who.firm);
+    let (from, until) = (window.map(|w| w.0), window.map(|w| w.1));
+    let mut events = Vec::new();
+    for row in rows {
+        let id: Uuid = row.try_get("id")?;
+        let before: (Option<time::Date>, Option<time::Time>, Option<time::Time>) = (
+            row.try_get("agreed_on")?,
+            row.try_get("agreed_from")?,
+            row.try_get("agreed_until")?,
+        );
+        if !assigned.contains(&id) || before == (Some(sql_date(day)), from, until) {
+            continue;
+        }
+        sqlx::query(
+            "UPDATE job SET agreed_on = $2, agreed_from = $3, agreed_until = $4, agreed_at = $5,
+                            agreed_by = $6
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(sql_date(day))
+        .bind(from)
+        .bind(until)
+        .bind(now)
+        .bind(who.link_id.to_string())
+        .execute(&mut *tx)
+        .await?;
+        let detail = json!({
+            "on": day.iso(),
+            "from": from.map(clock_time),
+            "until": until.map(clock_time),
+            "credential": who.link_id,
+        });
+        crate::visits::history(tx, id, now, JobState::Placed, HistoryCause::Agreed, &detail)
+            .await?;
+        let reference: String = row.try_get("reference")?;
+        let data = Appointment {
+            reference: &reference,
+            id: id.to_string(),
+            status: Status::Confirmed,
+            on: day,
+            window: window.map(|(from, until)| Window {
+                from: clock_time(from),
+                until: clock_time(until),
+            }),
+            performer: Some(&firm_name),
+            reason: None,
+            responsible: None,
+            extension: json!({ "job_id": id, "firm": who.firm }),
+        }
+        .document();
+        events.push(NewEvent {
+            job_id: Some(id),
+            kind: catalog::VISIT_SCHEDULED,
+            subject: reference,
+            data,
+        });
+    }
+    events::append(tx, &state.source(), now, &events).await?;
+    Ok(())
 }
 
 /// Takes jobs back from whoever they are assigned to, and ends a visit begun for one.

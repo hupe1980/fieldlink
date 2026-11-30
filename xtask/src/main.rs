@@ -38,39 +38,52 @@ use base64::Engine as _;
 
 mod akte;
 mod first_job;
+mod job_schema;
 mod photos;
 
 fn main() -> ExitCode {
     let root = repo_root();
     let result = match std::env::args().nth(1).as_deref() {
         Some("check-purity") => check_purity(
-            &root.join("crates/fieldlink/src"),
-            &root.join("crates/fieldlink/Cargo.toml"),
+            &root.join("crates/fieldlink-core/src"),
+            &root.join("crates/fieldlink-core/Cargo.toml"),
         ),
         Some("check-pointers") => check_pointers(&root, &tracked_files(&root)),
         Some("check-citations") => check_citations(
-            &[root.join("crates"), root.join("catalog")],
+            &[
+                root.join("crates"),
+                root.join("tools"),
+                root.join("catalog"),
+            ],
             &root.join("site/content/docs/sources.md"),
         ),
         Some("check-queries") => {
             check_queries(&[root.join("services"), root.join("crates/fieldlink-service")])
         }
         Some("check-event-literals") => check_event_literals(
-            &[root.join("crates"), root.join("services")],
-            &root.join("crates/fieldlink-service/src/events.rs"),
+            &[
+                root.join("crates"),
+                root.join("tools"),
+                root.join("services"),
+            ],
+            &catalogs(&root),
         ),
         Some("check-anrede") => check_anrede(&[
             root.join("crates"),
+            root.join("tools"),
             root.join("services"),
             root.join("web/src"),
         ]),
-        Some("check-event-data") => check_event_data(&root.join("schemas/events")),
+        Some("check-event-data") => check_event_data(&root.join("schemas/events/v1")),
         Some("check-person-view") => check_person_view(
             &root.join("services/fieldlinkd/openapi.json"),
             &root.join("services/fieldlinkd/schema.sql"),
         ),
         Some("sample-photos") => photos::write(&root.join("examples/musterstadt/fotos")),
         Some("measure") => measure(std::env::args().nth(2).as_deref()),
+        Some("job-schema") => {
+            job_schema::run(&root, std::env::args().nth(2).as_deref() == Some("--check"))
+        }
         Some("openapi") => {
             let check = std::env::args().nth(2).as_deref() == Some("--check");
             openapi(&root, check)
@@ -101,7 +114,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-purity|check-pointers|check-citations|check-queries|check-event-literals|check-event-data|check-anrede|check-person-view|check-pages|sample-photos|sample-akte [--markup|--test <dir>|--parity <dir>]|verifier-file [--check]|first-job [--budget <seconds>]|measure <request.json>|openapi [--check]>"
+                "usage: cargo xtask <check-purity|check-pointers|check-citations|check-queries|check-event-literals|check-event-data|check-anrede|check-person-view|check-pages|sample-photos|sample-akte [--markup|--test <dir>|--parity <dir>]|verifier-file [--check]|first-job [--budget <seconds>]|measure <request.json>|job-schema [--check]|openapi [--check]>"
             );
             return ExitCode::from(2);
         }
@@ -257,7 +270,7 @@ const EVENT_NAMESPACE: &str = "de.fieldlink.";
 
 /// Scans the code lines of every `.rs` file below `dirs` but `catalog`: an event
 /// type or a pattern of one is written out only in the catalogue.
-pub fn check_event_literals(dirs: &[PathBuf], catalog: &Path) -> Result<String, Vec<String>> {
+pub fn check_event_literals(dirs: &[PathBuf], catalogs: &[PathBuf]) -> Result<String, Vec<String>> {
     let mut files = Vec::new();
     for dir in dirs {
         collect(
@@ -266,7 +279,7 @@ pub fn check_event_literals(dirs: &[PathBuf], catalog: &Path) -> Result<String, 
             &mut files,
         );
     }
-    files.retain(|file| file != catalog);
+    files.retain(|file| !catalogs.contains(file));
     let mut problems = Vec::new();
     for f in &files {
         let Ok(text) = std::fs::read_to_string(f) else {
@@ -293,21 +306,37 @@ pub fn check_event_literals(dirs: &[PathBuf], catalog: &Path) -> Result<String, 
     }
 }
 
+/// Where event types are written out: the service's catalogue, and the published
+/// command's copy of the two types its receiver check reads.
+fn catalogs(root: &Path) -> [PathBuf; 2] {
+    [
+        root.join("crates/fieldlink-service/src/events/catalog.rs"),
+        root.join("crates/fieldlink/src/posting/types.rs"),
+    ]
+}
+
 /// What the `data` of each event type may hold, as paths of property names. A
 /// property is added here on purpose or not at all: events leave the deployment.
-const EVENT_DATA: [(&str, &[&str]); 15] = [
+const EVENT_DATA: [(&str, &[&str]); 16] = [
     (
         "de.fieldlink.job.created",
-        &["job_id", "job_type", "covered", "firm"],
+        &["job_id", "client_reference", "job_type", "covered", "firm"],
     ),
     (
         "de.fieldlink.job.placed",
-        &["job_id", "firm", "firm_name", "paket_id"],
+        &[
+            "job_id",
+            "client_reference",
+            "firm",
+            "firm_name",
+            "paket_id",
+        ],
     ),
     (
         "de.fieldlink.job.unplaced",
         &[
             "job_id",
+            "client_reference",
             "paket_id",
             "reason",
             "reason.code",
@@ -322,7 +351,6 @@ const EVENT_DATA: [(&str, &[&str]); 15] = [
             "visit_id",
             "attempt",
             "firm",
-            "firm_name",
             "result",
             "result.shape",
             "result.href",
@@ -341,6 +369,7 @@ const EVENT_DATA: [(&str, &[&str]); 15] = [
         "de.fieldlink.job.accepted",
         &[
             "job_id",
+            "client_reference",
             "accepted_on",
             "how",
             "how.code",
@@ -359,6 +388,7 @@ const EVENT_DATA: [(&str, &[&str]); 15] = [
         "de.fieldlink.job.returned",
         &[
             "job_id",
+            "client_reference",
             "notice_id",
             "defects",
             "defects.code",
@@ -392,6 +422,7 @@ const EVENT_DATA: [(&str, &[&str]); 15] = [
         "de.fieldlink.job.failed",
         &[
             "job_id",
+            "client_reference",
             "failed_visits",
             "outcome",
             "outcome.code",
@@ -413,16 +444,12 @@ const EVENT_DATA: [(&str, &[&str]); 15] = [
             "attempt",
             "attempts_allowed",
             "firm",
-            "firm_name",
             "outcome",
             "outcome.code",
             "outcome.label",
             "reason",
             "reason.code",
             "reason.label",
-            "responsible",
-            "responsible.code",
-            "responsible.label",
             "photo",
             "final",
             "ended_at",
@@ -444,6 +471,7 @@ const EVENT_DATA: [(&str, &[&str]); 15] = [
             "reason.label",
         ],
     ),
+    ("de.fieldlink.visit.scheduled", &["job_id", "firm"]),
     ("de.fieldlink.test.ping", &[]),
 ];
 
@@ -456,11 +484,7 @@ const EVENT_DATA_FORBIDDEN: [&str; 15] = [
 
 /// The properties that hold one of those words and are no such thing: a firm is no
 /// person.
-const EVENT_DATA_EXEMPT: [(&str, &str); 3] = [
-    ("de.fieldlink.job.placed", "firm_name"),
-    ("de.fieldlink.job.submitted", "firm_name"),
-    ("de.fieldlink.visit.failed", "firm_name"),
-];
+const EVENT_DATA_EXEMPT: [(&str, &str); 1] = [("de.fieldlink.job.placed", "firm_name")];
 
 /// The properties below `schema` as `(path, description)`, through objects and lists.
 fn schema_properties(schema: &serde_json::Value, prefix: &str, out: &mut Vec<(String, String)>) {
@@ -729,7 +753,7 @@ fn measure(path: Option<&str>) -> Result<String, Vec<String>> {
     let luma = base64::engine::general_purpose::STANDARD
         .decode(request["luma"].as_str().unwrap_or_default())
         .map_err(|_| fault("`luma` is base64"))?;
-    let answer = match fieldlink::photo::measure(&luma, side("width")?, side("height")?) {
+    let answer = match fieldlink_core::photo::measure(&luma, side("width")?, side("height")?) {
         Ok(measure) => serde_json::to_string(&measure),
         Err(refused) => serde_json::to_string(&serde_json::json!({ "refused": refused })),
     };
@@ -912,13 +936,14 @@ const IMPURE: [&str; 12] = [
 const FORBIDDEN_WORDS: [&str; 3] = ["unsafe", "f32", "f64"];
 
 /// Everything the domain crate may depend on: no binding, I/O, network or runtime crate.
-const ALLOWED_DEPENDENCIES: [&str; 8] = [
+const ALLOWED_DEPENDENCIES: [&str; 9] = [
     "serde",
     "serde_json",
     "toml",
     "time",
     "rust_decimal",
     "sha2",
+    "base64",
     // The sample's keyed hash: pure computation over its inputs.
     "hmac",
     // Signing from a seed and verifying, without default features: no random source.
@@ -1218,8 +1243,8 @@ mod tests {
     fn purity_guard_passes_the_real_crate() {
         let root = repo_root();
         let result = check_purity(
-            &root.join("crates/fieldlink/src"),
-            &root.join("crates/fieldlink/Cargo.toml"),
+            &root.join("crates/fieldlink-core/src"),
+            &root.join("crates/fieldlink-core/Cargo.toml"),
         );
         assert!(result.is_ok(), "{result:?}");
     }
@@ -1326,20 +1351,26 @@ mod tests {
     fn event_literals_guard_fails_on_its_fixture() {
         let dir = fixtures().join("event-literals");
         let problems =
-            check_event_literals(std::slice::from_ref(&dir), &dir.join("src/catalog.rs"))
+            check_event_literals(std::slice::from_ref(&dir), &[dir.join("src/catalog.rs")])
                 .unwrap_err();
         assert_eq!(problems.len(), 2, "{problems:#?}");
         assert!(problems[0].contains("bad.rs:4:") && problems[1].contains("bad.rs:6:"));
         // The catalogue itself is where the types are written.
-        assert!(check_event_literals(std::slice::from_ref(&dir), &dir.join("src/bad.rs")).is_ok());
+        assert!(
+            check_event_literals(std::slice::from_ref(&dir), &[dir.join("src/bad.rs")]).is_ok()
+        );
     }
 
     #[test]
     fn event_literals_guard_passes_the_workspace() {
         let root = repo_root();
         let result = check_event_literals(
-            &[root.join("crates"), root.join("services")],
-            &root.join("crates/fieldlink-service/src/events.rs"),
+            &[
+                root.join("crates"),
+                root.join("tools"),
+                root.join("services"),
+            ],
+            &catalogs(&root),
         );
         assert!(result.is_ok(), "{result:#?}");
     }
@@ -1402,12 +1433,12 @@ mod tests {
         }
         // An allowed property with a plain description is not flagged.
         assert!(!problems.iter().any(|p| p.contains("`job_id`")));
-        assert!(!problems.iter().any(|p| p.contains("`firm_name`")));
+        assert!(!problems.iter().any(|p| p.contains("`firm`")));
     }
 
     #[test]
     fn event_data_guard_passes_the_schemas() {
-        let result = check_event_data(&repo_root().join("schemas/events"));
+        let result = check_event_data(&repo_root().join("schemas/events/v1"));
         assert!(result.is_ok(), "{result:#?}");
     }
 
@@ -1426,6 +1457,7 @@ mod tests {
         let root = repo_root();
         let result = check_anrede(&[
             root.join("crates"),
+            root.join("tools"),
             root.join("services"),
             root.join("web/src"),
         ]);
@@ -1463,7 +1495,7 @@ mod tests {
                 "tree",
                 "-q",
                 "-p",
-                "fieldlink",
+                "fieldlink-core",
                 "-e",
                 "normal",
                 "--prefix",
@@ -1511,9 +1543,9 @@ mod tests {
     #[test]
     fn the_sample_bundle_is_valid_and_its_changed_copy_names_the_photo() {
         let (good, changed) = akte::sample_bundles(&repo_root()).unwrap();
-        let none = fieldlink::keys::Keys::none();
-        assert!(fieldlink::bundle::verify(&good, &none).valid);
-        let verdict = fieldlink::bundle::verify(&changed, &none);
+        let none = fieldlink_core::keys::Keys::none();
+        assert!(fieldlink_core::bundle::verify(&good, &none).valid);
+        let verdict = fieldlink_core::bundle::verify(&changed, &none);
         assert!(!verdict.valid);
         assert!(
             verdict.sentence.contains("photos/sha256-"),

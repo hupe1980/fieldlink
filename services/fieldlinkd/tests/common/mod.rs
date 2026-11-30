@@ -22,8 +22,21 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 pub const COORDINATOR: &str = "test-coordinator-token-0123456789abcdef";
-pub const SYSTEM: &str = "test-system-token-0123456789abcdefghij";
-pub const SUBSCRIBER: &str = "test-subscriber-token-0123456789abcdef";
+/// The client's system: an access token of the test issuer with scope
+/// `fieldlink:system`, `sub` `client-system`, valid until 2100.
+pub const SYSTEM: &str = "eyJhbGciOiJFZERTQSIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImZpZWxkbGluay10ZXN0In0.eyJpc3MiOiJodHRwczovL2lkcC5maWVsZGxpbmsudGVzdCIsImF1ZCI6ImZpZWxkbGluayIsInN1YiI6ImNsaWVudC1zeXN0ZW0iLCJzY29wZSI6ImZpZWxkbGluazpzeXN0ZW0iLCJleHAiOjQxMDI0NDQ4MDB9.xxxEhXs9zmQ0a8ia-9K-N7AEYhdODui4we8fBHDvb2j3qNJR-xUOzOSrfeC9W5CudAzDjnNi026lkgH41J-9CQ";
+/// A reader of events: scope `fieldlink:subscriber`, `sub` `event-reader`.
+pub const SUBSCRIBER: &str = "eyJhbGciOiJFZERTQSIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImZpZWxkbGluay10ZXN0In0.eyJpc3MiOiJodHRwczovL2lkcC5maWVsZGxpbmsudGVzdCIsImF1ZCI6ImZpZWxkbGluayIsInN1YiI6ImV2ZW50LXJlYWRlciIsInNjb3BlIjoiZmllbGRsaW5rOnN1YnNjcmliZXIiLCJleHAiOjQxMDI0NDQ4MDB9.LtiKQXj3N4nKqdyYzik8b6Bk1Qq_B6Xx5odfWTSnpmKGoXl3c6cSrDZ3MBdaIzNDuvwxe0pw-Wi9NBN0Sog_BQ";
+/// The test issuer's public key, which signed both.
+pub const JWKS: &str = r#"{"keys":[{"kty":"OKP","crv":"Ed25519","x":"pa4XTIhYXXL4aPiMeoLOffrbxlUV_i0Dctk6gX5_07o","kid":"fieldlink-test"}]}"#;
+
+/// The test issuer's key set as a file beside the directory `dir`, for
+/// `machines.jwks_file`.
+pub fn jwks_file(dir: &std::path::Path) -> PathBuf {
+    let path = PathBuf::from(format!("{}.jwks.json", dir.display()));
+    std::fs::write(&path, JWKS).unwrap();
+    path
+}
 /// The simulated start: Thursday 19 November 2026, 08:00 in Berlin.
 pub const START: &str = "2026-11-19T08:00:00+01:00";
 pub const PUBLIC_URL: &str = "https://fieldlink.test";
@@ -95,8 +108,12 @@ pub fn config(options: &Options, database_url: &str) -> Config {
     set("DATA_DIR", options.data_dir.to_str().unwrap());
     set("CATALOG_DIR", options.catalog_dir.to_str().unwrap());
     set("TOKENS_COORDINATOR", &hex(&digest(COORDINATOR)));
-    set("TOKENS_SYSTEM", &hex(&digest(SYSTEM)));
-    set("TOKENS_SUBSCRIBER", &hex(&digest(SUBSCRIBER)));
+    set("MACHINES_ISSUER", "https://idp.fieldlink.test");
+    set("MACHINES_AUDIENCE", "fieldlink");
+    set(
+        "MACHINES_JWKS_FILE",
+        jwks_file(&options.blob_dir).to_str().unwrap(),
+    );
     set("BLOB_DIR", options.blob_dir.to_str().unwrap());
     set("PUBLIC_URL", PUBLIC_URL);
     if !options.allow_hosts.is_empty() {
@@ -128,7 +145,7 @@ pub fn signing_key(blobs: &std::path::Path) -> PathBuf {
         let _ = std::fs::create_dir_all(path.parent().unwrap());
         // As `fieldlink akte keygen` writes it: 64 hex digits, mode 0600.
         let seed: [u8; 32] = std::array::from_fn(|n| u8::try_from(n).unwrap_or(0) ^ 0xa5);
-        std::fs::write(&path, format!("{}\n", fieldlink::keys::hex(&seed))).unwrap();
+        std::fs::write(&path, format!("{}\n", fieldlink_core::keys::hex(&seed))).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
@@ -468,7 +485,7 @@ impl Ctx {
 
     /// Gives jobs to a Monteur for a day, as the firm's workspace stores it.
     pub async fn assign(&self, monteur: Uuid, jobs: &[Uuid], day: &str) {
-        let day = fieldlinkd::state::sql_date(fieldlink::Date::parse(day).unwrap());
+        let day = fieldlinkd::state::sql_date(fieldlink_core::Date::parse(day).unwrap());
         sqlx::query(
             "INSERT INTO assignment (job_id, monteur_id, day, assigned_at)
              SELECT job_id, $2, $3, $4 FROM unnest($1::uuid[]) AS job_id
@@ -691,6 +708,8 @@ impl Ctx {
     pub async fn count(&self, table: &'static str) -> i64 {
         let query = match table {
             "job" => "SELECT COUNT(*) FROM job",
+            "result" => "SELECT COUNT(*) FROM result",
+            "catalog_version" => "SELECT COUNT(*) FROM catalog_version",
             "paket" => "SELECT COUNT(*) FROM paket",
             "event" => "SELECT COUNT(*) FROM event",
             "job_history" => "SELECT COUNT(*) FROM job_history",

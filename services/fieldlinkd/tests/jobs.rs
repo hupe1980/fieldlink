@@ -646,9 +646,13 @@ async fn a_cancelled_job_leaves_its_paket_and_events_come_in_order() {
         attributes,
         [
             "data",
+            "datacategory",
+            "dataclassification",
             "datacontenttype",
+            "dataregulation",
             "dataschema",
             "id",
+            "partitionkey",
             "sequence",
             "source",
             "specversion",
@@ -663,9 +667,14 @@ async fn a_cancelled_job_leaves_its_paket_and_events_come_in_order() {
         last["source"],
         "urn:fieldlink:fieldlinkd:tenant:stadtwerke-musterstadt"
     );
-    // No event carries a person's words: the reason is read from the job's history.
-    assert_eq!(last["data"], json!({ "job_id": last["data"]["job_id"] }));
-    let job = last["data"]["job_id"].as_str().unwrap();
+    // No event carries a person's words: the reason is a fixed label, and the
+    // coordinator's own is read from the job's history.
+    assert_eq!(last["data"]["status"], "cancelled");
+    assert_eq!(last["data"]["reason"], "Vom Auftraggeber storniert");
+    assert!(!last.to_string().contains("Zähler schon getauscht"));
+    let job = last["data"]["extensions"]["de.fieldlink"]["job_id"]
+        .as_str()
+        .unwrap();
     let page = ctx.get(&format!("/api/v1/jobs/{job}")).await;
     let cancelled = page["history"].as_array().unwrap().last().unwrap();
     assert_eq!(

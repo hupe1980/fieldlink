@@ -5,8 +5,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use fieldlink::DeliveryError;
-use fieldlink::subscription::PauseReason;
+use fieldlink_core::DeliveryError;
+use fieldlink_core::subscription::PauseReason;
 use fieldlink_service::events::{self, StoredEvent, catalog};
 use fieldlink_service::{outbound, tx, webhooks};
 use sqlx::{PgConnection, Row as _};

@@ -128,6 +128,21 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { level: 1, name: "Eure Aufträge" })).toBeVisible();
     await shot("firm-workspace");
 
+    // The office gives a street to Jonas Keller and states the window agreed with the household.
+    const street = page.getByRole("table", { name: "Straßen" }).getByRole("link").filter({ hasNotText: "Hauptstraße" }).first();
+    const href = await street.getAttribute("href");
+    await page.goto(`${href}?zuteilen=strasse`);
+    const sheet = page.getByRole("dialog", { name: /zuteilen$/ });
+    await sheet.getByRole("button", { name: /Wer\?/ }).click();
+    await page.getByRole("option", { name: /^Jonas Keller/ }).click();
+    await sheet.getByRole("checkbox", { name: "Mit dem Kunden vereinbart" }).check({ force: true });
+    await sheet.getByLabel("von").fill("08:00");
+    await sheet.getByLabel("bis").fill("10:00");
+    // Focus leaves the time field, as after a click elsewhere in the sheet.
+    await sheet.getByRole("heading").click();
+    await shot("firm-assign");
+    await page.keyboard.press("Escape");
+
     // The coordinator's page of the job, at the visit and what it recorded.
     await page.goto("/desk/auftraege?state=submitted");
     await page.getByRole("row").nth(1).click();

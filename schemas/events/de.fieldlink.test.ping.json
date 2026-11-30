@@ -1,9 +1,0 @@
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://fieldlink.dev/schemas/events/de.fieldlink.test.ping.json",
-  "title": "A test event",
-  "description": "Reserved for the test of a subscription: it records nothing and is never written to the event table.",
-  "type": "object",
-  "properties": {},
-  "required": []
-}

@@ -94,7 +94,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
           {offer.auftraggeber.name}
         </p>
         <h1 tabIndex={-1}>{title}</h1>
-        <p className="sub">{t("offer.sub", { postcodes: formatPostcodes(paket.postcodes), due })}</p>
+        <p className="sub">{paket.postcodes.length ? t("offer.sub", { postcodes: formatPostcodes(paket.postcodes), due }) : t("offer.dueBy", { date: due })}</p>
 
         {offer.state === "taken" ? (
           <p className="outcome yes" id="offer-outcome" tabIndex={-1}>
@@ -133,7 +133,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
 
         {offer.state === "offered" ? (
           <>
-            <section className="part" aria-labelledby="offer-where">
+            {streets.length > 0 ? <section className="part" aria-labelledby="offer-where">
               <h2 id="offer-where">{t("offer.where")}</h2>
               <ul className="streets" id="offer-streets" tabIndex={-1}>
                 {streets.map((street) => (
@@ -156,7 +156,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
                   {t("offer.allStreets", { count: paket.streets.length })}
                 </Button>
               ) : null}
-            </section>
+            </section> : null}
 
             <div className="decline">
               <Button variant="quiet" onClick={() => setSheet("decline")}>
@@ -168,7 +168,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
 
         {offer.state === "taken" && offer.jobs ? (
           <>
-            <p className="soft mt-5 mb-0">{t("offer.takenLead")}</p>
+            {paket.streets.length > 0 ? <p className="soft mt-5 mb-0">{t("offer.takenLead")}</p> : null}
             {later ? <later.TakenJobs jobs={offer.jobs} /> : null}
           </>
         ) : null}

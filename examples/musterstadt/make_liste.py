@@ -144,7 +144,11 @@ def main():
     table = [HEADERS] + rows()
     write_csv(here / "liste.csv", table)
     write_xlsx(here / "liste.xlsx", table)
-    print(f"wrote {len(table) - 1} rows to liste.csv and liste.xlsx")
+    mixed = here.parent / "field-work"
+    typed = [HEADERS + ["Auftragstyp"]] + [row + ["zaehlerwechsel"] for row in table[1:]]
+    write_csv(mixed / "liste.csv", typed)
+    write_xlsx(mixed / "liste.xlsx", typed)
+    print(f"wrote {len(table) - 1} rows to both sample directories")
 
 
 if __name__ == "__main__":

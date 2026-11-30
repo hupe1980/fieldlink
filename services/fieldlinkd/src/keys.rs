@@ -5,7 +5,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use fieldlink::keys::{base64url, fingerprint};
+use fieldlink_core::keys::{base64url, fingerprint};
 
 use crate::api;
 use crate::state::AppState;

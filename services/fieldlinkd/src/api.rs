@@ -4,8 +4,8 @@
 use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::request::Parts;
-use fieldlink::explain;
-use fieldlink::limits::MAX_REQUEST_BYTES;
+use fieldlink_core::explain;
+use fieldlink_core::limits::MAX_REQUEST_BYTES;
 use fieldlink_service::{Problem as Refusal, ProblemCode as RefusalCode};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -245,23 +245,24 @@ pub struct Health {
 
 /// Where the work is done.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Site {
-    /// The street, without the house number; 1 to 120 characters.
+    /// The street, without the house number. The profile sets its length limit.
     pub street: String,
     /// The house number; 1 to 20 characters.
     pub house_number: String,
     /// What follows the house number.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schema(nullable = false)]
     pub addition: Option<String>,
     /// Exactly five digits.
     pub postcode: String,
-    /// The town; 1 to 120 characters.
+    /// The town. The profile sets its length limit.
     pub town: String,
 }
 
 /// The customer at the site.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Customer {
     /// The name; 1 to 200 characters.
     pub name: String,
@@ -269,6 +270,7 @@ pub struct Customer {
 
 /// The device the job is about.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Device {
     /// The serial a scan is compared with.
     pub serial: String,
@@ -287,6 +289,7 @@ pub enum Unit {
 
 /// One register of the device.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Register {
     /// 1 to 20 digits and `. : * -`, such as the OBIS code `1.8.1`.
     pub code: String,
@@ -310,6 +313,7 @@ pub struct Register {
     "registers": [{ "code": "1.8.1", "unit": "kWh" }, { "code": "1.8.2", "unit": "kWh" }],
     "facts": []
 }))]
+#[serde(deny_unknown_fields)]
 pub struct JobDocument {
     /// A job type of the catalogue.
     #[serde(rename = "type")]
@@ -319,29 +323,32 @@ pub struct JobDocument {
     pub reference: String,
     /// The client's asset identifiers: opaque, at most 20.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schema(nullable = false)]
     pub assets: Option<Vec<String>>,
     /// The earliest moment: `YYYY-MM-DD` or an RFC 3339 instant.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schema(nullable = false)]
     pub not_before: Option<String>,
     /// The moment by which the work must be done: `YYYY-MM-DD` or an RFC 3339 instant.
     pub due: String,
     /// Where the work is done.
-    pub site: Site,
-    /// The customer.
-    pub customer: Customer,
-    /// The device, where the job type compares a scan with its serial.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
+    pub site: Option<Site>,
+    /// The operator-issued reference for a job at a registered site.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub site_ref: Option<String>,
+    /// The customer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub customer: Option<Customer>,
+    /// The device, where the job type compares a scan with its serial.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub device: Option<Device>,
     /// The registers; without any, the job type's own registers are taken.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schema(nullable = false)]
     pub registers: Option<Vec<Register>>,
     /// Facts of the visit the job type names.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schema(nullable = false)]
     pub facts: Option<Vec<String>>,
 }
 
@@ -384,6 +391,7 @@ pub enum Field {
     NotBefore,
     Due,
     Asset,
+    SiteRef,
 }
 
 /// What a column is mapped to: a field, or `ignore`.
@@ -405,6 +413,7 @@ pub enum MappingChoice {
     NotBefore,
     Due,
     Asset,
+    SiteRef,
     /// The user chose not to use the column.
     Ignore,
 }
@@ -615,17 +624,18 @@ pub struct RowResult {
     pub reference: Option<String>,
     /// What became of it.
     pub outcome: Outcome,
-    /// Whether a framework covers its postcode.
+    /// Whether an eligible routing scope covers the job.
     pub covered: bool,
     /// What is wrong.
     pub faults: Vec<RowFault>,
 }
 
-/// Jobs in one postcode no framework covers.
+/// Unrouted jobs grouped by postcode or site-routing refusal.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct UncoveredPostcode {
-    /// The postcode.
-    pub postcode: String,
+    /// The postcode for postal jobs, absent for site reference routing.
+    #[schema(required = true)]
+    pub postcode: Option<String>,
     /// The number of ready or created jobs in it.
     pub count: usize,
     /// „Kein Rahmenvertrag deckt 48231 ab."
@@ -712,15 +722,20 @@ pub struct JobListItem {
     /// The German label of the state.
     pub state_label: String,
     /// The street.
-    pub street: String,
+    #[schema(required = true)]
+    pub street: Option<String>,
     /// The house number.
-    pub house_number: String,
+    #[schema(required = true)]
+    pub house_number: Option<String>,
     /// The postcode.
-    pub postcode: String,
+    #[schema(required = true)]
+    pub postcode: Option<String>,
     /// The town.
-    pub town: String,
+    #[schema(required = true)]
+    pub town: Option<String>,
     /// The customer's name.
-    pub customer_name: String,
+    #[schema(required = true)]
+    pub customer_name: Option<String>,
     /// The device's serial.
     #[schema(required = true)]
     pub serial: Option<String>,
@@ -746,6 +761,9 @@ pub struct JobListItem {
     pub accept_by: Option<String>,
     /// Whether a person is asked to look at the job: a kept photo or the sample.
     pub marked: bool,
+    /// The approved location label of a site-reference job.
+    #[schema(required = true)]
+    pub location_label: Option<String>,
 }
 
 /// A page of jobs.
@@ -840,8 +858,9 @@ pub struct HistoryEntry {
     pub to: String,
     /// What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,
     /// `mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,
-    /// `visit-abandoned`, `flag-seen`. A failed visit and an acknowledgement leave
-    /// the state as it was.
+    /// `visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,
+    /// `line-objected`, `agreed`. A failed visit, an acknowledgement, an objection to
+    /// a line and an agreed day leave the state as it was.
     pub cause: String,
     /// The German label of the cause.
     pub label: String,
@@ -865,6 +884,9 @@ pub struct Job {
     /// The earliest moment, as the document states it.
     #[schema(required = true)]
     pub not_before: Option<String>,
+    /// The day the firm agreed with the customer.
+    #[schema(required = true)]
+    pub agreed: Option<AgreedAppointment>,
     /// When the job arrived, RFC 3339.
     pub created_at: String,
     /// Every change of state, oldest first.
@@ -1261,22 +1283,24 @@ fn event_example() -> Value {
         "time": "2026-11-19T07:05:00Z",
         "subject": "PM-4711",
         "datacontenttype": "application/json",
-        "dataschema": format!(
-            "{}{}.json",
-            fieldlink_service::events::SCHEMA_BASE,
+        "dataschema": fieldlink_service::events::own_schema(
             fieldlink_service::events::catalog::JOB_PLACED
         ),
+        "dataclassification": "confidential",
+        "dataregulation": "GDPR",
+        "datacategory": "standard",
         "sequence": "2",
+        "partitionkey": "PM-4711",
         "data": {
-            "job_id": "01938f2e-0000-7000-8000-000000000001", "firm": "elektro-meier",
+            "job_id": "01938f2e-0000-7000-8000-000000000001", "client_reference": "PM-4711",
+            "firm": "elektro-meier",
             "firm_name": "Elektro Meier GmbH", "paket_id": "01938f2e-0000-7000-8000-000000000002"
         }
     })
 }
 
-/// A recorded change as a CloudEvents 1.0 envelope in structured-mode JSON. Types
-/// are never renamed and a field is never removed or retyped; fields may be added,
-/// so a subscriber ignores what it does not know.
+/// A recorded change as a CloudEvents 1.0 envelope in structured-mode JSON. Route on
+/// `dataschema`; correlate on `data.client_reference`.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[schema(example = event_example)]
 pub struct Event {
@@ -1295,13 +1319,28 @@ pub struct Event {
     pub subject: String,
     /// `application/json`.
     pub datacontenttype: String,
-    /// Where the JSON Schema of this type's `data` is published.
+    /// The schema of `data`: a role contract's URI (`urn:open-utility-stack:appointment:1`
+    /// for a visit fact), or fieldlink's own under `https://fieldlink.dev/schemas/events/v1/`.
     pub dataschema: String,
+    /// `confidential`, or `public` for the test event.
+    pub dataclassification: String,
+    /// `GDPR` when the data is about a household's order or a firm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub dataregulation: Option<String>,
+    /// `standard` with `dataregulation`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub datacategory: Option<String>,
     /// For a job event: its position among the job's events, from `1` without a
     /// gap, as the CloudEvents `sequence` extension writes it, a string.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub sequence: Option<String>,
+    /// For a job event: the client's reference, so a broker keeps a job's events in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub partitionkey: Option<String>,
     /// The data of the type. It never holds an address, a customer's name or a serial.
     #[schema(value_type = EventData)]
     pub data: Value,
@@ -1357,24 +1396,34 @@ pub struct PaketPublic {
 /// A job of a Paket the firm has taken.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct OfferJob {
+    /// The client’s reference on the placed job.
+    pub reference: String,
     /// The street.
-    pub street: String,
+    #[schema(required = true)]
+    pub street: Option<String>,
     /// The house number.
-    pub house_number: String,
+    #[schema(required = true)]
+    pub house_number: Option<String>,
     /// What follows the house number.
     #[schema(required = true)]
     pub addition: Option<String>,
     /// The postcode.
-    pub postcode: String,
+    #[schema(required = true)]
+    pub postcode: Option<String>,
     /// The town.
-    pub town: String,
+    #[schema(required = true)]
+    pub town: Option<String>,
     /// The customer's name.
-    pub customer_name: String,
+    #[schema(required = true)]
+    pub customer_name: Option<String>,
     /// The device's serial.
     #[schema(required = true)]
     pub serial: Option<String>,
     /// The moment by which the work must be done.
     pub due: String,
+    /// The approved location label of a site-reference job.
+    #[schema(required = true)]
+    pub location_label: Option<String>,
 }
 
 /// The state of an offer.
@@ -1812,6 +1861,10 @@ pub struct ChoiceView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum RecordedKind {
+    /// A reviewed device record in canonical base64.
+    Opaque,
+    /// A short catalogue-defined text value.
+    Text,
     /// A scanned or typed code.
     Scan,
     /// A reading per register.
@@ -1826,6 +1879,9 @@ pub enum RecordedKind {
 /// one of its kind is set.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CaptureView {
+    /// The short text for a text capture. Device record bytes travel in the receiver result.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     /// The step's id.
     pub step: String,
     /// The step's German label.
@@ -2250,6 +2306,8 @@ pub struct FirmAssignment {
 /// A job as a firm's workspace shows it.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct FirmJob {
+    /// The client’s reference on the placed job.
+    pub reference: String,
     /// The job.
     pub id: Uuid,
     /// The job type.
@@ -2257,18 +2315,23 @@ pub struct FirmJob {
     /// The job type's German name.
     pub job_type_name: String,
     /// The street.
-    pub street: String,
+    #[schema(required = true)]
+    pub street: Option<String>,
     /// The house number.
-    pub house_number: String,
+    #[schema(required = true)]
+    pub house_number: Option<String>,
     /// What follows the house number.
     #[schema(required = true)]
     pub addition: Option<String>,
     /// The postcode.
-    pub postcode: String,
+    #[schema(required = true)]
+    pub postcode: Option<String>,
     /// The town.
-    pub town: String,
+    #[schema(required = true)]
+    pub town: Option<String>,
     /// The customer's name.
-    pub customer_name: String,
+    #[schema(required = true)]
+    pub customer_name: Option<String>,
     /// The device's serial.
     #[schema(required = true)]
     pub serial: Option<String>,
@@ -2288,12 +2351,18 @@ pub struct FirmJob {
     /// Who does it and when.
     #[schema(required = true)]
     pub assignment: Option<FirmAssignment>,
+    /// The day agreed with the customer.
+    #[schema(required = true)]
+    pub agreed: Option<AgreedAppointment>,
     /// The accepted-job line, expected or later; `null` before the submission.
     #[schema(required = true)]
     pub line: Option<MoneyLine>,
     /// What to do again, while placed after a return.
     #[schema(required = true)]
     pub rework: Option<Rework>,
+    /// The approved location label of a site-reference job.
+    #[schema(required = true)]
+    pub location_label: Option<String>,
 }
 
 /// A page of a firm's jobs.
@@ -2312,6 +2381,8 @@ pub struct FirmJobList {
 #[into_params(parameter_in = Query)]
 #[serde(deny_unknown_fields)]
 pub struct FirmJobQuery {
+    /// Only jobs routed by an operator-approved site reference.
+    pub site_only: Option<bool>,
     /// Only jobs of this postcode.
     pub postcode: Option<String>,
     /// Only jobs of this street, as it is written.
@@ -2449,6 +2520,35 @@ pub struct AssignmentInput {
     /// Every open or assigned job of this street without an open visit.
     #[schema(required = true)]
     pub street: Option<StreetRef>,
+    /// Set when the day is agreed with the customer for every job of the request: the
+    /// Auftraggeber is told. Without it, the day stays the firm's own plan.
+    #[serde(default)]
+    pub agreed: Option<AgreedInput>,
+}
+
+/// The window agreed within the day, both times or neither.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AgreedInput {
+    /// Its start, `HH:MM` in Europe/Berlin.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// Its end, `HH:MM`, after the start.
+    #[serde(default)]
+    pub until: Option<String>,
+}
+
+/// The day a firm agreed with the customer.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AgreedAppointment {
+    /// The day, `YYYY-MM-DD`.
+    pub on: String,
+    /// The window's start, `HH:MM` in Europe/Berlin; `null` for the whole day.
+    #[schema(required = true)]
+    pub from: Option<String>,
+    /// The window's end, `HH:MM`.
+    #[schema(required = true)]
+    pub until: Option<String>,
 }
 
 /// What an assignment did.
@@ -2622,7 +2722,8 @@ pub struct EinsatzJob {
     /// /api/v1/einsatz/catalogs/{version}` gives its files.
     pub catalog_version: String,
     /// The customer's name.
-    pub customer_name: String,
+    #[schema(required = true)]
+    pub customer_name: Option<String>,
     /// The device's serial.
     #[schema(required = true)]
     pub serial: Option<String>,
@@ -2647,24 +2748,33 @@ pub struct EinsatzJob {
     /// What to do again, after a return.
     #[schema(required = true)]
     pub rework: Option<Rework>,
+    /// The opaque job reference the firm operates under.
+    pub reference: String,
 }
 
 /// A building with its jobs.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct EinsatzBuilding {
     /// The street.
-    pub street: String,
+    #[schema(required = true)]
+    pub street: Option<String>,
     /// The house number.
-    pub house_number: String,
+    #[schema(required = true)]
+    pub house_number: Option<String>,
     /// What follows the house number.
     #[schema(required = true)]
     pub addition: Option<String>,
     /// The postcode.
-    pub postcode: String,
+    #[schema(required = true)]
+    pub postcode: Option<String>,
     /// The town.
-    pub town: String,
+    #[schema(required = true)]
+    pub town: Option<String>,
     /// The jobs of the building.
     pub jobs: Vec<EinsatzJob>,
+    /// The approved location label of a site-reference job.
+    #[schema(required = true)]
+    pub location_label: Option<String>,
 }
 
 /// A Monteur's day.
@@ -2716,6 +2826,10 @@ pub enum CaptureFact {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CaptureKind {
+    /// A reviewed device record in canonical base64.
+    Opaque,
+    /// A short catalogue-defined text value.
+    Text,
     /// A scanned code.
     Scan,
     /// A reading per register.
@@ -2777,6 +2891,18 @@ pub enum CaptureFills {
     /// The state of the seals.
     #[serde(rename = "seals")]
     Seals,
+    /// A completion code selected by the worker.
+    #[serde(rename = "data.outcome_code")]
+    OutcomeCode,
+    /// A reference to the completed test.
+    #[serde(rename = "data.test_reference")]
+    TestReference,
+    /// An enrolled device's opaque commissioning record.
+    #[serde(rename = "data.record_b64")]
+    Record,
+    /// A named observation shared with the receiver.
+    #[serde(rename = "data.observations")]
+    Observation,
 }
 
 /// One thing a Monteur records, as the domain crate writes a capture: beside `id`,
@@ -2861,16 +2987,20 @@ pub struct EinsatzJobDetail {
     #[serde(flatten)]
     pub job: EinsatzJob,
     /// The street.
-    pub street: String,
+    #[schema(required = true)]
+    pub street: Option<String>,
     /// The house number.
-    pub house_number: String,
+    #[schema(required = true)]
+    pub house_number: Option<String>,
     /// What follows the house number.
     #[schema(required = true)]
     pub addition: Option<String>,
     /// The postcode.
-    pub postcode: String,
+    #[schema(required = true)]
+    pub postcode: Option<String>,
     /// The town.
-    pub town: String,
+    #[schema(required = true)]
+    pub town: Option<String>,
     /// The registers a reading is taken for, in the order they are asked.
     pub registers: Vec<Register>,
     /// The visit facts the job states.
@@ -2881,6 +3011,11 @@ pub struct EinsatzJobDetail {
     pub steps: Vec<Step>,
     /// The photos of his open visit, the newest upload of each capture last.
     pub photos: Vec<Photo>,
+    /// The approved location label of a site-reference job.
+    #[schema(required = true)]
+    pub location_label: Option<String>,
+    /// The terminal visit outcomes allowed by this job profile.
+    pub allowed_outcomes: Vec<OutcomeCode>,
 }
 
 /// One file of a catalogue.
@@ -2950,6 +3085,16 @@ pub struct KeepInput {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum CaptureInput {
+    /// A reviewed device record in canonical base64.
+    Opaque {
+        /// The captured value.
+        value: String,
+    },
+    /// A short catalogue-defined text value.
+    Text {
+        /// The captured value.
+        value: String,
+    },
     /// A scanned or typed code.
     Scan {
         /// The content as it was read, at most 4,096 bytes.
@@ -3320,11 +3465,14 @@ pub struct AcceptanceItem {
     /// The job type's German name.
     pub job_type_label: String,
     /// The postcode.
-    pub postcode: String,
+    #[schema(required = true)]
+    pub postcode: Option<String>,
     /// The street.
-    pub street: String,
+    #[schema(required = true)]
+    pub street: Option<String>,
     /// The house number.
-    pub house_number: String,
+    #[schema(required = true)]
+    pub house_number: Option<String>,
     /// The firm's id.
     pub firm: String,
     /// The firm's name.
@@ -3339,6 +3487,9 @@ pub struct AcceptanceItem {
     pub marks: Vec<Mark>,
     /// How often it was returned.
     pub returns: u32,
+    /// The approved location label of a site-reference job.
+    #[schema(required = true)]
+    pub location_label: Option<String>,
 }
 
 /// A page of jobs waiting for acceptance: marked first, then by acceptance date and

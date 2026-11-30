@@ -21,7 +21,7 @@ document sent over the interface. Nothing is stored before the commit.
 From the terminal, against a service [in development mode](@/docs/running.md):
 
 ```sh
-fieldlink job import examples/musterstadt/liste.csv --server http://127.0.0.1:8080 --dry-run
+fieldlink job import examples/field-work/liste.csv --server http://127.0.0.1:8080 --dry-run
 ```
 
 ```text

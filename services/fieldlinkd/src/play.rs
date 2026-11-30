@@ -459,9 +459,9 @@ pub async fn dev_play(
         .fetch_optional(&mut *conn)
         .await?
         .ok_or_else(Problem::internal)?;
-        let week = fieldlink::week::Week::of(domain_day(row.try_get("week_from")?));
+        let week = fieldlink_core::week::Week::of(domain_day(row.try_get("week_from")?));
         let count = row.try_get::<i32, _>("line_count")?;
-        let total = fieldlink::money::Cents::new(row.try_get("total_cents")?)
+        let total = fieldlink_core::money::Cents::new(row.try_get("total_cents")?)
             .ok_or_else(Problem::internal)?;
         let posten = if count == 1 {
             "1 Posten".to_owned()

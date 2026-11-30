@@ -1,0 +1,53 @@
+[test.complete-visit]
+job    = "zaehlerwechsel"
+ask    = "complete"
+facts  = { device = { serial = "1ESY1160123456" }, registers = [{ code = "1.8.1", unit = "kWh" }, { code = "1.8.2", unit = "kWh" }] }
+expect = { complete = true }
+
+  [test.complete-visit.evidence]
+  old-serial  = { scan = "1ESY1160123456" }
+  old-reading = { reading = { "1.8.1" = "45210.5", "1.8.2" = "1200" } }
+  old-photo   = { photo = { digest = "sha256:aa", findings = { sharp = true } } }
+  new-serial  = { scan = "1ESY1160777001" }
+  new-reading = { reading = { "1.8.1" = "0", "1.8.2" = "0" } }
+  new-photo   = { photo = { digest = "sha256:bb", findings = { sharp = true } } }
+  marks       = { choice = "intact" }
+
+[test.repaired]
+job = "telco-repair"
+ask = "complete"
+facts = {}
+expect = { complete = true }
+
+[test.repaired.evidence]
+diagnosis = { choice = "service-restored" }
+test-id = { text = "ONT-T-01" }
+
+[test.commissioned]
+job = "hems-commissioning"
+ask = "complete"
+facts = {}
+expect = { complete = true }
+
+[test.commissioned.evidence]
+device-record = { opaque = "eyJwYXlsb2FkX2I2NCI6ImV5SjFibWwwSWpvaVJFVk5UeTFJUlUxVExUQXlJaXdpYzNSaGRHVWlPaUpqYjIxdGFYTnphVzl1WldRaUxDSmpiM1Z1ZEdWeUlqb3pmUT09Iiwic2lnbmF0dXJlX2I2NCI6IlZVME5tUnl4SjNFY0hlckVXYS9iakxScjFWYzlnNHFPTW80YWVKd0dpdFV5Nmk2UjVsRXAvcTRETmJTV2huMGhFRUZqZW5TVldlOEpUZzMvcU1xYUJnPT0ifQ0K" }
+
+[test.incomplete-record]
+job = "hems-commissioning"
+ask = "complete"
+facts = {}
+expect = { complete = false, because = ["commissioning/device-record: check-failed"] }
+
+[test.incomplete-record.evidence]
+device-record = { opaque = "ew==" }
+
+[test.inspected]
+job = "site-inspection"
+ask = "complete"
+facts = {}
+expect = { complete = true }
+
+[test.inspected.evidence]
+condition = { choice = "needs-repair" }
+inspection-reference = { text = "B-14" }
+internal-reference = { text = "intern-7" }

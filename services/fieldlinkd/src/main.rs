@@ -75,6 +75,11 @@ fn serve(config: Option<PathBuf>) -> ExitCode {
 }
 
 async fn run(config: Config) -> Result<(), String> {
+    // A tool without a declared level is a fault of the build, never left out quietly.
+    let faults = fieldlinkd::mcp::faults(&fieldlinkd::openapi());
+    if !faults.is_empty() {
+        return Err(format!("the agent surface: {}", faults.join("; ")));
+    }
     let listen = config.listen;
     let state = fieldlinkd::start(config)
         .await

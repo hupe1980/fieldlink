@@ -706,6 +706,6 @@ async fn money_and_acceptance_rows_are_insert_only_for_every_role() {
             .fetch_one(&ctx.pool)
             .await
             .unwrap();
-    assert_ne!(fieldlink::settle::digest(document.as_bytes()), digest);
+    assert_ne!(fieldlink_core::settle::digest(document.as_bytes()), digest);
     ctx.close().await;
 }

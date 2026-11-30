@@ -8,6 +8,10 @@ group = "Start"
 head_title = "Getting started with fieldlink"
 +++
 
+fieldlink is in pre-release development. The sample firms and orders are fictional.
+The mixed catalogue includes meter exchange, fibre repair, energy-system commissioning
+and site inspection. Check all four with `fieldlink catalog check catalog/example-field-work`.
+
 Nothing to install? Open the **[playground](@/playground.md)**: the same code,
 compiled to WebAssembly, with the sample job type ready to edit.
 
@@ -22,7 +26,7 @@ the `fieldlink` binary from it:
 ```text
 git clone https://github.com/hupe1980/fieldlink
 cd fieldlink
-cargo install --path crates/fieldlink-cli
+cargo install --path crates/fieldlink
 ```
 
 Every command below runs from the repository root. What `fieldlink` prints is
@@ -133,6 +137,20 @@ in [development mode](@/docs/running.md#development-mode): the sample Stadtwerk
 with one contracted firm, a clock that starts on 19 November 2026, and an outbox
 instead of a mail server. Open <http://127.0.0.1:8080/dev>.
 
+The default development catalogue includes postal work and unattended sites.
+Open the mixed examples under `examples/field-work`. Each JSON file is one job.
+For example, submit a repair to a running development instance:
+
+```sh
+TOKEN=$(curl -fsS 'http://127.0.0.1:8080/api/v1/dev/session?role=coordinator' | jq -r .token)
+jq -s '{documents: .}' examples/field-work/telco-repair.json |
+  curl --fail-with-body -sS -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8080/api/v1/jobs
+```
+
+If another local service occupies the default PostgreSQL port, set
+`FIELDLINK_POSTGRES_PORT` to an unused port for both `just dev` and `just test-db`.
+
 The page, „Der Weg eines Auftrags“, walks one list in ten steps. Each button uses
 the public interface and then shows the `curl` and `fieldlink` commands that do
 the same.
@@ -170,7 +188,7 @@ the same.
 The same road from a second terminal, with the service running:
 
 ```sh
-fieldlink job import examples/musterstadt/liste.csv --server http://127.0.0.1:8080
+fieldlink job import examples/field-work/liste.csv --server http://127.0.0.1:8080
 ```
 
 ```text

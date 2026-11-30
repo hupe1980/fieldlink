@@ -145,6 +145,8 @@ pub struct AuthState {
     pub refuse_plain: bool,
     /// Where link keys are looked up; without it no link key is a credential.
     pub links: Option<Arc<dyn LinkLookup>>,
+    /// The issuer whose access tokens admit machine callers.
+    pub machines: Option<crate::machines::Machines>,
 }
 
 impl fmt::Debug for AuthState {
@@ -153,6 +155,7 @@ impl fmt::Debug for AuthState {
             .field("tokens", &self.tokens)
             .field("refuse_plain", &self.refuse_plain)
             .field("links", &self.links.is_some())
+            .field("machines", &self.machines)
             .finish()
     }
 }
@@ -192,12 +195,18 @@ fn unauthorised(detail: &str) -> Response {
     Problem::new(ProblemCode::Unauthorised, detail).into_response()
 }
 
-async fn principal_of(auth: &AuthState, token: &str) -> Option<Principal> {
+async fn principal_of(auth: &AuthState, token: &str) -> Option<(Principal, Option<String>)> {
     if let Some(role) = auth.tokens.role_of(token) {
-        return Some(Principal::Static(role));
+        return Some((Principal::Static(role), None));
+    }
+    // A JWT has three parts; a link key and a static token have none.
+    if token.split('.').count() == 3 {
+        let caller = auth.machines.as_ref()?.verify(token)?;
+        return Some((Principal::Static(caller.role), Some(caller.subject)));
     }
     let (kind, digest) = links::parse(token)?;
-    auth.links.as_ref()?.find(kind, &digest).await
+    let principal = auth.links.as_ref()?.find(kind, &digest).await?;
+    Some((principal, None))
 }
 
 /// The layer in front of every protected route: the bearer token of the
@@ -226,10 +235,12 @@ pub async fn authenticate(
         Some(token) => principal_of(&auth, token).await,
         None => None,
     };
-    let Some(principal) = principal else {
+    let Some((principal, subject)) = principal else {
         return unauthorised(UNAUTHORISED);
     };
     let credential = match &principal {
+        // A machine is named by its issuer's `sub`, never by its token.
+        Principal::Static(_) if subject.is_some() => subject.unwrap_or_default(),
         Principal::Static(_) => hex(&digest(token.unwrap_or_default()))[..16].to_owned(),
         Principal::Firm { link_id, .. } | Principal::Monteur { link_id, .. } => link_id.to_string(),
     };
@@ -463,6 +474,7 @@ mod tests {
             tokens,
             refuse_plain,
             links: Some(Arc::new(known())),
+            machines: None,
         };
         Router::new()
             .route(
@@ -674,6 +686,7 @@ mod tests {
             tokens,
             refuse_plain: false,
             links: None,
+            machines: None,
         };
         let app = Router::new()
             .route(

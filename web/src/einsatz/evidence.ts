@@ -3,7 +3,7 @@
 // verdict on the upload, and a reason for keeping counts only where the service
 // allowed keeping.
 import type { Schemas } from "../api/lite";
-import { toDecimal, type Draft, type Kept } from "./draft";
+import { toDecimal, validText, type Draft, type Kept } from "./draft";
 
 type JobDetail = Schemas["EinsatzJobDetail"];
 type Capture = Schemas["Capture"];
@@ -40,6 +40,8 @@ export function evidenceOf(job: JobDetail, draft: Draft, reasons: readonly KeepR
     } else if (value.kind === "photo") {
       const photo = job.photos.findLast((candidate) => candidate.digest === value.digest && candidate.capture === capture.id);
       if (photo) captures[capture.id] = { photo: { digest: photo.digest, findings: { sharp: photo.sharp }, kept: value.kept && photo.may_keep ? keptText(reasons, value.kept) : null } };
+    } else if (value.kind === "text" || value.kind === "opaque") {
+      captures[capture.id] = { [value.kind]: value.value };
     } else {
       captures[capture.id] = { choice: value.option };
     }
@@ -56,7 +58,8 @@ export function submissionOf(job: JobDetail, draft: Draft): Schemas["SubmitVisit
     if (value.kind === "scan") captures[capture.id] = { kind: "scan", value: value.value, entered: value.entered };
     else if (value.kind === "reading") captures[capture.id] = { kind: "reading", values: Object.fromEntries(Object.entries(value.values).map(([code, text]) => [code, toDecimal(text)])) };
     else if (value.kind === "photo") captures[capture.id] = { kind: "photo", digest: value.digest, kept: value.kept ? { reason: value.kept.reason as Schemas["KeepCode"], note: value.kept.note } : null };
-    else captures[capture.id] = { kind: "choice", option: value.option };
+    else if (value.kind === "choice") captures[capture.id] = { kind: "choice", option: value.option };
+    else captures[capture.id] = value;
   }
   return { captures };
 }
@@ -68,5 +71,7 @@ export function hasValue(job: JobDetail, draft: Draft, capture: Capture): boolea
   if (value.kind === "scan") return value.value.trim() !== "";
   if (value.kind === "reading") return job.registers.every((register) => (value.values[register.code] ?? "").trim() !== "");
   if (value.kind === "photo") return job.photos.some((photo) => photo.digest === value.digest && (photo.sharp || (value.kept !== null && photo.may_keep)));
+  if (value.kind === "text") return validText(value.value);
+  if (value.kind === "opaque") return value.value.length > 0;
   return true;
 }

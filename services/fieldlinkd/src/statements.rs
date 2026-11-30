@@ -9,15 +9,15 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use fieldlink::accept::How;
-use fieldlink::framework::FrameworkTerms;
-use fieldlink::keys::base64url;
-use fieldlink::limits::{MAX_ANSWER_CHARS, MAX_LINE_OBJECTIONS, MAX_OBJECTION_NOTE_CHARS};
-use fieldlink::money::Cents;
-use fieldlink::owed::{self, Cause, FailedVisit, JobMoneyFacts, OwedItem, PriceRoles};
-use fieldlink::settle::{self, ExpectContext, Line, Placement, Sealing, SettleInput};
-use fieldlink::week::Week;
-use fieldlink::{Date, FlagKind, HistoryCause, Id, JobState, Party, explain};
+use fieldlink_core::accept::How;
+use fieldlink_core::framework::FrameworkTerms;
+use fieldlink_core::keys::base64url;
+use fieldlink_core::limits::{MAX_ANSWER_CHARS, MAX_LINE_OBJECTIONS, MAX_OBJECTION_NOTE_CHARS};
+use fieldlink_core::money::Cents;
+use fieldlink_core::owed::{self, Cause, FailedVisit, JobMoneyFacts, OwedItem, PriceRoles};
+use fieldlink_core::settle::{self, ExpectContext, Line, Placement, Sealing, SettleInput};
+use fieldlink_core::week::Week;
+use fieldlink_core::{Date, FlagKind, HistoryCause, Id, JobState, Party, explain};
 use fieldlink_service::auth::{Coordinator, CoordinatorOrSystem, Credential, FirmOffice, Role};
 use fieldlink_service::events::{self, NewEvent, catalog};
 use fieldlink_service::{Fault, Problem, ProblemCode, tx};
@@ -428,7 +428,7 @@ fn parse_id(id: &str) -> Option<(String, Week)> {
 }
 
 /// The lines of a sealed statement, from its document.
-fn lines_of(state: &AppState, document: &Value) -> ApiResult<Vec<Line>> {
+async fn lines_of(state: &AppState, document: &Value) -> ApiResult<Vec<Line>> {
     let cents = |value: &Value| {
         value
             .as_i64()
@@ -464,6 +464,7 @@ fn lines_of(state: &AppState, document: &Value) -> ApiResult<Vec<Line>> {
             }
         };
         let job_type = text(&line["job_type"])?;
+        let catalog_version = text(&line["catalog_version"])?;
         let key = text(&line["key"])?;
         out.push(Line {
             visit_id: key
@@ -473,7 +474,7 @@ fn lines_of(state: &AppState, document: &Value) -> ApiResult<Vec<Line>> {
             key,
             job_id: text(&line["job_id"])?,
             reference: text(&line["reference"])?,
-            job_type_label: state.job_type_name(&job_type),
+            job_type_label: state.job_type_name_at(&catalog_version, &job_type).await?,
             job_type: Id::parse(&job_type).map_err(|_| Problem::internal())?,
             item: Id::parse(&text(&line["item"])?).map_err(|_| Problem::internal())?,
             cause,
@@ -481,7 +482,7 @@ fn lines_of(state: &AppState, document: &Value) -> ApiResult<Vec<Line>> {
             quantity: u32::try_from(line["quantity"].as_u64().unwrap_or(1)).unwrap_or(1),
             amount: cents(&line["amount_cents"])?,
             framework_version: text(&line["framework_version"])?,
-            catalog_version: text(&line["catalog_version"])?,
+            catalog_version,
             carried_from: line["carried_from"].as_str().and_then(Week::parse),
         });
     }
@@ -538,7 +539,7 @@ async fn sealed_book(
         .and_then(Cents::new)
         .ok_or_else(damaged)?;
     let due_on = Date::parse(&text("due_on")?).map_err(|_| damaged())?;
-    let lines = lines_of(state, &parsed)?;
+    let lines = lines_of(state, &parsed).await?;
     Ok(Some(Book {
         id: id.to_owned(),
         firm: text("firm")?,
@@ -798,7 +799,7 @@ async fn statement_view(
         key_fingerprint: book
             .sealed
             .as_ref()
-            .map(|sealed| fieldlink::keys::grouped(&sealed.kid)),
+            .map(|sealed| fieldlink_core::keys::grouped(&sealed.kid)),
         notice: explain::statement_notice(&state.directory.auftraggeber.name),
         objections: line_objections(conn, book).await?,
         sentence,
@@ -1885,7 +1886,7 @@ pub async fn akte_statement(
     state: &AppState,
     conn: &mut PgConnection,
     line: &settle::MoneyLine,
-) -> ApiResult<Option<fieldlink::akte::StatementRef>> {
+) -> ApiResult<Option<fieldlink_core::akte::StatementRef>> {
     let Some(id) = &line.statement_id else {
         return Ok(None);
     };
@@ -1895,10 +1896,10 @@ pub async fn akte_statement(
     };
     let code = statement_state(state, &book);
     let code_text = state_code(code);
-    Ok(Some(fieldlink::akte::StatementRef {
+    Ok(Some(fieldlink_core::akte::StatementRef {
         id: book.id.clone(),
         week: book.week,
-        state: fieldlink::akte::Coded::new(code_text, explain::statement_state(code_text)),
+        state: fieldlink_core::akte::Coded::new(code_text, explain::statement_state(code_text)),
         sealed_at: book.sealed.as_ref().map(|sealed| rfc3339(sealed.at)),
         digest: book.sealed.as_ref().map(|sealed| sealed.digest.clone()),
         kid: book.sealed.as_ref().map(|sealed| sealed.kid.clone()),

@@ -9,6 +9,7 @@ import { useT } from "../i18n";
 import { capturePath, dayPath, jobPath, outcomePath } from "../paths";
 import { Problem } from "../Problem";
 import { useHome, useJob, type Home, type JobDetail } from "../queries";
+import { TextCapture, OpaqueCapture } from "./RecordCapture";
 import { ChoiceCapture } from "./ChoiceCapture";
 import { PhotoCapture } from "./PhotoCapture";
 import { ReadingCapture } from "./ReadingCapture";
@@ -73,6 +74,10 @@ function CaptureOf({ job, home, step, capture }: { job: JobDetail; home: Home; s
     onNext: () => navigate(next ? capturePath(job.id, next.step.id, next.capture.id) : jobPath(job.id)),
   };
   switch (place.capture.kind) {
+    case "text":
+      return <TextCapture {...props} />;
+    case "opaque":
+      return <OpaqueCapture {...props} />;
     case "scan":
       return <ScanCapture {...props} />;
     case "reading":

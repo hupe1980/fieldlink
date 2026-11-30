@@ -1,5 +1,5 @@
-//! Every event the service writes is of a catalogued type and its data fits the
-//! type's schema.
+//! Every event the service writes is of a catalogued type, its data fits the schema
+//! its envelope names, and an event about a job carries the client's reference.
 #![allow(
     clippy::too_many_lines,
     reason = "a test walks its road from start to end"
@@ -7,63 +7,144 @@
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use common::{PUBLIC_URL, ctx, sample};
 use fieldlink_service::events::{self, NewEvent, catalog};
 use serde_json::{Value, json};
 
-fn schema(kind: &str) -> Value {
-    let path = common::repo()
-        .join("schemas/events")
-        .join(format!("{kind}.json"));
+/// Validates event data: the vendored `appointment@1` with the common definitions it
+/// references, and fieldlink's own schema of every type.
+struct Schemas {
+    appointment: jsonschema::Validator,
+    own: BTreeMap<String, jsonschema::Validator>,
+}
+
+fn read(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-/// The part of JSON Schema the event schemas use: required keys, no key beyond the
-/// stated ones, and the stated type of each value.
-fn fits(data: &Value, schema: &Value, at: &str) {
-    let object = data
-        .as_object()
-        .unwrap_or_else(|| panic!("{at} is no object"));
-    let properties = schema["properties"].as_object().unwrap();
-    for required in schema["required"].as_array().unwrap() {
-        assert!(
-            object.contains_key(required.as_str().unwrap()),
-            "{at} lacks {required}"
-        );
+fn schemas() -> Schemas {
+    let contracts = common::repo().join("schemas/contracts");
+    let mut registry = jsonschema::Registry::new();
+    for common in ["common/time.schema.json", "common/reference.schema.json"] {
+        let schema = read(&contracts.join(common));
+        let id = schema["$id"].as_str().unwrap().to_owned();
+        registry = registry.add(id, schema).unwrap();
     }
-    for (key, value) in object {
-        let stated = properties
-            .get(key)
-            .unwrap_or_else(|| panic!("{at} has {key}, which its schema lacks"));
-        // A type, or a type and `null`.
-        let types: Vec<&str> = match &stated["type"] {
-            Value::Array(types) => types.iter().filter_map(Value::as_str).collect(),
-            one => one.as_str().into_iter().collect(),
+    let registry: &'static _ = Box::leak(Box::new(registry.prepare().unwrap()));
+    let build = |schema: &Value| {
+        jsonschema::options()
+            .should_validate_formats(true)
+            .with_registry(registry)
+            .build(schema)
+            .unwrap()
+    };
+    let appointment = build(&read(&contracts.join("profiles/appointment@1.schema.json")));
+    let own = catalog::all()
+        .into_iter()
+        .map(|kind| {
+            let path = common::repo().join(format!("schemas/events/v1/{kind}.json"));
+            (kind.to_owned(), build(&read(&path)))
+        })
+        .collect();
+    Schemas { appointment, own }
+}
+
+impl Schemas {
+    /// Every fault of an envelope's data against the schemas its type names.
+    fn check(&self, event: &Value) {
+        let kind = event["type"].as_str().unwrap();
+        let data = &event["data"];
+        let own = &self.own[kind];
+        let fault = |validator: &jsonschema::Validator, value: &Value| {
+            let faults: Vec<String> = validator
+                .iter_errors(value)
+                .map(|e| e.to_string())
+                .collect();
+            assert!(faults.is_empty(), "{kind}: {faults:#?}\n{value:#}");
         };
-        if value.is_null() && types.contains(&"null") {
-            continue;
+        if event["dataschema"] == catalog::APPOINTMENT {
+            fault(&self.appointment, data);
+            fault(own, &data["extensions"]["de.fieldlink"]);
+        } else {
+            assert_eq!(event["dataschema"], events::own_schema(kind), "{kind}");
+            fault(own, data);
         }
-        let kind = types.iter().find(|kind| **kind != "null").unwrap();
-        let fine = match *kind {
-            "string" => value.is_string(),
-            "integer" => value.is_u64(),
-            "boolean" => value.is_boolean(),
-            "object" => {
-                fits(value, stated, &format!("{at}/{key}"));
-                true
-            }
-            "array" => {
-                for item in value.as_array().unwrap() {
-                    fits(item, &stated["items"], &format!("{at}/{key}[]"));
-                }
-                true
-            }
-            other => panic!("{at}/{key}: a type the check does not know: {other}"),
-        };
-        assert!(fine, "{at}/{key} is not a {}", stated["type"]);
     }
+}
+
+/// The data with every UUID and digest replaced by a stable stand-in, in the order
+/// they first appear, so a sample stays the same from run to run.
+fn normalised(data: &Value) -> Value {
+    let mut text = data.to_string();
+    let mut seen: Vec<String> = Vec::new();
+    let mut at = 0;
+    while at + 36 <= text.len() {
+        let Some(candidate) = text.get(at..at + 36) else {
+            at += 1;
+            continue;
+        };
+        if uuid::Uuid::parse_str(candidate).is_ok() && candidate.chars().nth(8) == Some('-') {
+            let candidate = candidate.to_owned();
+            let n = seen
+                .iter()
+                .position(|known| *known == candidate)
+                .unwrap_or_else(|| {
+                    seen.push(candidate.clone());
+                    seen.len() - 1
+                });
+            let stand_in = format!("00000000-0000-7000-8000-{:012}", n + 1);
+            text.replace_range(at..at + 36, &stand_in);
+            at += 36;
+        } else {
+            at += 1;
+        }
+    }
+    while let Some(start) = text.find("sha256:").filter(|start| {
+        text[start + 7..].len() >= 64 && !text[start + 7..start + 71].starts_with("000000000000")
+    }) {
+        text.replace_range(start + 7..start + 71, &"0".repeat(64));
+    }
+    let mut data = serde_json::from_str(&text).unwrap();
+    pin_instants(&mut data);
+    data
+}
+
+/// Every RFC 3339 instant at 07:00 UTC of its day: the test clock may have moved a
+/// second between two runs.
+fn pin_instants(value: &mut Value) {
+    match value {
+        Value::String(text) => {
+            let rfc3339 = &time::format_description::well_known::Rfc3339;
+            if time::OffsetDateTime::parse(text, rfc3339).is_ok() {
+                *text = format!("{}T07:00:00Z", &text[..10]);
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(pin_instants),
+        Value::Object(members) => members.values_mut().for_each(pin_instants),
+        _ => {}
+    }
+}
+
+/// Writes the sample of a status under `tests/contracts/` when it is missing or
+/// `FIELDLINK_BLESS` is set, and otherwise holds the emitter to it.
+fn sample_of(status: &str, data: &Value) {
+    let path = common::repo().join(format!("tests/contracts/appointment@1.{status}.json"));
+    let data = normalised(data);
+    let text = format!("{}\n", serde_json::to_string_pretty(&data).unwrap());
+    if std::env::var_os("FIELDLINK_BLESS").is_some() || !path.exists() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        return;
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        text,
+        "{}: the emitter changed; rerun with FIELDLINK_BLESS=1 if that is meant",
+        path.display()
+    );
 }
 
 #[tokio::test]
@@ -108,7 +189,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         .to_owned();
     ctx.post(
         &format!("/api/v1/jobs/{job}/cancel"),
-        json!({ "reason": "doppelt" }),
+        json!({ "reason": "Storno-Marder" }),
     )
     .await;
 
@@ -120,6 +201,14 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         .unwrap();
     let today = ctx.state.today().iso();
     ctx.assign(monteur_id, &[done, street[0]], &today).await;
+    // The office agrees a window with one household: the Auftraggeber is told.
+    let office = ctx.mailed_firm_key().await;
+    let agreed = json!({ "person": "jonas-keller", "day": today, "jobs": [street[0]],
+                         "agreed": { "from": "08:00", "until": "10:00" } });
+    let answer = ctx
+        .with(&office, "POST", "/api/v1/firm/assignments", Some(agreed))
+        .await;
+    assert_eq!(answer.status, 200, "{}", answer.text());
     let visit = ctx.start(&monteur, done).await;
     let old = ctx
         .stored_photo(&monteur, visit, "old-photo", "alt-zaehler.jpg")
@@ -183,7 +272,6 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
     let seal_on = line["seal_on"].as_str().unwrap().to_owned();
     let statement = line["statement_id"].as_str().unwrap().to_owned();
     // The firm objects to the line with a note, and the coordinator answers.
-    let office = ctx.mailed_firm_key().await;
     let objected = ctx
         .with(
             &office,
@@ -217,6 +305,8 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         .await;
     assert_eq!(paid.status, 200, "{}", paid.text());
 
+    let schemas = schemas();
+    let mut samples = BTreeMap::new();
     let mut seen = BTreeSet::new();
     let mut after = 0;
     loop {
@@ -233,7 +323,31 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
                 catalog::all().contains(&kind),
                 "{kind} is not in the catalogue"
             );
-            fits(&event["data"], &schema(kind), kind);
+            schemas.check(event);
+            // About a job: its reference in the data, the subject and the partition key.
+            let about_job = kind.starts_with(catalog::JOB_PATTERN.trim_end_matches('*'))
+                || kind.starts_with(catalog::VISIT_PATTERN.trim_end_matches('*'));
+            assert_eq!(
+                event["data"].get("client_reference").is_some(),
+                about_job,
+                "{kind}"
+            );
+            if about_job {
+                assert_eq!(
+                    event["data"]["client_reference"], event["subject"],
+                    "{kind}"
+                );
+                assert_eq!(event["partitionkey"], event["subject"], "{kind}");
+            }
+            let personal = !kind.contains(".paket.");
+            assert_eq!(event["dataclassification"], "confidential", "{kind}");
+            assert_eq!(event.get("dataregulation").is_some(), personal, "{kind}");
+            if event["dataschema"] == catalog::APPOINTMENT {
+                let status = event["data"]["status"].as_str().unwrap().to_owned();
+                samples
+                    .entry(status)
+                    .or_insert_with(|| event["data"].clone());
+            }
             // A job's and a visit's event count per job, a statement's are 1 and 2; a
             // Paket event has no sequence.
             let counted = kind.starts_with(catalog::JOB_PATTERN.trim_end_matches('*'))
@@ -259,6 +373,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
                 "Typ passt nicht",
                 "Einwand-Pelikan",
                 "Antwort-Flamingo",
+                "Storno-Marder",
             ] {
                 assert!(!data.contains(absent), "{absent} in {kind}");
             }
@@ -273,6 +388,14 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         .map(str::to_owned)
         .collect();
     assert_eq!(seen, written);
+    let statuses: Vec<&str> = samples.keys().map(String::as_str).collect();
+    assert_eq!(statuses, ["cancelled", "completed", "confirmed", "failed"]);
+    for (status, data) in &samples {
+        sample_of(status, data);
+    }
+    assert_eq!(samples["confirmed"]["from"], "08:00");
+    assert_eq!(samples["confirmed"]["performer"], "Elektro Meier GmbH");
+    assert_eq!(samples["failed"]["responsible"], "client");
     let _ = sample;
     ctx.close().await;
 }
@@ -317,5 +440,31 @@ async fn a_reader_never_passes_an_event_that_is_committed_later() {
     let rest = events::page(&ctx.pool, next, 100).await.unwrap();
     assert_eq!(subjects(&rest), ["slow", "quick"]);
     assert!(rest[0].seq < rest[1].seq);
+    ctx.close().await;
+}
+
+#[tokio::test]
+async fn a_type_the_catalogue_does_not_declare_is_never_appended() {
+    let Some(ctx) = ctx().await else { return };
+    let invented: &'static str = Box::leak(
+        catalog::JOB_CREATED
+            .replace("created", "invented")
+            .into_boxed_str(),
+    );
+    let event = NewEvent {
+        job_id: None,
+        kind: invented,
+        subject: "PM-4711".to_owned(),
+        data: json!({}),
+    };
+    let mut tx = ctx.pool.begin().await.unwrap();
+    let now = ctx.state.clock.now();
+    assert!(
+        events::append(&mut tx, "test", now, &[event])
+            .await
+            .is_err()
+    );
+    tx.rollback().await.unwrap();
+    assert!(events::page(&ctx.pool, 0, 10).await.unwrap().is_empty());
     ctx.close().await;
 }

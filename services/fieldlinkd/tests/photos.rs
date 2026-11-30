@@ -286,7 +286,7 @@ async fn a_photo_is_stored_without_its_metadata_and_served_as_a_picture_only() {
         .stored_photo(&key, visit, "old-photo", "alt-zaehler.jpg")
         .await;
     assert_eq!(
-        blobs::digest_of(&fieldlink::jpeg::strip_metadata(&plain).unwrap()),
+        blobs::digest_of(&fieldlink_core::jpeg::strip_metadata(&plain).unwrap()),
         again
     );
     ctx.close().await;
@@ -430,7 +430,7 @@ async fn a_rendition_is_refused_to_whoever_may_not_see_its_photo() {
     let desk = format!("/api/v1/jobs/{job}/photos/{old}?w=480");
     let office = format!("/api/v1/firm/jobs/{job}/photos/{old}?w=480");
     let width = |bytes: &[u8]| {
-        let frame = fieldlink::jpeg::frame(bytes).unwrap();
+        let frame = fieldlink_core::jpeg::frame(bytes).unwrap();
         (frame.width, frame.height)
     };
 

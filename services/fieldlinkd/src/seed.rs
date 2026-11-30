@@ -6,7 +6,7 @@ use axum::Json;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::Request;
-use fieldlink::accept;
+use fieldlink_core::accept;
 use fieldlink_service::{Problem, tx};
 use serde_json::json;
 use sqlx::Row as _;
@@ -194,7 +194,7 @@ pub async fn dev_seed_performance(
     }
     tx.commit().await?;
     tracing::info!(jobs = references.len(), "performance data seeded");
-    let week = fieldlink::week::Week::of(today);
+    let week = fieldlink_core::week::Week::of(today);
     Ok(Json(api::SeedReport {
         waiting: u32::try_from(WAITING + 1).unwrap_or(0),
         statement_id: Some(format!("{firm}-{}", week.id())),

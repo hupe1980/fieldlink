@@ -1,5 +1,5 @@
 // Every read of the firm's workspace, with the firm's link as the credential.
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { createLinkClient, linkKey } from "../api/link";
 import { PHOTO_SMALL } from "../api/queries";
@@ -47,6 +47,13 @@ export const streetJobsQuery = (postcode: string, street: string) =>
       return found;
     },
   });
+
+export const siteJobsQuery = infiniteQueryOptions({
+  queryKey: ["firm", "jobs", "site-only"],
+  queryFn: ({ pageParam }) => call(firmApi.GET("/api/v1/firm/jobs", { params: { query: { site_only: true, limit: 100, ...(pageParam ? { cursor: pageParam } : {}) } } })),
+  initialPageParam: null as string | null,
+  getNextPageParam: (last) => last.next_cursor ?? null,
+});
 
 export const firmJobQuery = (id: string) =>
   queryOptions({ queryKey: ["firm", "job", id], queryFn: () => call(firmApi.GET("/api/v1/firm/jobs/{id}", { params: { path: { id } } })) });

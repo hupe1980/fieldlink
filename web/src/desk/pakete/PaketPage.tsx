@@ -66,7 +66,7 @@ export function PaketPage() {
   return (
     <Page
       title={`${paket.firm_name}\u00a0· ${paket.count}\u00a0${paket.job_type_name}`}
-      lead={`${formatPostcodes(paket.postcodes)} · ${t("pakete.due", { date: formatDate(paket.last_due) })}`}
+      lead={[formatPostcodes(paket.postcodes), t("pakete.due", { date: formatDate(paket.last_due) })].filter(Boolean).join(" · ")}
     >
       <div className="row mb-5" id="paket-state" tabIndex={-1}>
         <Status kind={PAKET_SHAPE[paket.state]}>{t(`status.paket.${paket.state}`)}</Status>
@@ -76,7 +76,7 @@ export function PaketPage() {
 
       <div className="two">
         <div className="stack gap-5">
-          <section className="card pad" aria-labelledby="paket-streets">
+          {paket.streets.length > 0 ? <section className="card pad" aria-labelledby="paket-streets">
             <h2 id="paket-streets" className="row justify-between mt-0 mb-2">
               {t("pakete.streets")}
               <span className="faint num">{t("pakete.streetCount", { count: paket.streets.length })}</span>
@@ -90,7 +90,7 @@ export function PaketPage() {
                 </li>
               ))}
             </ul>
-          </section>
+          </section> : null}
           <section className="card pad" aria-labelledby="paket-prices">
             <h2 id="paket-prices" className="mt-0 mb-3">
               {t("pakete.prices")}

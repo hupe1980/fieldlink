@@ -8,7 +8,7 @@ use axum::extract::{FromRequestParts, Path, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use fieldlink::explain;
+use fieldlink_core::explain;
 use fieldlink_service::links::{self, Kind};
 use fieldlink_service::{ClockSetting, Problem, ProblemCode, tx, webhooks};
 use sqlx::Row as _;

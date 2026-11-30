@@ -3,12 +3,12 @@ import type { Schemas } from "../api/lite";
 import { formatWeekday } from "../i18n/format";
 import type { Shape } from "../ui/shapes";
 
-type Site = Pick<Schemas["EinsatzBuilding"], "street" | "house_number" | "addition" | "postcode" | "town">;
+type Site = Pick<Schemas["EinsatzBuilding"], "street" | "house_number" | "addition" | "postcode" | "town" | "location_label">;
 
 /** „Hauptstraße 12 a" */
-export const streetLine = (site: Site) => `${site.street} ${site.house_number}${site.addition ? ` ${site.addition}` : ""}`;
+export const streetLine = (site: Site) => [site.street, site.house_number, site.addition].filter(Boolean).join(" ");
 /** „Hauptstraße 12 a · 48143 Musterstadt" */
-export const addressLine = (site: Site) => `${streetLine(site)} · ${site.postcode} ${site.town}`;
+export const addressLine = (site: Site) => site.location_label || [streetLine(site), [site.postcode, site.town].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
 
 /** The last four characters of a serial after „…": enough to tell the meters of a cellar apart. */
 export const serialTail = (serial: string) => (serial.length > 8 ? `${serial.slice(0, 4)}…${serial.slice(-4)}` : serial);
@@ -23,6 +23,7 @@ export const shortDay = (day: string) => formatWeekday(day).slice(0, -4);
  * nothing elsewhere. It names a place to go to; where the phone is, is never asked.
  */
 export function mapLink(site: Site): string | null {
+  if (site.location_label || !site.street || !site.postcode || !site.town) return null;
   const query = encodeURIComponent(`${streetLine(site)}, ${site.postcode} ${site.town}`);
   const agent = navigator.userAgent;
   if (/Android/i.test(agent)) return `geo:0,0?q=${query}`;

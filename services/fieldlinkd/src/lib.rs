@@ -6,9 +6,12 @@
 //! [`start`] reads the directories and the database and gives the [`AppState`];
 //! [`router`] is the whole interface; [`openapi`] is the document it is described by.
 
+#![forbid(unsafe_code)]
+
 pub mod acceptance;
 pub mod akte;
 pub mod api;
+pub mod appointment;
 pub mod arrivals;
 pub mod assets;
 pub mod delivery;
@@ -20,6 +23,7 @@ pub mod jobs;
 pub mod keys;
 pub mod load;
 pub mod mail;
+pub mod mcp;
 pub mod offers;
 pub mod pakete;
 pub mod passes;
@@ -27,6 +31,7 @@ pub mod photos;
 pub mod play;
 pub mod results;
 pub mod seed;
+mod site_authority;
 pub mod spreadsheet;
 pub mod state;
 pub mod statements;
@@ -40,7 +45,7 @@ use axum::http::{HeaderValue, header};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
-use fieldlink::limits::MAX_UPLOAD_BYTES;
+use fieldlink_core::limits::MAX_UPLOAD_BYTES;
 use fieldlink_service::auth::{AuthState, authenticate, digest, hex};
 use fieldlink_service::idempotency::{self, IdempotencyState};
 use fieldlink_service::{
@@ -188,10 +193,7 @@ pub async fn with_lookup(
         None => None,
     };
     let (signer, key_valid_from, sample_key) = keys(&config, &loaded)?;
-    let version = loaded.catalog.version().as_str();
-    state::store_catalog(&pool, &clock, version, &loaded.catalog_sources)
-        .await
-        .map_err(|error| database(&error))?;
+    state::store_catalog(&pool, &clock, &loaded.catalog, &loaded.catalog_sources).await?;
     state::store_frameworks(&pool, &clock, &loaded.directory.frameworks)
         .await
         .map_err(|error| database(&error))?;
@@ -209,7 +211,7 @@ pub async fn with_lookup(
     }
     let outbound = outbound::Sender::new(outbound::Allow::new(&allowed), lookup)
         .map_err(|_| StartError("the client for deliveries cannot be built".to_owned()))?;
-    let result_schema = results::schema()
+    let result_schemas = results::schemas()
         .map_err(|fault| StartError(format!("the result schema does not compile: {fault}")))?;
     tracing::info!(
         catalog = loaded.catalog.version().as_str(),
@@ -237,7 +239,7 @@ pub async fn with_lookup(
         deliveries: tokio::sync::Notify::new(),
         sending: std::sync::Mutex::default(),
         requests: tokio::sync::Semaphore::new(delivery::OVERALL),
-        result_schema,
+        result_schemas,
         directory: loaded.directory,
         dev_tokens,
         sink: std::sync::Mutex::default(),
@@ -262,7 +264,14 @@ const DEVELOPMENT_SAMPLE_TEXT: &str = "fieldlink-development-sample-1";
 fn keys(
     config: &Config,
     loaded: &load::Loaded,
-) -> Result<(fieldlink::keys::Signing, fieldlink::Date, state::SampleKey), StartError> {
+) -> Result<
+    (
+        fieldlink_core::keys::Signing,
+        fieldlink_core::Date,
+        state::SampleKey,
+    ),
+    StartError,
+> {
     let development = config.is_development();
     let refused = |path: &std::path::Path, fault: signing::KeyFault| {
         StartError(format!(
@@ -274,13 +283,13 @@ fn keys(
     let signer = match &config.signing_key_file {
         Some(path) => {
             let seed = signing::read_seed(path).map_err(|fault| refused(path, fault))?;
-            let signer = fieldlink::keys::Signing::from_seed(&seed.0);
+            let signer = fieldlink_core::keys::Signing::from_seed(&seed.0);
             if signer.is_development() {
                 return Err(refused(path, signing::KeyFault::Development));
             }
             signer
         }
-        None if development => fieldlink::keys::Signing::development(),
+        None if development => fieldlink_core::keys::Signing::development(),
         None => {
             return Err(StartError(
                 "configuration: `akte.signing_key_file` is missing".to_owned(),
@@ -290,8 +299,8 @@ fn keys(
     let valid_from = config
         .signing_key_valid_from
         .as_deref()
-        .or(development.then_some(fieldlink::keys::DEVELOPMENT_VALID_FROM))
-        .and_then(|day| fieldlink::Date::parse(day).ok())
+        .or(development.then_some(fieldlink_core::keys::DEVELOPMENT_VALID_FROM))
+        .and_then(|day| fieldlink_core::Date::parse(day).ok())
         .ok_or_else(|| {
             StartError("configuration: `akte.signing_key_valid_from` is missing".to_owned())
         })?;
@@ -526,12 +535,14 @@ fn described() -> OpenApiRouter<AppState> {
 
 /// The OpenAPI 3.1 document, generated from the routes and types that serve it.
 pub fn openapi() -> OpenApi {
-    OpenApiRouter::with_openapi(base())
+    let mut document = OpenApiRouter::with_openapi(base())
         .merge(described())
         .merge(protected())
         .merge(open())
         .merge(development())
-        .into_openapi()
+        .into_openapi();
+    mcp::declare(&mut document);
+    document
 }
 
 /// The document as the committed file holds it.
@@ -600,7 +611,7 @@ async fn own_host(State(state): State<AppState>, request: Request, next: Next) -
     if stated.is_some_and(|host| !own(host)) {
         return Problem::new(
             fieldlink_service::ProblemCode::Forbidden,
-            fieldlink::explain::dev_foreign_host(),
+            fieldlink_core::explain::dev_foreign_host(),
         )
         .into_response();
     }
@@ -624,6 +635,7 @@ pub fn router(state: AppState) -> Router {
         tokens,
         refuse_plain: !development_mode,
         links: Some(std::sync::Arc::new(state::Links(state.clone()))),
+        machines: state.config.machines.clone(),
     };
     let idempotent = IdempotencyState {
         pool: state.pool.clone(),
@@ -641,7 +653,12 @@ pub fn router(state: AppState) -> Router {
     }
     let (protected, _) = protected.split_for_parts();
     let (open, _) = open.split_for_parts();
+    // The agent surface reads what the Desk reads, so it asks what the Desk asks.
+    let agents = mcp::routes(state.clone()).route_layer(axum::middleware::from_extractor::<
+        fieldlink_service::auth::Coordinator,
+    >());
     let protected = protected
+        .merge(agents)
         .layer(from_fn_with_state(idempotent, idempotency::layer))
         .layer(from_fn_with_state(auth, authenticate));
     let mut router = protected

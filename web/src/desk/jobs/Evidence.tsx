@@ -43,6 +43,8 @@ export function EvidencePhoto({ jobId, photo, label, measured = true }: { jobId:
 
 function Value({ jobId, capture }: { jobId: string; capture: Capture }) {
   const t = useT();
+  if (capture.kind === "text") return <>{capture.text}</>;
+  if (capture.kind === "opaque") return <>{t("visit.deviceRecord")}</>;
   if (capture.scan) {
     const { scan } = capture;
     return (

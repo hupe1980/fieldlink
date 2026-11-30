@@ -16,7 +16,11 @@ import * as money from "./money";
 import * as visit from "./visit";
 
 /** A job as the mock stores it; what a visit adds is computed when it is read. */
-export type Job = Omit<C.Job, "visits" | "result" | "flags" | "visit_open" | "accept_by" | "marked" | "notice" | "notices" | "acceptance" | "objections" | "marks" | "returns" | "results" | "money" | "working_days_left">;
+export type Job = Omit<C.Job, "visits" | "result" | "flags" | "visit_open" | "accept_by" | "marked" | "notice" | "notices" | "acceptance" | "objections" | "marks" | "returns" | "results" | "money" | "working_days_left"> & {
+  // The mock imports the meter sample. The real-service browser lane also imports site-reference jobs.
+  street: string; house_number: string; postcode: string; town: string; customer_name: string;
+  document: C.Job["document"] & { site: Schemas["Site"]; customer: Schemas["Customer"] };
+};
 type Paket = Schemas["Paket"];
 type Field = Schemas["Field"];
 type Mapping = Schemas["MappingChoices"];
@@ -44,7 +48,9 @@ const JOB_TYPE = { id: "zaehlerwechsel", name: "Zählerwechsel" };
 const START = Date.parse("2026-11-19T08:00:00+01:00");
 const STORE = "fieldlink.mock";
 // An identifier of the schema, never fetched.
-const EVENT_SCHEMA = "https://fieldlink.dev/schemas/events/";
+const EVENT_SCHEMA = "https://fieldlink.dev/schemas/events/v1/";
+/** The visit facts the service publishes as `appointment@1`. */
+const APPOINTMENT_TYPES = new Set(["visit.failed", "visit.scheduled", "job.submitted", "job.cancelled"]);
 const JOB_LABEL: Record<Job["state"], string> = {
   created: "Angelegt",
   offered: "Abgerufen",
@@ -122,9 +128,11 @@ const event = (type: string, subject: string, data: Record<string, unknown>, job
     time: iso(db.now),
     subject,
     datacontenttype: "application/json",
-    dataschema: `${EVENT_SCHEMA}de.fieldlink.${type}.json`,
-    ...(job ? { sequence: String(db.sequences[job.id]) } : {}),
-    data,
+    dataschema: APPOINTMENT_TYPES.has(type) ? "urn:open-utility-stack:appointment:1" : `${EVENT_SCHEMA}de.fieldlink.${type}.json`,
+    dataclassification: "confidential",
+    ...(type.startsWith("paket.") ? {} : { dataregulation: "GDPR", datacategory: "standard" }),
+    ...(job ? { sequence: String(db.sequences[job.id]), partitionkey: subject } : {}),
+    data: job ? { ...data, client_reference: subject } : data,
   });
   hooks.enqueue(db.events.length);
 };
@@ -293,12 +301,14 @@ function checkRows(found: Arrival): Checked[] {
       reference,
       job_type: JOB_TYPE.id,
       job_type_name: JOB_TYPE.name,
+      agreed: null,
       state: "created",
       state_label: JOB_LABEL.created,
       street: cell("street"),
       house_number: addition ? `${house} ${addition}` : house,
       postcode,
       town: cell("town"),
+      location_label: null,
       customer_name: cell("customer"),
       serial: cell("serial") || null,
       due,
@@ -591,6 +601,8 @@ export function offer(key: string): Schemas["Offer"] {
           jobs: db.jobs
             .filter((job) => job.paket_id === target.id && job.state === "placed")
             .map((job) => ({
+              location_label: job.location_label,
+              reference: job.reference,
               street: job.street,
               house_number: job.document.site.house_number,
               addition: job.document.site.addition ?? null,
@@ -730,7 +742,22 @@ export function cancel(jobId: string, reason: string): C.Job {
   if (found.state === "submitted" || found.state === "failed" || found.state === "accepted" || found.state === "settled") throw new Refusal(409, "wrong-state", "Dieser Auftrag ist schon beendet.");
   record(found, "cancelled", "cancelled", "Storniert", reason);
   delete db.assignments[jobId];
-  event("job.cancelled", found.reference, { job_id: found.id }, found);
+  // The reason is a person's own words: it stays in the history.
+  const cancelledOn = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date(db.now));
+  event(
+    "job.cancelled",
+    found.reference,
+    {
+      profile: "appointment@1",
+      appointment: { id: found.id },
+      status: "cancelled",
+      on: { date: cancelledOn, zone: "Europe/Berlin" },
+      ...(found.firm_name ? { performer: found.firm_name } : {}),
+      reason: "Vom Auftraggeber storniert",
+      extensions: { "de.fieldlink": { job_id: found.id } },
+    },
+    found,
+  );
   save();
   return job(jobId);
 }

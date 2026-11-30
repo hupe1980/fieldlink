@@ -71,7 +71,7 @@ function nativeMeasure(request, dir, name) {
 
 /** The command line's standard output without its trailing newline. */
 function native(args) {
-  const run = spawnSync("cargo", ["run", "-q", "-p", "fieldlink-cli", "--", ...args], {
+  const run = spawnSync("cargo", ["run", "-q", "-p", "fieldlink", "--", ...args], {
     cwd: root,
     stdio: ["ignore", "pipe", "inherit"],
   });

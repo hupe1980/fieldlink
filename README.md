@@ -4,16 +4,23 @@
 allowed to do it, how we know it was done, and what is owed for it.**
 
 [Documentation](https://hupe1980.github.io/fieldlink/docs/) ·
-[Playground](https://hupe1980.github.io/fieldlink/playground/)
+[Playground](https://hupe1980.github.io/fieldlink/playground/) ·
+[crates.io](https://crates.io/crates/fieldlink) ·
+[API reference](https://docs.rs/fieldlink-core)
+
+> **Experimental.** Not released yet, pre-1.0. APIs can change. Test with your counterparties before production use.
 
 ## Status
+
+The example orders, firms and receiver records are synthetic.
+Run the mixed catalogue locally to try four kinds of field work with the same service.
 
 fieldlink is a library, a command-line tool, a playground and a service with its
 screens. It answers all three questions with reasons: „Darf er?“ (may this firm
 and this Monteur do the job on this day), „Ist es fertig?“ (is the evidence of
 the visit complete and accepted) and „Was ist geschuldet?“ (what the week's
-statement owes the firm). A job travels from a spreadsheet to a result document
-in the client's system, and its Akte to anyone who needs to check it.
+statement owes the firm). A spreadsheet row or API request becomes a job. The service publishes its result
+for a receiving system and exports its Akte for verification.
 
 **What exists**
 
@@ -22,14 +29,14 @@ in the client's system, and its Akte to anyone who needs to check it.
 - The service `fieldlinkd` on PostgreSQL. Jobs arrive as JSON documents over REST
   or as a spreadsheet (CSV as Excel writes it, XLSX), checked by the same rules,
   with a dry run and one sentence for every row that is not ready.
-- Frameworks and Pakete: a job's postcode names its firm, and the jobs of one
-  firm are offered to it as a whole by e-mail. The firm takes or declines from a
+- Frameworks and Pakete route work by postcode or by an operator-approved site
+  reference. The jobs of one firm are offered to it as a whole by e-mail. The firm takes or declines from a
   link, without an account.
 - The firm's workspace: the office opens it from a link, gives each Monteur a
   link and assigns jobs by street and day. „Darf er?“ is decided for the person
   and the day.
-- The visit in a phone's browser, without an install: the job found by scanning
-  the old meter, one capture per screen, and „Fertig“ only when the evidence is
+- The visit in a phone's browser, without an install: the Monteur opens an assigned
+  job by its reference or scans a meter, with one capture per screen, and „Fertig“ only when the evidence is
   complete. The service decides again when the visit is submitted.
 - Photo checks: sharpness is measured by one function, in the browser before the
   shutter and on the service after the upload, and the service's number counts.
@@ -37,7 +44,11 @@ in the client's system, and its Akte to anyone who needs to check it.
 - Failed visits: a visit that cannot be done ends with an outcome, a reason and
   the party responsible, and a job type says how many such visits end the job.
 - A result document for every job that is submitted or has failed, stored once,
-  with a published JSON Schema.
+  with a published JSON Schema. The [mixed catalogue](catalog/example-field-work)
+  runs meter exchange, fibre repair, energy-system commissioning and site inspection side by side.
+  For another inspection or maintenance workflow, define its steps, text fields
+  and choices in TOML and select the shared work-report contract. Each job pins
+  its intake policy, evidence and receiver contract.
 - Acceptance: a submission is the firm's completion notice, and silence accepts
   the job after a window of working days (§ 640 Abs. 2 BGB). The coordinator or
   the client's system accepts earlier, or objects naming defects and the job
@@ -54,20 +65,26 @@ in the client's system, and its Akte to anyone who needs to check it.
   `fieldlink akte verify` check a bundle without a network.
 - An event for every change (CloudEvents 1.0), read over the interface or sent
   to a subscriber outside as a signed webhook with retries; an OpenAPI document
-  generated from the routes.
+  generated from the routes. Every event about a job carries the client's
+  reference; an agreed day, a visit done or failed and a cancel are published as
+  the Open Utility Stack's role contract `appointment@1`, so a receiver reads any
+  field-service system the same way.
+- An MCP surface for an operator's assistant: read tools only, each the twin of a
+  `GET` operation, behind the coordinator's credential.
+- One container image (`Dockerfile`) with the service and its screens.
 
 **What does not exist**
 
 - **Offline use.** Starting a visit, uploading a photo and submitting need a
   connection.
-- **Appointments and letters.** Nothing is agreed with or written to the
-  customer.
+- **Letters to the customer.** fieldlink writes to no household; a firm records
+  the day it agreed by its own means.
 - **Invoices.** A statement is no Gutschrift and no invoice: no VAT, no number
   range, no correction of a sealed statement. Payment is recorded by hand.
 - **A trusted timestamp.** A bundle is signed by the deployment's key; nothing
   outside proves when.
-- **Sign-in with OIDC.** A credential is a static bearer token or the key of a
-  link.
+- **Sign-in for people.** The coordinator holds a static token, firms and
+  Monteure a link; only client systems bring their identity provider's token.
 
 The threshold for photo sharpness in the sample catalogue is provisional: it
 separates the sample pictures and waits for real ones.
@@ -81,9 +98,9 @@ Click a screenshot to see it in full size.
 |---|---|---|
 | <a href="site/static/screenshots/import-check.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/import-check-dark.png"><img src="site/static/screenshots/import-check.png" alt="Import check: 37 of 40 rows are ready; three rows are listed with row, column, value and reason" width="300"></picture></a> | <a href="site/static/screenshots/paket.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/paket-dark.png"><img src="site/static/screenshots/paket.png" alt="A Paket of 36 meter exchanges by street, with the answer to whether the firm may do it" width="300"></picture></a> | <a href="site/static/screenshots/offer.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/offer-dark.png"><img src="site/static/screenshots/offer.png" alt="The offer on a phone: 36 meter exchanges, the price per job, the payment term, the streets and the answer deadline" width="150"></picture></a> |
 
-| The firm's office assigns streets | The Monteur takes the photo | and sees what leaves | The coordinator reads the visit |
-|---|---|---|---|
-| <a href="site/static/screenshots/firm-workspace.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/firm-workspace-dark.png"><img src="site/static/screenshots/firm-workspace.png" alt="The firm's workspace: its jobs by street with the counts of open, assigned, done and failed, and a button to assign a street" width="300"></picture></a> | <a href="site/static/screenshots/einsatz-capture.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/einsatz-capture-dark.png"><img src="site/static/screenshots/einsatz-capture.png" alt="Einsatz on a phone: the photo of the old meter with a sharpness bar past the mark of the threshold" width="150"></picture></a> | <a href="site/static/screenshots/einsatz-done.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/einsatz-done-dark.png"><img src="site/static/screenshots/einsatz-done.png" alt="Einsatz on a phone after a finished visit: the numbers, readings, seals and photos that go to the Auftraggeber" width="150"></picture></a> | <a href="site/static/screenshots/job-visit.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/job-visit-dark.png"><img src="site/static/screenshots/job-visit.png" alt="A job's page at its visit: who did it, and each capture with its value and photo" width="300"></picture></a> |
+| The firm's office assigns streets | and states the day agreed with the household | The Monteur takes the photo | and sees what leaves | The coordinator reads the visit |
+|---|---|---|---|---|
+| <a href="site/static/screenshots/firm-workspace.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/firm-workspace-dark.png"><img src="site/static/screenshots/firm-workspace.png" alt="The firm's workspace: its jobs by street with the counts of open, assigned, done and failed, and a button to assign a street" width="300"></picture></a> | <a href="site/static/screenshots/firm-assign.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/firm-assign-dark.png"><img src="site/static/screenshots/firm-assign.png" alt="Assigning a street: Jonas Keller, a day, Mit dem Kunden vereinbart ticked with von 08:00 bis 10:00" width="300"></picture></a> | <a href="site/static/screenshots/einsatz-capture.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/einsatz-capture-dark.png"><img src="site/static/screenshots/einsatz-capture.png" alt="Einsatz on a phone: the photo of the old meter with a sharpness bar past the mark of the threshold" width="150"></picture></a> | <a href="site/static/screenshots/einsatz-done.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/einsatz-done-dark.png"><img src="site/static/screenshots/einsatz-done.png" alt="Einsatz on a phone after a finished visit: the numbers, readings, seals and photos that go to the Auftraggeber" width="150"></picture></a> | <a href="site/static/screenshots/job-visit.png"><picture><source media="(prefers-color-scheme: dark)" srcset="site/static/screenshots/job-visit-dark.png"><img src="site/static/screenshots/job-visit.png" alt="A job's page at its visit: who did it, and each capture with its value and photo" width="300"></picture></a> |
 
 | The Desk accepts or objects | The week's statement is sealed | One page per job answers allowed, done and owed |
 |---|---|---|
@@ -101,7 +118,7 @@ in the browser.
 ```text
 git clone https://github.com/hupe1980/fieldlink
 cd fieldlink
-cargo install --path crates/fieldlink-cli
+cargo install --path crates/fieldlink
 ```
 
 ### The two questions
@@ -136,6 +153,21 @@ Neuen Zähler einbauen: ‚Foto des neuen Zählers‘ ist unscharf.
 
 The exit status is the verdict: 0 for yes, 1 for no, 2 when there is no answer.
 
+### Rehearse a receiver handoff
+
+From the repository root, check an exchange, a ticket repair, a site inspection and a commissioning result against synthetic
+receiver records. The command runs offline with the mixed catalogue.
+
+```sh
+fieldlink posting check examples/field-work/receiver-conformance --expect
+```
+
+One exchange notification is replayed ten times and counts as one applied action.
+Other cases exercise a corrected visit, rejection and missing evidence. With
+`--expect`, each case must produce its declared verdict and counts. The
+[fixture manifest](examples/field-work/receiver-conformance/manifest.json) shows
+which fields each receiver needs.
+
 ### The service
 
 With [`just`](https://just.systems), Docker and Node:
@@ -154,7 +186,7 @@ meter exchange on a phone-sized screen to the signed event at the receiver, and
 shows the `curl` and `fieldlink` commands for each. From a second terminal:
 
 ```text
-fieldlink job import examples/musterstadt/liste.csv --server http://127.0.0.1:8080 --dry-run
+fieldlink job import examples/field-work/liste.csv --server http://127.0.0.1:8080 --dry-run
 ```
 
 ```text
@@ -177,16 +209,17 @@ goes on from here on both paths.
 
 | Path | What it is |
 |---|---|
-| [`crates/fieldlink`](crates/fieldlink) | The library: the catalogue compiler, both decisions, the job document, frameworks and Pakete, the rules of a visit's end, the photo measure, the result document, acceptance, the weekly statement, the Akte and its signed bundle. No I/O, no clock, no float. |
-| [`crates/fieldlink-cli`](crates/fieldlink-cli) | The `fieldlink` command. |
-| [`crates/fieldlink-wasm`](crates/fieldlink-wasm) | The library as a WebAssembly module, for the playground, for Einsatz and for the verifier page. |
+| [`crates/fieldlink-core`](crates/fieldlink-core) | The library: the catalogue compiler, both decisions, the job document, frameworks and Pakete, the rules of a visit's end, the photo measure, the result document, acceptance, the weekly statement, the Akte and its signed bundle. No I/O, no clock, no float. |
+| [`crates/fieldlink`](crates/fieldlink) | The `fieldlink` command. |
+| [`tools/fieldlink-wasm`](tools/fieldlink-wasm) | The library as a WebAssembly module, for the playground, for Einsatz and for the verifier page. |
 | [`crates/fieldlink-service`](crates/fieldlink-service) | What a daemon is built from: configuration, the clock, credentials and link keys, the signing key, refusals, events, idempotency, a store of photos, signed deliveries and the guard of their addresses. |
 | [`services/fieldlinkd`](services/fieldlinkd) | The daemon, its schema and its OpenAPI document. |
 | [`web`](web) | The screens, three entries of one build: the coordinator's Desk with the firm's workspace and the development pages, the firm's offer page, and Einsatz for the Monteur's phone. |
+| [`catalog/example-field-work`](catalog/example-field-work) · [mixed deployment](examples/field-work) | Four field jobs, their receiver contracts, scoped site grant and sample orders. |
 | [`catalog/example-msb`](catalog/example-msb) | The sample catalogue with its golden tests and sample records. |
 | [`examples/musterstadt`](examples/musterstadt) | The sample data directory: an Auftraggeber, a firm with three people, its framework, a list of 40 jobs and drawn sample photos. |
-| [`schemas/events`](schemas/events) | One JSON Schema per event type. |
-| [`schemas/results`](schemas/results) | The JSON Schema of the result document. |
+| [`schemas/events/v1`](schemas/events/v1) · [`schemas/contracts`](schemas/contracts) · [samples](tests/contracts) | One closed JSON Schema per event type; the vendored `appointment@1` it publishes visit facts as, and one sample per status. |
+| [Job schema](schemas/jobs/job.v1.json) · [result schemas](schemas/results) | The single-order input contract and the receiver contract for each result shape. |
 | [`site`](site) | The documentation, the playground and the verifier page. |
 
 ## Development

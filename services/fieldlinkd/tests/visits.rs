@@ -102,10 +102,21 @@ async fn events(ctx: &Ctx) -> Vec<(String, Value)> {
         .unwrap()
 }
 
+/// The events of a type as fieldlink reads them: a visit fact's profile fields with
+/// its `de.fieldlink` extension laid over them, any other type's data as it is.
 async fn of_type(ctx: &Ctx, kind: &str) -> Vec<Value> {
     let all = events(ctx).await.into_iter();
     all.filter(|(found, _)| found == kind)
-        .map(|(_, data)| data)
+        .map(|(_, mut data)| {
+            let own = data
+                .as_object_mut()
+                .and_then(|members| members.remove("extensions"))
+                .and_then(|mut extensions| extensions.get_mut("de.fieldlink").map(Value::take));
+            if let (Some(members), Some(Value::Object(own))) = (data.as_object_mut(), own) {
+                members.extend(own);
+            }
+            data
+        })
         .collect()
 }
 
@@ -331,7 +342,14 @@ async fn the_service_decides_whether_a_visit_is_complete() {
         .await
         .unwrap();
     assert_eq!(by["role"], "coordinator");
-    assert_eq!(ctx.get("/api/v1/inbox").await["items"], json!([]));
+    // The seen photo leaves the Eingang; a sample may still mark the job, by chance
+    // of its id.
+    let inbox = ctx.get("/api/v1/inbox").await;
+    let items = inbox["items"].as_array().unwrap();
+    assert!(
+        items.iter().all(|item| item["kind"] != "photo-kept"),
+        "{inbox}"
+    );
     let unknown = format!("/api/v1/jobs/{job}/flags/{}/seen", Uuid::now_v7());
     let (status, _) = ctx.call("POST", &unknown, Some(json!({}))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -481,7 +499,10 @@ async fn a_submission_closes_the_visit_stores_the_result_and_tells_it_once() {
     assert_eq!(fetched.headers["etag"], format!("\"{}\"", stored.1));
     assert_eq!(fetched.headers["content-type"], "application/json");
     let document = fetched.json();
-    assert!(ctx.state.result_schema.is_valid(&document), "{document}");
+    assert!(
+        ctx.state.result_schemas["device-change.v1"].is_valid(&document),
+        "{document}"
+    );
     assert_eq!(document["shape"], "device-change.v1");
     assert_eq!(document["outcome"], "done");
     assert_eq!(document["job"]["reference"], "REF-QX-0");
@@ -509,7 +530,7 @@ async fn a_submission_closes_the_visit_stores_the_result_and_tells_it_once() {
     assert_eq!(told[0]["result"]["digest"], stored.1);
     assert_eq!(
         told[0]["result"]["href"],
-        format!("{}/api/v1/jobs/{job}/result", common::PUBLIC_URL)
+        format!("{}/api/v1/jobs/{job}/results/{visit}", common::PUBLIC_URL)
     );
     assert_eq!(told[0]["firm"], FIRM);
     // The events tell that it happened, and nothing of the place or the meter.
@@ -864,10 +885,9 @@ async fn every_outcome_names_who_is_responsible_and_asks_for_what_it_needs() {
         failed[0]["outcome"],
         json!({ "code": "no-access", "label": "Kein Zugang" })
     );
-    assert_eq!(
-        failed[0]["responsible"],
-        json!({ "code": "customer", "label": "Kunde" })
-    );
+    // The profile names the party by its code, the reason by the outcome's label.
+    assert_eq!(failed[0]["responsible"], "customer");
+    assert_eq!(failed[0]["status"], "failed");
     assert_eq!(failed[0]["final"], false);
     assert_eq!(failed[4]["final"], true);
     for (kind, data) in events(&ctx).await {
@@ -994,7 +1014,10 @@ async fn the_last_attempt_fails_the_job_with_a_result_two_events_and_a_flag() {
 
     // The result says how it failed, and the flag asks for a look.
     let result = ctx.get(&format!("/api/v1/jobs/{job}/result")).await;
-    assert!(ctx.state.result_schema.is_valid(&result), "{result}");
+    assert!(
+        ctx.state.result_schemas["device-change.v1"].is_valid(&result),
+        "{result}"
+    );
     assert_eq!(result["outcome"], "failed");
     assert_eq!(result["visit"], Value::Null);
     assert_eq!(result["old_device"], Value::Null);

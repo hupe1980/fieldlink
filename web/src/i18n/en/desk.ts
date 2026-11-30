@@ -119,6 +119,7 @@ export const desk: typeof source = {
     fields: {
       reference: "Order number",
       type: "Job type",
+      site_ref: "Site reference",
       street_and_number: "Street and house number",
       street: "Street",
       house_number: "House number",
@@ -198,6 +199,7 @@ export const desk: typeof source = {
     registers: "Registers",
     assets: "Metering location",
     notBefore: "Not before",
+    agreed: "Agreed with the customer",
     due: "Due by",
     created: "Created",
     catalog: "Catalogue",
@@ -227,6 +229,7 @@ export const desk: typeof source = {
     columns: { step: "Step", what: "What", value: "Value" },
     scanned: "scanned",
     typed: "typed",
+    deviceRecord: "Device record captured",
     raw: "Content as read",
     reading: "{register}: {value} {unit}",
     sharpness: "Sharpness {measure} (at least {threshold})",

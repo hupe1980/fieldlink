@@ -112,7 +112,7 @@ export function SampleScans({ jobs, onPick }: { jobs: readonly Schemas["EinsatzJ
         <span>{t("einsatz.capture.scan.sampleFor")}</span>
         <select className="input" value={job.id} onChange={(event) => setChosen(event.target.value)}>
           {withSerial.map((candidate) => (
-            <option key={candidate.id} value={candidate.id}>{`${serialTail(candidate.serial ?? "")} · ${candidate.customer_name}`}</option>
+            <option key={candidate.id} value={candidate.id}>{`${serialTail(candidate.serial ?? "")} · ${candidate.customer_name ?? candidate.reference}`}</option>
           ))}
         </select>
       </label>

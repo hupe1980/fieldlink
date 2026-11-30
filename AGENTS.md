@@ -55,3 +55,22 @@ Concise. No essays.
   backlog, TODO lists, "future work" or "next steps". Change is recorded in
   commit messages and PR descriptions.
 - Prefer updating an existing Markdown file to creating one.
+
+## Build and test
+
+- `just ci` is the bar for every change; `just db-up` first for the database tests.
+- `just dev` runs the service in development mode at <http://127.0.0.1:8080/dev>.
+- `just openapi` after a change to a route or an API type; `FIELDLINK_BLESS=1` on
+  the event road test after a meant change to an `appointment@1` sample.
+- `SCREENSHOTS=1 npm --prefix web run e2e -- screenshots` against `just dev`
+  renews the pictures of the README and the site.
+
+## Boundaries
+
+- Never commit a secret, a signing key or a `*_FEEDBACK.md`; never point a tracked
+  file into the local planning trees (`.gitignore` names them).
+- `schemas/contracts/` is a copy of the Open Utility Stack's contracts: change it
+  only by copying the stack's file (`just contracts` compares them).
+- Published crates (`fieldlink-core`, `fieldlink`) name no stack contract; the
+  mapping onto role contracts lives in the service.
+- No MCP tool writes. No event carries a person's words or an address.

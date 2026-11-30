@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { FirmJob } from "../../api/contract";
 import { useT } from "../../i18n";
-import { formatDate } from "../../i18n/format";
+import { formatAgreed, formatDate } from "../../i18n/format";
 import { Button } from "../../ui/Button";
 import { shapes } from "../../ui/icons";
 import { MoneyLines } from "../../ui/MoneyLines";
@@ -22,7 +22,7 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
   const detail = useQuery({ ...firmJobQuery(id ?? ""), enabled: Boolean(id) });
   const read = detail.data?.id === id ? detail.data : undefined;
   const job = read ?? known;
-  const title = job ? `${job.street} ${houseOf(job)}` : t("app.loading");
+  const title = job ? job.location_label ?? `${job.street} ${houseOf(job)}` : t("app.loading");
   // Newest first: what happened last is what the office asks about.
   const visits = read ? [...read.visits].reverse() : [];
   const rework = read?.rework ?? known?.rework ?? null;
@@ -32,7 +32,7 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
     <Sheet title={title} isOpen={Boolean(id)} onOpenChange={(open) => !open && onClose()}>
       {job ? (
         <>
-          <p className="soft">{`${job.postcode} ${job.town} · ${job.job_type_name}`}</p>
+          <p className="soft">{[[job.postcode, job.town].filter(Boolean).join(" "), job.job_type_name].filter(Boolean).join(" · ")}</p>
           {rework ? (
             <div className="notice warn rework">
               <Mark />
@@ -44,10 +44,11 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
             </div>
           ) : null}
           <dl className="facts">
-            <div>
+            <div><dt>{t("firm.job.reference")}</dt><dd>{job.reference}</dd></div>
+            {job.customer_name ? <div>
               <dt>{t("firm.job.customer")}</dt>
               <dd>{job.customer_name}</dd>
-            </div>
+            </div> : null}
             {job.serial ? (
               <div>
                 <dt>{t("firm.job.serial")}</dt>
@@ -62,6 +63,12 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
               <div>
                 <dt>{t("firm.job.notBefore")}</dt>
                 <dd>{formatDate(job.not_before)}</dd>
+              </div>
+            ) : null}
+            {job.agreed ? (
+              <div>
+                <dt>{t("firm.job.agreed")}</dt>
+                <dd>{formatAgreed(job.agreed)}</dd>
               </div>
             ) : null}
             <div>

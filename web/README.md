@@ -43,8 +43,8 @@ and `firm-abrechnung` (`/f/abrechnung`, `/f/abrechnung/<id>`), **70 kB** for
 table and select.
 
 The budgets are guards against growth nobody noticed, not targets. What users
-feel is held by the web vitals of the throttled profile (`e2e/perf.spec.ts`) and
-by the nightly Lighthouse run. The offer page and Einsatz stay lean by design, so
+feel is held by the web vitals of the throttled profile (`e2e/perf.spec.ts`). The
+offer page and Einsatz stay lean by design, so
 that a phone paints them quickly; the Desk and the firm's workspace use the
 shared components wherever they serve the reader better.
 
@@ -54,8 +54,20 @@ of the address and sends it as a bearer token; a `401` forgets it.
 
 ## Einsatz and the domain module
 
-Einsatz decides „Ist es fertig?" and measures the camera's picture with the very
-functions the service uses, compiled to WebAssembly. `just wasm` builds the
+The field worker can open a job from the assigned list or by its reference.
+The pinned catalogue provides step labels, capture kinds and allowed endings.
+Short text and choice controls serve ordinary observations. Commissioning accepts
+a signed record file and shows a summary. The Desk can fetch the immutable result
+by visit. The mixed sample deployment also supports a site without a street or
+customer name.
+
+Run `FIELDLINK_PROFILE_E2E=1 just e2e` against a fresh `just dev` instance to
+require repair, commissioning and inspection coverage in Chromium.
+
+Einsatz opens jobs by assigned reference and offers scanning for assigned meters.
+Each job’s catalogue supplies the steps, labels and capture types. The browser
+uses the service’s WebAssembly functions for completeness, photo measurement
+and validation of a selected commissioning record. `just wasm` builds the
 module to `public/fieldlink.wasm` (not committed); `src/einsatz/domain.ts`
 fetches `/fieldlink.wasm` once the day is on the screen, never before the first
 screen. The policy allows this with `script-src 'self' 'wasm-unsafe-eval'`.
@@ -63,9 +75,10 @@ Without the module the tests that need it are skipped and say so; Einsatz itself
 then shows no sharpness bar and offers „Erneut versuchen" where „Fertig" would be
 decided. The service decides again in every case.
 
-A visit's draft (values and the digests of uploaded photos) lives in
-`sessionStorage` under the visit's id, because a phone's camera app can push the
-page out of memory. Nothing is queued: Einsatz needs the network and says so.
+A visit’s draft lives in `sessionStorage` under its visit ID so the technician
+can resume after opening the phone camera. The draft holds the typed values,
+photo digests and a validated device envelope. Ending the visit clears it. The
+service requires connectivity to start and submit a visit.
 
 ## Scripts
 
@@ -80,6 +93,11 @@ Install once with `just web-install` (`npm ci`; packages run no install script).
 | `npm run guards` | No markup or code from a string, no other origin, no request for the device's location, the script policy, and no router or component library behind a light entry. Each rule is first seen to fail on a fixture. |
 | `npm run e2e` | Playwright against a running service in development mode: `just dev`, then `just e2e`. `E2E_BASE_URL` overrides the address. The run empties that service's data. Chromium gets a camera that needs nobody; it shows the sample photo of the old meter. `e2e/perf.spec.ts` loads Abnahme, the Akte, a statement, the firm's statements and Einsatz's day three times each on a slowed phone (CPU ×4, „Slow 4G", no cache) and prints each median web vital beside its budget. |
 | `npm run gen:api` | Writes `src/api/schema.d.ts` from the OpenAPI document; `check:api` fails when the file differs. |
+
+`FIELDLINK_PROFILE_E2E=1 npm run e2e -- profiles` exercises the mixed catalogue
+on a 360-pixel phone and requires every profile fixture. It checks the firm’s
+site assignment, the technician’s capture screens, immutable receiver results
+and the separation of internal evidence from the signed archive.
 
 `SCREENSHOTS=1 npm run e2e -- screenshots` rewrites the screenshots in
 `site/static/screenshots`.

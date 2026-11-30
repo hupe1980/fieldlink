@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { markDevelopment } from "../../api/development";
 import { formatDate, formatWeekday } from "../../i18n/format";
 import { Button } from "../../lite/Button";
 import { Link } from "../../lite/Link";
+import { Field } from "../../lite/Field";
 import { navigate, useLocation, withQuery } from "../../lite/location";
 import { Status } from "../../ui/Status";
 import { loadDomain } from "../domain";
@@ -35,7 +36,14 @@ function DayOf({ home }: { home: Home }) {
   const { query } = useLocation();
   const shown = query.get("tag") ?? home.today;
   const day = useDay(shown);
-  const scanning = query.get("scannen") === "1";
+  const [reference, setReference] = useState("");
+  const buildings = day.data?.buildings ?? [];
+  const matching = buildings.map((building) => ({
+    ...building,
+    jobs: building.jobs.filter((job) => job.reference.includes(reference)),
+  })).filter((building) => building.jobs.length > 0);
+  const hasSerial = buildings.some((building) => building.jobs.some((job) => job.serial));
+  const scanning = hasSerial && query.get("scannen") === "1";
   const first = home.person.name.split(" ")[0] ?? home.person.name;
   const others = home.days.filter((other) => other.day !== shown);
 
@@ -52,14 +60,18 @@ function DayOf({ home }: { home: Home }) {
     <Frame
       where={`${formatWeekday(shown)} · ${home.firm.name}`}
       heading={t("einsatz.day.title")}
-      actions={
+      actions={hasSerial && (
         <Button variant="primary" large onClick={() => navigate(withQuery("scannen", "1"))}>
           {t("einsatz.day.scan")}
         </Button>
-      }
+      )}
     >
       <p className="e-lead">{t("einsatz.day.hello", { name: first })}</p>
       <Problem error={day.error} />
+      {buildings.length > 0 ? (
+        <Field type="search" label={t("einsatz.day.search")} value={reference} onChange={setReference}
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      ) : null}
       {!day.data ? (
         day.error ? null : (
           <div className="stack gap-4 mt-4" aria-busy="true" aria-label={t("app.loading")}>
@@ -69,12 +81,14 @@ function DayOf({ home }: { home: Home }) {
         )
       ) : day.data.buildings.length === 0 ? (
         <p className="e-empty">{t(shown === home.today ? "einsatz.day.empty" : "einsatz.day.emptyOther")}</p>
+      ) : matching.length === 0 ? (
+        <p className="e-empty" role="status">{t("einsatz.day.noMatch")}</p>
       ) : (
-        day.data.buildings.map((building) => {
+        matching.map((building) => {
           const address = addressLine(building);
           const open = building.jobs.filter((job) => job.state === "open" || job.state === "started").length;
           const map = mapLink(building);
-          const id = `building-${building.postcode}-${building.street}-${building.house_number}-${building.addition ?? ""}`.replace(/\s+/g, "-");
+          const id = `building-${building.jobs[0]?.id}`;
           return (
             <section key={id} className="e-building" aria-labelledby={id}>
               <h2 id={id}>
@@ -99,9 +113,9 @@ function DayOf({ home }: { home: Home }) {
                           {serialTail(job.serial)}
                         </span>
                       ) : (
-                        <span className="e-serial none">{t("einsatz.day.noSerial")}</span>
+                        <span className="e-reference">{t("einsatz.day.reference", { reference: job.reference })}</span>
                       )}
-                      <span className="e-name">{job.customer_name}</span>
+                      <span className="e-name">{job.customer_name || job.job_type_name}</span>
                       <span className="e-state" aria-hidden="true">
                         {job.state_label}
                       </span>

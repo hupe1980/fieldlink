@@ -77,6 +77,9 @@ it is recorded.
 
 ## The firm's objection
 
+The firm sees the first 50 lines. „Weitere laden“ shows the next 50. A direct
+link to a line opens its details even when it falls beyond the visible rows.
+
 The firm may object to a line, or to the statement for a missing line, with a
 reason (`price-wrong`, `party-wrong`, `missing-line`, `other`) and a note,
 before and after sealing, at most 20 times per statement. The coordinator answers

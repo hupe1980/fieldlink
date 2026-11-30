@@ -69,7 +69,24 @@ a whole street. It is all or nothing, and it is refused
   [reasons](@/docs/eligibility.md#the-reasons) and the earliest day that cures
   them;
 - for a day in the past, or before a job's `not_before`;
-- for a job whose visit has begun, or that is no longer placed.
+- for a job whose visit has begun, or that is no longer placed;
+- for a job agreed with the customer for another day, unless the office states a
+  new agreement: „Mit dem Kunden ist der 01.12.2026 vereinbart. …“
+  (`agreed-elsewhere`).
+
+{{ <screenshot
+  name="firm-assign"
+  alt="The firm's workspace with the sheet Aufträge zuteilen open: Wer? Jonas Keller, darf; Wann? a day; the box Mit dem Kunden vereinbart ticked, von 08:00, bis 10:00, and the note that the Auftraggeber learns the day and the time while who goes stays with the firm."
+  caption="<span lang=\"de\">„Mit dem Kunden vereinbart“</span>: the day and the window go to the Auftraggeber as a confirmed appointment; who goes stays with the firm." /> }}
+
+**Mit dem Kunden vereinbart.** When the office has agreed the day with the
+household, it ticks this box in the same dialog and, if it agreed a window, enters
+„von“ and „bis“ (`HH:MM`, both or neither). The day and the window go to the
+Auftraggeber as `de.fieldlink.visit.scheduled`, an
+[`appointment@1`](@/docs/api.md#events) `confirmed`; who goes stays with the firm.
+The job then shows „vereinbart: Di, 01.12.2026, 08:00–10:00“ in the workspace and
+on the coordinator's job page. The agreement stays when the assignment is taken
+back; the same agreement again sends nothing; another day needs a new agreement.
 
 **Zuteilung aufheben** takes jobs back. The office can always free a job: if a
 visit was begun for it, that visit is ended as not begun and counts as no
@@ -77,8 +94,9 @@ attempt, and the answer's `abandoned` says how many were. Ending a person's link
 does the same for every visit that person had begun, so a lost phone holds no
 job. A new link for the firm ends the links of all its people.
 
-Who does what and when is the firm's own matter. No answer to the Auftraggeber,
-no event and no history entry tells it; the Auftraggeber sees who did a visit
+Who does what is the firm's own matter, and so is the day unless the office
+states it as agreed with the customer. No answer to the Auftraggeber, no event
+and no history entry names the person; the Auftraggeber sees who did a visit
 once that visit is closed.
 
 ## Einsatz

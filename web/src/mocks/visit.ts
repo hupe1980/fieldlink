@@ -221,6 +221,9 @@ function firmJob(job: Job): FirmJob {
   const state: FirmJob["state"] = job.state === "submitted" || job.state === "accepted" || job.state === "settled" ? "done" : job.state === "failed" ? "failed" : openVisit(job.id) ? "started" : assignment ? "assigned" : "open";
   return {
     id: job.id,
+    reference: job.reference,
+    agreed: job.agreed,
+    location_label: job.location_label,
     job_type: job.job_type,
     job_type_name: job.job_type_name,
     street: job.street,
@@ -279,6 +282,7 @@ export function firmJobList(query: URLSearchParams): Schemas["FirmJobList"] {
     .map(firmJob)
     .filter(
       (job) =>
+        (query.get("site_only") !== "true" || Boolean(job.location_label)) &&
         (!postcode || job.postcode === postcode) &&
         (!street || job.street === street) &&
         (!state || job.state === state) &&
@@ -365,14 +369,35 @@ export function assign(input: Schemas["AssignmentInput"]): Schemas["AssignmentRe
   }
   const faults: Schemas["Fault"][] = [];
   if (input.day < today()) faults.push({ field: "/day", code: "in-the-past", sentence: "Der Tag liegt in der Vergangenheit." });
+  const window = input.agreed ? { from: input.agreed.from ?? null, until: input.agreed.until ?? null } : null;
+  if (window && !((!window.from && !window.until) || (window.from && window.until && window.from < window.until))) {
+    faults.push({ field: "/agreed", code: "window", sentence: "Bitte beide Uhrzeiten als SS:MM angeben, „bis“ nach „von“, oder keine." });
+  }
   targets.forEach((job, index) => {
     if (job.state !== "placed" || openVisit(job.id)) faults.push({ field: `/jobs/${index}`, code: "not-open", sentence: "Dieser Auftrag ist schon begonnen oder nicht mehr offen." });
+    else if (!input.agreed && job.agreed && job.agreed.on !== input.day) {
+      faults.push({ field: `/jobs/${index}`, code: "agreed-elsewhere", sentence: `Mit dem Kunden ist der ${formatDate(job.agreed.on)} vereinbart. Vereinbart den neuen Tag mit ihm und hakt „Mit dem Kunden vereinbart“ an.` });
+    }
     else if (job.not_before && input.day < job.not_before) {
       faults.push({ field: `/jobs/${index}`, code: "before-not-before", sentence: `Der Auftrag darf erst ab ${formatDate(job.not_before)} ausgeführt werden.` });
     }
   });
   if (faults.length > 0) throw new Refusal(422, "invalid-input", "Nichts wurde zugeteilt.", faults);
-  for (const job of targets) db().assignments[job.id] = { person: input.person, day: input.day };
+  for (const job of targets) {
+    db().assignments[job.id] = { person: input.person, day: input.day };
+    const stored = db().jobs.find((row) => row.id === job.id);
+    const next = window ? { on: input.day, from: window.from || null, until: window.until || null } : null;
+    if (stored && next && JSON.stringify(stored.agreed) !== JSON.stringify(next)) {
+      stored.agreed = next;
+      const slot = next.from && next.until ? { from: next.from, until: next.until } : {};
+      world.event(
+        "visit.scheduled",
+        stored.reference,
+        { profile: "appointment@1", appointment: { id: stored.id }, status: "confirmed", on: { date: next.on, zone: "Europe/Berlin" }, ...slot, performer: FIRM.name, extensions: { "de.fieldlink": { job_id: stored.id, firm: FIRM.id } } },
+        stored,
+      );
+    }
+  }
   world.save();
   return { person: input.person, name: person.name, day: input.day, assigned: targets.length };
 }
@@ -454,6 +479,7 @@ function einsatzJob(job: Job, person: string): EinsatzJob {
     job_type: job.job_type,
     job_type_name: "Zählerwechsel Strom",
     catalog_version: job.catalog_version,
+    reference: job.reference,
     customer_name: job.customer_name,
     serial: job.serial ?? null,
     due: job.due,
@@ -503,7 +529,7 @@ export function einsatzDay(person: string, day: string | null): Schemas["Einsatz
   for (const job of jobs) {
     const { site } = job.document;
     const key = `${site.postcode} ${site.street} ${site.house_number} ${site.addition ?? ""}`;
-    const building = buildings.get(key) ?? { street: site.street, house_number: site.house_number, addition: site.addition ?? null, postcode: site.postcode, town: site.town, jobs: [] };
+    const building = buildings.get(key) ?? { location_label: job.location_label, street: site.street, house_number: site.house_number, addition: site.addition ?? null, postcode: site.postcode, town: site.town, jobs: [] };
     building.jobs.push(einsatzJob(job, person));
     buildings.set(key, building);
   }
@@ -530,6 +556,8 @@ export function einsatzJobDetail(person: string, jobId: string): Schemas["Einsat
   const visit = openVisit(jobId);
   return {
     ...einsatzJob(job, person),
+    location_label: job.location_label,
+    allowed_outcomes: OUTCOMES.map((outcome) => outcome.code),
     street: site.street,
     house_number: site.house_number,
     addition: site.addition ?? null,
@@ -678,7 +706,7 @@ function unmet(job: Job, row: VisitRow, captures: Record<string, CaptureInput>):
         if (!photo) fault(capture.id, "missing", `${where} fehlt.`);
         // A reason counts only where keeping was allowed; what the request says about sharpness does not exist.
         else if (!photo.sharp && !(given.kept && photo.may_keep)) fault(capture.id, "check-failed", `${where} ist nicht scharf genug.`);
-      } else if (!capture.options?.some((option) => option.id === given.option)) {
+      } else if (given.kind === "choice" && !capture.options?.some((option) => option.id === given.option)) {
         fault(capture.id, "not-an-option", `${where}: Diese Auswahl gibt es nicht.`);
       }
     }

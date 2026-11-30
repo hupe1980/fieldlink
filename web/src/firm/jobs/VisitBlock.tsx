@@ -46,6 +46,8 @@ export function VisitBlock({ job, visit }: { job: string; visit: Visit }) {
                     {t("firm.job.reading", { register: reading.register, value: reading.value.replace(".", ","), unit: reading.unit })}
                   </span>
                 ))}
+                {capture.text ?? null}
+                {capture.kind === "opaque" ? t("firm.job.deviceRecord") : null}
                 {capture.choice ? capture.choice.label : null}
                 {capture.photo ? (
                   <span className="firm-photos">

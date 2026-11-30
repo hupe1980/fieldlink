@@ -1,0 +1,470 @@
+{
+  "format": "fieldlink.receiver.v1",
+  "intake_day": "2026-11-24",
+  "input_schema_digest": "sha256:22a7a41d4625aef291500877ccd07514b952c0419f44c1cdbd727db9c9592a5d",
+  "mappings": {
+    "exchange": {
+      "scope": {
+        "profile": "zaehlerwechsel",
+        "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+        "shape": "device-change.v1",
+        "schema_digest": "sha256:59b5b59199fcd0b1eb5b71458b215e8c6cc84d46b015934b0d432ea1b382a5cc",
+        "receiver": "meter-register",
+        "environment": "reference",
+        "action": "record-exchange",
+        "version": "1"
+      },
+      "outcome": "done",
+      "fields": [
+        {
+          "source": "/job/reference",
+          "target": "order_ref",
+          "compare": "exact"
+        },
+        {
+          "source": "/old_device/serial",
+          "target": "old_serial",
+          "compare": "exact"
+        },
+        {
+          "source": "/new_device/serial",
+          "target": "new_serial",
+          "compare": "exact"
+        },
+        {
+          "source": "/old_device/readings",
+          "target": "closing_registers",
+          "compare": "registers"
+        },
+        {
+          "source": "/new_device/readings",
+          "target": "opening_registers",
+          "compare": "registers"
+        },
+        {
+          "source": "/visit/ended_at",
+          "target": "effective_at",
+          "compare": "instant"
+        },
+        {
+          "source": "/outcome",
+          "target": "outcome",
+          "compare": "exact"
+        }
+      ]
+    },
+    "repair": {
+      "scope": {
+        "profile": "telco-repair",
+        "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+        "shape": "repair.v1",
+        "schema_digest": "sha256:4b6cdecd64ef2c6801f3ed0817d65350bab16448b4601a4f66eacc2bde15a997",
+        "receiver": "service-desk",
+        "environment": "reference",
+        "action": "update-ticket",
+        "version": "1"
+      },
+      "outcome": "done",
+      "fields": [
+        {
+          "source": "/job/reference",
+          "target": "work_order",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/outcome_code",
+          "target": "resolution",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/test_reference",
+          "target": "test_record",
+          "compare": "exact"
+        }
+      ]
+    },
+    "failed-repair": {
+      "scope": {
+        "profile": "telco-repair",
+        "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+        "shape": "repair.v1",
+        "schema_digest": "sha256:4b6cdecd64ef2c6801f3ed0817d65350bab16448b4601a4f66eacc2bde15a997",
+        "receiver": "service-desk",
+        "environment": "reference",
+        "action": "update-ticket",
+        "version": "1"
+      },
+      "outcome": "failed",
+      "fields": [
+        {
+          "source": "/job/reference",
+          "target": "work_order",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/outcome_code",
+          "target": "resolution",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/reason",
+          "target": "reason",
+          "compare": "exact"
+        }
+      ]
+    },
+    "site-inspection": {
+      "scope": {
+        "profile": "site-inspection",
+        "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+        "shape": "work-report.v1",
+        "schema_digest": "sha256:5b933afd85fcd47ce49b6d75667931e972c25970d5a3f79fe75fe87bd3635596",
+        "receiver": "site-inspection-reference",
+        "environment": "reference",
+        "action": "file-inspection",
+        "version": "1"
+      },
+      "outcome": "done",
+      "fields": [
+        {
+          "source": "/job/reference",
+          "target": "work_order",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/observations/0/value",
+          "target": "condition_code",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/observations/1/value",
+          "target": "inspection_reference",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/observations/0/capture",
+          "target": "first_capture",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/observations/1/capture",
+          "target": "second_capture",
+          "compare": "exact"
+        }
+      ]
+    },
+    "hems-commissioning": {
+      "scope": {
+        "profile": "hems-commissioning",
+        "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+        "shape": "commissioning.v1",
+        "schema_digest": "sha256:994e63536f21445dcba4ec1a161c025c01a2375cebd5d062ba459e69c4bb2a69",
+        "receiver": "hems-commissioning-reference",
+        "environment": "reference",
+        "action": "record-commissioning",
+        "version": "1"
+      },
+      "outcome": "done",
+      "fields": [
+        {
+          "source": "/job/reference",
+          "target": "work_order",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/record_b64",
+          "target": "record",
+          "compare": "exact"
+        },
+        {
+          "source": "/data/record_sha256",
+          "target": "checksum",
+          "compare": "exact"
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "case-001",
+      "source": "urn:fieldlink:reference",
+      "job_id": "00004000-0000-4000-8000-000000000064",
+      "job": "01-order.json",
+      "revisions": [
+        {
+          "ordinal": 1,
+          "previous": null,
+          "visit_id": "00004000-0000-4000-8000-000000000065",
+          "digest": "sha256:c24c3488252921ff22121251fcba85517304a96f1f3f41f0d972a30e8883715d",
+          "mapping": "exchange",
+          "result": "01-1-result.json",
+          "events": [
+            "01-1-event.json",
+            "01-1-event.json",
+            "01-1-event.json",
+            "01-1-event.json",
+            "01-1-event.json",
+            "01-1-event.json",
+            "01-1-event.json",
+            "01-1-event.json",
+            "01-1-event.json",
+            "01-1-event.json",
+            "01-1-event.json"
+          ],
+          "observations": [
+            "01-1-observed.json"
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "applied",
+        "applied": 1,
+        "deliveries": 1,
+        "replays": 10
+      },
+      "origin": "https://fieldlink.example"
+    },
+    {
+      "id": "case-002",
+      "source": "urn:fieldlink:reference",
+      "job_id": "00004000-0000-4000-8000-0000000000c8",
+      "job": "02-order.json",
+      "revisions": [
+        {
+          "ordinal": 1,
+          "previous": null,
+          "visit_id": "00004000-0000-4000-8000-0000000000c9",
+          "digest": "sha256:2a22b653b4a17db52487504dd392d3c44a69f938a540adc5414af6a5095769d1",
+          "mapping": "repair",
+          "result": "02-1-result.json",
+          "events": [
+            "02-1-event.json"
+          ],
+          "observations": [
+            "02-1-observed.json"
+          ]
+        },
+        {
+          "ordinal": 2,
+          "previous": "sha256:2a22b653b4a17db52487504dd392d3c44a69f938a540adc5414af6a5095769d1",
+          "visit_id": "00004000-0000-4000-8000-0000000000ca",
+          "digest": "sha256:0fabfc47e81d2691d2c2d490fbd2a464d19af0df576e647ad7df7fc542efea6b",
+          "mapping": "repair",
+          "result": "02-2-result.json",
+          "events": [
+            "02-2-event.json"
+          ],
+          "observations": [
+            "02-2-observed.json"
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "corrected",
+        "applied": 1,
+        "deliveries": 2,
+        "replays": 0
+      },
+      "origin": "https://fieldlink.example"
+    },
+    {
+      "id": "case-003",
+      "source": "urn:fieldlink:reference",
+      "job_id": "00004000-0000-4000-8000-00000000012c",
+      "job": "03-order.json",
+      "revisions": [
+        {
+          "ordinal": 1,
+          "previous": null,
+          "visit_id": "00004000-0000-4000-8000-00000000012d",
+          "digest": "sha256:7c491d82b15ddbafb4300a99220d06a69023d79524b16d1332dfe90de18ae83a",
+          "mapping": "repair",
+          "result": "03-1-result.json",
+          "events": [
+            "03-1-event.json"
+          ],
+          "observations": [
+            "03-1-observed.json"
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "rejected",
+        "applied": 0,
+        "deliveries": 1,
+        "replays": 0
+      },
+      "origin": "https://fieldlink.example"
+    },
+    {
+      "id": "case-004",
+      "source": "urn:fieldlink:reference",
+      "job_id": "00004000-0000-4000-8000-000000000190",
+      "job": "04-order.json",
+      "revisions": [
+        {
+          "ordinal": 1,
+          "previous": null,
+          "visit_id": "00004000-0000-4000-8000-000000000191",
+          "digest": "sha256:25427f7273cc8fe5878d0c7a65826a4894404634281f6b5279cfa00ef5b757a6",
+          "mapping": "failed-repair",
+          "result": "04-1-result.json",
+          "events": [
+            "04-1-event.json"
+          ],
+          "observations": [
+            "04-1-observed.json"
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "no-change",
+        "applied": 0,
+        "deliveries": 1,
+        "replays": 0
+      },
+      "origin": "https://fieldlink.example"
+    },
+    {
+      "id": "case-005",
+      "source": "urn:fieldlink:reference",
+      "job_id": "00004000-0000-4000-8000-0000000001f4",
+      "job": "05-order.json",
+      "revisions": [
+        {
+          "ordinal": 1,
+          "previous": null,
+          "visit_id": "00004000-0000-4000-8000-0000000001f5",
+          "digest": "sha256:506f6eb3f42fb67bf2b5edc1d6e40e0a9b288c6180ac3e384bf6abc2ba3f4c15",
+          "mapping": "repair",
+          "result": "05-1-result.json",
+          "events": [
+            "05-1-event.json"
+          ],
+          "observations": []
+        }
+      ],
+      "expected": {
+        "verdict": "pending",
+        "applied": 0,
+        "deliveries": 1,
+        "replays": 0
+      },
+      "origin": "https://fieldlink.example"
+    },
+    {
+      "id": "case-006",
+      "source": "urn:fieldlink:reference",
+      "job_id": "00004000-0000-4000-8000-000000000258",
+      "job": "06-order.json",
+      "revisions": [
+        {
+          "ordinal": 1,
+          "previous": null,
+          "visit_id": "00004000-0000-4000-8000-000000000259",
+          "digest": "sha256:05d478b9d58dd91f1f88090cb89b73e4f97da7a048fd6d5f32022231f088845f",
+          "mapping": "repair",
+          "result": "06-1-result.json",
+          "events": [
+            "06-1-event.json"
+          ],
+          "observations": []
+        }
+      ],
+      "expected": {
+        "verdict": "stale-revision",
+        "applied": 0,
+        "deliveries": 0,
+        "replays": 0
+      },
+      "origin": "https://fieldlink.example"
+    },
+    {
+      "id": "case-007",
+      "source": "urn:fieldlink:reference",
+      "job_id": "00004000-0000-4000-8000-0000000002bc",
+      "job": "07-order.json",
+      "revisions": [
+        {
+          "ordinal": 1,
+          "previous": null,
+          "visit_id": "00004000-0000-4000-8000-0000000002bd",
+          "digest": "sha256:0c0e7cfc380d69fcd0214d831611340893551dea84d4de7963d7ce0fc349df0b",
+          "mapping": "repair",
+          "result": "07-1-result.json",
+          "events": [
+            "07-1-event.json"
+          ],
+          "observations": [
+            "07-1-observed.json"
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "field-mismatch",
+        "applied": 0,
+        "deliveries": 1,
+        "replays": 0
+      },
+      "origin": "https://fieldlink.example"
+    },
+    {
+      "id": "case-008",
+      "origin": "https://fieldlink.example",
+      "source": "urn:fieldlink:reference",
+      "job_id": "00004000-0000-4000-8000-000000000320",
+      "job": "08-order.json",
+      "revisions": [
+        {
+          "ordinal": 1,
+          "previous": null,
+          "visit_id": "00004000-0000-4000-8000-000000000321",
+          "digest": "sha256:1cd88ef21081805ac7c7a961bdff5bcb6d031b00efdeb0df2a0a689ba1204bd0",
+          "mapping": "site-inspection",
+          "result": "08-1-result.json",
+          "events": [
+            "08-1-event.json"
+          ],
+          "observations": [
+            "08-1-observed.json"
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "applied",
+        "applied": 1,
+        "deliveries": 1,
+        "replays": 0
+      }
+    },
+    {
+      "id": "case-009",
+      "origin": "https://fieldlink.example",
+      "source": "urn:fieldlink:reference",
+      "job_id": "00004000-0000-4000-8000-000000000384",
+      "job": "09-order.json",
+      "revisions": [
+        {
+          "ordinal": 1,
+          "previous": null,
+          "visit_id": "00004000-0000-4000-8000-000000000385",
+          "digest": "sha256:9bbe3f6a9c43578368f2b1eb6317ad4372f4fc9793e344fea9fd304b0b1a5cce",
+          "mapping": "hems-commissioning",
+          "result": "09-1-result.json",
+          "events": [
+            "09-1-event.json"
+          ],
+          "observations": [
+            "09-1-observed.json"
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "applied",
+        "applied": 1,
+        "deliveries": 1,
+        "replays": 0
+      }
+    }
+  ]
+}

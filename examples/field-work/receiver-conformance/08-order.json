@@ -1,0 +1,11 @@
+{
+  "reference": "I-001",
+  "type": "site-inspection",
+  "site": {
+    "street": "Werkstraße",
+    "house_number": "12",
+    "postcode": "48143",
+    "town": "Musterstadt"
+  },
+  "due": "2027-02-02"
+}

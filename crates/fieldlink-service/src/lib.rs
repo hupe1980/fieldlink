@@ -9,6 +9,8 @@
 //! This is the only crate under `crates/` that reads a clock, a socket or the
 //! environment.
 
+#![forbid(unsafe_code)]
+
 pub mod auth;
 pub mod blobs;
 pub mod clock;
@@ -18,6 +20,7 @@ pub mod events;
 pub mod health;
 pub mod idempotency;
 pub mod links;
+pub mod machines;
 pub mod outbound;
 pub mod problem;
 pub mod shutdown;

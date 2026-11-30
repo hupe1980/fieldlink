@@ -1,6 +1,6 @@
 +++
 title = "The CLI"
-description = "The fieldlink command: check a catalogue, show a job type, ask both questions, and send a list to a running service. JSON output and exit statuses."
+description = "Use the fieldlink CLI for catalogues, field decisions, imports, receiver rehearsals and Akte verification. Includes JSON output and exit statuses."
 weight = 60
 
 [extra]
@@ -15,19 +15,19 @@ fieldlink eligible <DIR> --job <JOB> --parties <FILE> --on <YYYY-MM-DD> [--perso
 fieldlink complete <DIR> --job <JOB> --facts <FILE> --evidence <FILE> [--json]
 fieldlink job import <FILE> --server <URL> [--token-env <VAR>] [--dry-run]
 fieldlink job why <REFERENCE> --server <URL> [--token-env <VAR>]
-fieldlink job result <REFERENCE> --server <URL> [--token-env <VAR>]
+fieldlink job result <REFERENCE> [--visit <VISIT_ID>] --server <URL> [--token-env <VAR>]
+fieldlink posting check <TRIAL_DIR> [--catalog <DIR>] [--expect] [--json]
 fieldlink play --until <STATE> --server <URL> [--json]
 fieldlink akte verify <FILE> [--keys <KEYS>] [--require-published] [--json]
 fieldlink akte export [<REFERENCE> | --last] --server <URL> --out <FILE> [--token-env <VAR>]
 fieldlink akte keygen --out <FILE>
 ```
 
-`<DIR>` is a [catalogue directory](@/docs/catalogue.md). The first four commands
-read files and nothing else, as do `akte verify` and `akte keygen`; the `job`
-commands, `play` and `akte export` talk to a
-[running service](@/docs/running.md). Install the binary with
-`cargo install --path crates/fieldlink-cli`. Answers are German; `--help` is
-English and states the exit statuses of each command.
+`<DIR>` is a [catalogue directory](@/docs/catalogue.md). The catalogue and decision
+commands, `posting check` and the Akte verifier work offline. The `job` commands,
+`play` and `akte export` use a [running service](@/docs/running.md). Install the binary
+with `cargo install fieldlink`, or `cargo install --path crates/fieldlink` from a checkout. Run `fieldlink <command> --help`
+for the available options.
 
 ## Exit status
 
@@ -151,7 +151,7 @@ faulty row with its column and value, the postcodes no framework covers, and the
 Pakete that were proposed.
 
 ```sh
-fieldlink job import examples/musterstadt/liste.csv --server http://127.0.0.1:8080 --dry-run
+fieldlink job import examples/field-work/liste.csv --server http://127.0.0.1:8080 --dry-run
 ```
 
 ```text
@@ -200,8 +200,8 @@ Der Dienst unter http://127.0.0.1:9 ist nicht erreichbar.
 ## job result
 
 Prints the [result document](@/docs/result-document.md) of a submitted or failed
-job, byte for byte as the service stored it. The job is named by the client's
-reference.
+job. Redirect stdout to a file to preserve the exact bytes and check its digest.
+Pass `--visit <VISIT_ID>` to retrieve the document named by an earlier event, including after rework.
 
 ```sh
 fieldlink job result PM-4712 --server http://127.0.0.1:8080
@@ -216,6 +216,52 @@ Für diesen Auftrag gibt es noch kein Ergebnis.
 A reference the service does not know, and a service that does not answer, exit
 with 2. `--token-env` names the variable that holds the coordinator's or the
 system's token.
+
+## posting check
+
+Compare an order, its exact visit results and event deliveries with independent
+synthetic receiver records. Run the bundled examples from the repository root:
+
+```sh
+fieldlink posting check examples/field-work/receiver-conformance --expect
+```
+
+The default catalogue is `catalog/example-field-work`. Use `--catalog <DIR>` for
+another reviewed catalogue. The checker reads the files named by `manifest.json`
+in the trial directory. It validates the order against the single-job schema and
+catalogue, then checks each result against its pinned shape and SHA-256 digest.
+The report’s evidence tier is `rehearsal`. A delivery on its own leaves the
+receiver action pending.
+
+| Exit | Default | With `--expect` |
+|---|---|---|
+| 0 | Each case has a corroborated application, correction or declared no-change. | Every case has the expected verdict and counts for actions, deliveries and replays. |
+| 1 | At least one case is pending, refused or inconsistent. | At least one verdict or count differs from its expectation. |
+| 2 | The bundle, input contract, catalogue or command arguments cannot be processed. | The same errors apply. A missing case expectation also exits 2. |
+
+Run the same command without `--expect` to see which actions were confirmed.
+The example suite includes deliberate discrepancies, so this run exits 1. Add
+`--json` for stable case and field aliases, digests and per-case counts.
+`field-001` identifies the first declared field of that revision’s mapping.
+Look up that field locally to investigate a discrepancy.
+
+To add a case, give it a unique `case-NNN` ID, an order, and the ordered
+revisions for that job. A revision names its visit, result bytes, mapping,
+notifications and observed records. A mapping pins the catalogue, shape and
+schema digest and names the intended receiver, environment, action and mapping
+version. Each required field selects a result value by JSON Pointer and
+compares it with a named field in the observation.
+
+| Comparator | Match rule |
+|---|---|
+| `exact` | Nonblank strings match exactly, including leading zeros in opaque references. |
+| `instant` | Both date-times identify the same instant, including fractional seconds. |
+| `registers` | Match every register by code, unit and exact decimal reading. Register order and trailing decimal zeros may differ. |
+
+Use plain files in a single trial directory. One run allows 100 cases, 100
+mappings and 100 fields per mapping, up to 2 MiB per file and 32 MiB read in
+total. The schemas used for verification are built into the CLI. [Result
+documents and schema digests](@/docs/result-document.md#receiver-conformance)
 
 ## play
 
@@ -336,7 +382,7 @@ $ fieldlink eligible catalog/example-msb --job zaehlerwechsel \
 
 ## What is read
 
-Under `<DIR>` only `.toml` files are opened, at most eight directories deep. A
+In a catalogue directory only `.toml` files are opened, at most eight directories deep. A
 file above 256 KiB is refused before it is opened (`limit-file-size`). A symbolic link may point at a
 file inside `<DIR>`; one that leaves it, or leads nowhere, is an error that names
 the link. No message prints a file's content beyond the offending key or id.

@@ -1,0 +1,19 @@
+{
+  "appointment": {
+    "id": "00000000-0000-7000-8000-000000000001"
+  },
+  "client_reference": "PM-4711",
+  "extensions": {
+    "de.fieldlink": {
+      "job_id": "00000000-0000-7000-8000-000000000001"
+    }
+  },
+  "on": {
+    "date": "2026-12-19",
+    "zone": "Europe/Berlin"
+  },
+  "performer": "Elektro Meier GmbH",
+  "profile": "appointment@1",
+  "reason": "Vom Auftraggeber storniert",
+  "status": "cancelled"
+}

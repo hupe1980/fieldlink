@@ -33,6 +33,7 @@ rustc-ice-*.txt
 /specs/
 /.specify/
 /.claude/
+/.agents/skills/speckit-*/
 
 # Bug reports and feature requests for sibling crates — always internal, sent
 # to their maintainers.

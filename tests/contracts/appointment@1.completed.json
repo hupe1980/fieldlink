@@ -1,0 +1,37 @@
+{
+  "appointment": {
+    "id": "00000000-0000-7000-8000-000000000001"
+  },
+  "client_reference": "PM-4712",
+  "extensions": {
+    "de.fieldlink": {
+      "accept_by": "2027-01-05",
+      "attempt": 1,
+      "ended_at": "2026-12-19T07:00:00Z",
+      "firm": "elektro-meier",
+      "held": true,
+      "job_id": "00000000-0000-7000-8000-000000000002",
+      "marks": [
+        {
+          "code": "photo-kept",
+          "label": "Foto mit Begründung behalten"
+        }
+      ],
+      "result": {
+        "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "href": "https://fieldlink.test/api/v1/jobs/00000000-0000-7000-8000-000000000002/results/00000000-0000-7000-8000-000000000001",
+        "shape": "device-change.v1"
+      },
+      "returns": 0,
+      "started_at": "2026-12-19T07:00:00Z",
+      "visit_id": "00000000-0000-7000-8000-000000000001"
+    }
+  },
+  "on": {
+    "date": "2026-12-19",
+    "zone": "Europe/Berlin"
+  },
+  "performer": "Elektro Meier GmbH",
+  "profile": "appointment@1",
+  "status": "completed"
+}

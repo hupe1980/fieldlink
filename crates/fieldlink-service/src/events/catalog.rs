@@ -1,0 +1,163 @@
+//! The event types fieldlink emits and the patterns a subscription names.
+
+/// A job arrived and is stored.
+pub const JOB_CREATED: &str = "de.fieldlink.job.created";
+/// A firm took the job's Paket.
+pub const JOB_PLACED: &str = "de.fieldlink.job.placed";
+/// The firm cannot take the job's Paket, or did not answer in time.
+pub const JOB_UNPLACED: &str = "de.fieldlink.job.unplaced";
+/// The client cancelled the job.
+pub const JOB_CANCELLED: &str = "de.fieldlink.job.cancelled";
+/// A visit was submitted with complete evidence.
+pub const JOB_SUBMITTED: &str = "de.fieldlink.job.submitted";
+/// The last allowed visit failed, or an outcome ended the job.
+pub const JOB_FAILED: &str = "de.fieldlink.job.failed";
+/// A submitted job was accepted.
+pub const JOB_ACCEPTED: &str = "de.fieldlink.job.accepted";
+/// An objection returned a job to its firm.
+pub const JOB_RETURNED: &str = "de.fieldlink.job.returned";
+
+/// A firm's weekly statement was sealed.
+pub const STATEMENT_SEALED: &str = "de.fieldlink.statement.sealed";
+/// A paid date was recorded for a sealed statement.
+pub const STATEMENT_PAID: &str = "de.fieldlink.statement.paid";
+
+/// A visit ended with an outcome instead of the work.
+pub const VISIT_FAILED: &str = "de.fieldlink.visit.failed";
+/// A firm agreed the day of a visit with the customer.
+pub const VISIT_SCHEDULED: &str = "de.fieldlink.visit.scheduled";
+
+/// A Paket was called off to its firm.
+pub const PAKET_OFFERED: &str = "de.fieldlink.paket.offered";
+/// The firm took the Paket.
+pub const PAKET_TAKEN: &str = "de.fieldlink.paket.taken";
+/// The firm cannot take the Paket, or did not answer in time.
+pub const PAKET_UNPLACED: &str = "de.fieldlink.paket.unplaced";
+
+/// Reserved for the test of a subscription.
+pub const TEST_PING: &str = "de.fieldlink.test.ping";
+
+/// Every event of a job, as a subscription names them.
+pub const JOB_PATTERN: &str = "de.fieldlink.job.*";
+/// Every event of a Paket, as a subscription names them.
+pub const PAKET_PATTERN: &str = "de.fieldlink.paket.*";
+
+/// Every event of a visit, as a subscription names them.
+pub const VISIT_PATTERN: &str = "de.fieldlink.visit.*";
+/// Every event of a statement, as a subscription names them.
+pub const STATEMENT_PATTERN: &str = "de.fieldlink.statement.*";
+/// Every event.
+pub const ALL_PATTERN: &str = "de.fieldlink.*";
+
+/// The role contract a visit fact is published as: the profile's schema URI.
+pub const APPOINTMENT: &str = "urn:open-utility-stack:appointment:1";
+
+/// Where the schema of a type's `data` is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Schema {
+    /// fieldlink's own, published under [`super::SCHEMA_BASE`].
+    Own,
+    /// A role contract's URI; fieldlink's own schema describes its `de.fieldlink` extension.
+    Profile(&'static str),
+}
+
+/// How a type's events are classified (`dataclassification` and, for personal data,
+/// `dataregulation` and `datacategory`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Classification {
+    /// Nothing worth protecting.
+    Public,
+    /// Business data of the Auftraggeber and its firms.
+    Confidential,
+    /// About a household's order or a firm that may be one person: GDPR, standard category.
+    Personal,
+}
+
+impl Classification {
+    /// The CloudEvents `dataclassification` value.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Confidential | Self::Personal => "confidential",
+        }
+    }
+}
+
+/// A type the service may emit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entry {
+    /// The type.
+    pub kind: &'static str,
+    /// Where its data's schema is.
+    pub schema: Schema,
+    /// How its events are classified.
+    pub classification: Classification,
+}
+
+const fn entry(kind: &'static str, schema: Schema, classification: Classification) -> Entry {
+    Entry {
+        kind,
+        schema,
+        classification,
+    }
+}
+
+const OWN: Schema = Schema::Own;
+const VISIT: Schema = Schema::Profile(APPOINTMENT);
+const PERSONAL: Classification = Classification::Personal;
+
+/// Every type the service emits; nothing else is appended.
+pub const ENTRIES: [Entry; 16] = [
+    entry(JOB_CREATED, OWN, PERSONAL),
+    entry(JOB_PLACED, OWN, PERSONAL),
+    entry(JOB_UNPLACED, OWN, PERSONAL),
+    entry(JOB_CANCELLED, VISIT, PERSONAL),
+    entry(JOB_SUBMITTED, VISIT, PERSONAL),
+    entry(JOB_FAILED, OWN, PERSONAL),
+    entry(JOB_ACCEPTED, OWN, PERSONAL),
+    entry(JOB_RETURNED, OWN, PERSONAL),
+    entry(VISIT_FAILED, VISIT, PERSONAL),
+    entry(VISIT_SCHEDULED, VISIT, PERSONAL),
+    entry(STATEMENT_SEALED, OWN, PERSONAL),
+    entry(STATEMENT_PAID, OWN, PERSONAL),
+    entry(PAKET_OFFERED, OWN, Classification::Confidential),
+    entry(PAKET_TAKEN, OWN, Classification::Confidential),
+    entry(PAKET_UNPLACED, OWN, Classification::Confidential),
+    entry(TEST_PING, OWN, Classification::Public),
+];
+
+/// The entry of a type.
+pub fn find(kind: &str) -> Option<&'static Entry> {
+    ENTRIES.iter().find(|entry| entry.kind == kind)
+}
+
+/// Every type.
+pub fn all() -> [&'static str; 16] {
+    ENTRIES.map(|entry| entry.kind)
+}
+
+/// The subscription patterns: one per aggregate, and one for everything.
+pub const fn patterns() -> [&'static str; 5] {
+    [
+        JOB_PATTERN,
+        PAKET_PATTERN,
+        VISIT_PATTERN,
+        STATEMENT_PATTERN,
+        ALL_PATTERN,
+    ]
+}
+
+/// Whether a subscription that names `pattern` gets events of `kind`: a pattern
+/// covers the types under its prefix, a type covers itself.
+pub fn matches(pattern: &str, kind: &str) -> bool {
+    match pattern.strip_suffix('*') {
+        Some(prefix) => prefix.ends_with('.') && kind.starts_with(prefix),
+        None => pattern == kind,
+    }
+}
+
+/// Whether a subscription may name `text`: one of [`patterns`], or a type that
+/// is stored. The test event is sent on request and never matched.
+pub fn is_subscribable(text: &str) -> bool {
+    patterns().contains(&text) || (text != TEST_PING && all().contains(&text))
+}

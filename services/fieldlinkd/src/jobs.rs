@@ -9,12 +9,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use axum::Json;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
-use fieldlink::framework::assign;
-use fieldlink::job::validate;
-use fieldlink::limits::{
+use fieldlink_core::framework::assign;
+use fieldlink_core::job::validate;
+use fieldlink_core::limits::{
     MAX_DOCUMENTS, MAX_FAULT_VALUE_CHARS, MAX_RESULT_ROWS, PAGE_DEFAULT, PAGE_MAX,
 };
-use fieldlink::{
+use fieldlink_core::{
     Assignment, Fault, FlagKind, HistoryCause, Id, JobDocument, JobState, Outcome, ValidJob,
     eligible, explain, paket,
 };
@@ -29,8 +29,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson, ApiQuery};
+use crate::appointment::{Appointment, Status};
 use crate::pakete;
-use crate::state::{ApiResult, AppState, local_time, rfc3339, sql_date};
+use crate::site_authority;
+pub(crate) use crate::site_authority::check as check_site_authority;
+use crate::state::{ApiResult, AppState, berlin_day, local_time, rfc3339, sql_date};
 
 /// A document or a row on its way in.
 #[derive(Debug)]
@@ -78,6 +81,8 @@ struct Entry {
     /// The postcode of a valid job, for the count of what no framework covers.
     postcode: Option<String>,
     faults: Vec<api::RowFault>,
+    authority: Option<(String, String)>,
+    routing_refusal: Option<&'static str>,
     job: Option<(ValidJob, Assignment, String)>,
 }
 
@@ -102,6 +107,16 @@ pub async fn arrive(
 ) -> ApiResult<api::ArrivalResult> {
     let mut entries = Vec::with_capacity(candidates.len());
     let mut seen = BTreeSet::new();
+    let grants = if candidates.iter().any(|candidate| {
+        candidate
+            .checked
+            .as_ref()
+            .is_ok_and(|job| job.site_ref.is_some())
+    }) {
+        site_authority::current(state).await?
+    } else {
+        Vec::new()
+    };
     for candidate in candidates {
         let Candidate {
             row,
@@ -116,6 +131,8 @@ pub async fn arrive(
             reference,
             outcome: api::Outcome::Refused,
             covered: false,
+            authority: None,
+            routing_refusal: None,
             postcode: None,
             faults: Vec::new(),
             job: None,
@@ -133,15 +150,32 @@ pub async fn arrive(
                 entry.faults = vec![fault];
             }
             Ok(job) => {
-                let assignment = assign(
-                    &state.directory.frameworks,
-                    &job.job_type,
-                    &job.site.postcode,
-                );
+                let assignment = if let Some(site) = &job.site {
+                    entry.postcode = Some(site.postcode.clone());
+                    assign(&state.directory.frameworks, &job.job_type, &site.postcode)
+                } else {
+                    match site_authority::resolve(
+                        &grants,
+                        &state.directory,
+                        &state.catalog,
+                        &job.job_type,
+                        job.site_ref.as_deref().ok_or_else(Problem::internal)?,
+                        &job.assets,
+                        state.today(),
+                    ) {
+                        Ok(grant) => {
+                            entry.authority = Some((grant.digest(), grant.location_label.clone()));
+                            grant.assignment()
+                        }
+                        Err(reason) => {
+                            entry.routing_refusal = Some(reason);
+                            Assignment::Uncovered
+                        }
+                    }
+                };
                 entry.outcome = api::Outcome::Ready;
                 entry.covered = matches!(assignment, Assignment::Covered { .. });
                 entry.reference = Some(job.reference.clone());
-                entry.postcode = Some(job.site.postcode.clone());
                 let digest = job.digest();
                 entry.job = Some((job, assignment, digest));
             }
@@ -248,9 +282,12 @@ async fn insert(
         .map(|(job, _, _)| job.document().as_value().clone())
         .collect();
     let digests: Vec<&str> = jobs.iter().map(|(_, _, digest)| digest.as_str()).collect();
+    let optional_text = |pick: fn(&ValidJob) -> Option<&str>| -> Vec<Option<&str>> {
+        jobs.iter().map(|(job, _, _)| pick(job)).collect()
+    };
     let additions: Vec<Option<&str>> = jobs
         .iter()
-        .map(|(job, _, _)| job.site.addition.as_deref())
+        .map(|(job, _, _)| job.site.as_ref().and_then(|s| s.addition.as_deref()))
         .collect();
     let serials: Vec<Option<&str>> = jobs
         .iter()
@@ -265,29 +302,30 @@ async fn insert(
         .iter()
         .map(|(job, _, _)| sql_date(job.due_day()))
         .collect();
-    let covered = |pick: fn(&fieldlink::Id, &fieldlink::Id) -> String| -> Vec<Option<String>> {
-        jobs.iter()
-            .map(|(_, assignment, _)| match assignment {
-                Assignment::Covered { firm, lot } => Some(pick(firm, lot)),
-                Assignment::Uncovered => None,
-            })
-            .collect()
-    };
+    let covered =
+        |pick: fn(&fieldlink_core::Id, &fieldlink_core::Id) -> String| -> Vec<Option<String>> {
+            jobs.iter()
+                .map(|(_, assignment, _)| match assignment {
+                    Assignment::Covered { firm, lot } => Some(pick(firm, lot)),
+                    Assignment::Uncovered => None,
+                })
+                .collect()
+        };
     let firms = covered(|firm, _| firm.as_str().to_owned());
     let lots = covered(|_, lot| lot.as_str().to_owned());
 
     let stored: Vec<String> = sqlx::query_scalar(
         "INSERT INTO job (id, reference, job_type, catalog_version, document, document_digest,
                           postcode, street, house_number, addition, town, customer_name, serial,
-                          not_before, due, due_day, firm, lot, state, arrival_id, created_at)
+                          not_before, due, due_day, firm, lot, state, arrival_id, created_at, site_authority, location_label, routing_refusal)
          SELECT u.id, u.reference, u.job_type, $1, u.document, u.digest, u.postcode, u.street,
                 u.house_number, u.addition, u.town, u.customer_name, u.serial, u.not_before,
-                u.due, u.due_day, u.firm, u.lot, 'created', $2, $3
+                u.due, u.due_day, u.firm, u.lot, 'created', $2, $3, u.authority, u.label, u.refusal
          FROM UNNEST($4::uuid[], $5::text[], $6::text[], $7::jsonb[], $8::text[], $9::text[],
                      $10::text[], $11::text[], $12::text[], $13::text[], $14::text[], $15::text[],
-                     $16::text[], $17::text[], $18::date[], $19::text[], $20::text[])
+                     $16::text[], $17::text[], $18::date[], $19::text[], $20::text[], $21::text[], $22::text[], $23::text[])
               AS u(id, reference, job_type, document, digest, postcode, street, house_number,
-                   addition, town, customer_name, serial, not_before, due, due_day, firm, lot)
+                   addition, town, customer_name, serial, not_before, due, due_day, firm, lot, authority, label, refusal)
          ORDER BY u.reference
          ON CONFLICT (reference) DO NOTHING
          RETURNING reference",
@@ -300,18 +338,21 @@ async fn insert(
     .bind(text(|job| job.job_type.as_str()))
     .bind(&documents)
     .bind(&digests)
-    .bind(text(|job| &job.site.postcode))
-    .bind(text(|job| &job.site.street))
-    .bind(text(|job| &job.site.house_number))
+    .bind(optional_text(|job| job.site.as_ref().map(|s| s.postcode.as_str())))
+    .bind(optional_text(|job| job.site.as_ref().map(|s| s.street.as_str())))
+    .bind(optional_text(|job| job.site.as_ref().map(|s| s.house_number.as_str())))
     .bind(&additions)
-    .bind(text(|job| &job.site.town))
-    .bind(text(|job| &job.customer.name))
+    .bind(optional_text(|job| job.site.as_ref().map(|s| s.town.as_str())))
+    .bind(optional_text(|job| job.customer.as_ref().map(|c| c.name.as_str())))
     .bind(&serials)
     .bind(&not_before)
     .bind(&due)
     .bind(&due_days)
     .bind(&firms)
     .bind(&lots)
+    .bind(ready.iter().map(|e| e.authority.as_ref().map(|(v, _)| v.as_str())).collect::<Vec<_>>())
+    .bind(ready.iter().map(|e| e.authority.as_ref().map(|(_, l)| l.as_str())).collect::<Vec<_>>())
+    .bind(ready.iter().map(|e| e.routing_refusal).collect::<Vec<_>>())
     .fetch_all(&mut *conn)
     .await?;
     let stored: BTreeSet<String> = stored.into_iter().collect();
@@ -384,7 +425,7 @@ fn result(
     listed: usize,
 ) -> api::ArrivalResult {
     let mut summary = api::ArrivalSummary::default();
-    let mut uncovered: BTreeMap<String, usize> = BTreeMap::new();
+    let mut uncovered: BTreeMap<(Option<String>, Option<&str>), usize> = BTreeMap::new();
     let mut rows = Vec::new();
     let mut attention = 0_usize;
     for entry in entries {
@@ -414,7 +455,7 @@ fn result(
             if !entry.covered {
                 summary.uncovered += 1;
                 *uncovered
-                    .entry(entry.postcode.unwrap_or_default())
+                    .entry((entry.postcode, entry.routing_refusal))
                     .or_default() += 1;
             }
             continue;
@@ -439,8 +480,15 @@ fn result(
         truncated: (attention > listed).then_some(true),
         uncovered: uncovered
             .into_iter()
-            .map(|(postcode, count)| api::UncoveredPostcode {
-                sentence: explain::uncovered(&postcode),
+            .map(|((postcode, refusal), count)| api::UncoveredPostcode {
+                sentence: postcode.as_deref().map_or_else(
+                    || {
+                        refusal
+                            .unwrap_or("Für diesen Standort fehlt eine gültige Freigabe.")
+                            .to_owned()
+                    },
+                    explain::uncovered,
+                ),
                 postcode,
                 count,
             })
@@ -560,7 +608,7 @@ pub async fn move_jobs(
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-fn item(state: &AppState, row: &PgRow) -> ApiResult<api::JobListItem> {
+async fn item(state: &AppState, row: &PgRow) -> ApiResult<api::JobListItem> {
     let job_type: String = row.try_get("job_type")?;
     let job_state: String = row.try_get("state")?;
     let firm: Option<String> = row.try_get("firm")?;
@@ -570,7 +618,9 @@ fn item(state: &AppState, row: &PgRow) -> ApiResult<api::JobListItem> {
         marked: row.try_get("marked")?,
         id: row.try_get("id")?,
         reference: row.try_get("reference")?,
-        job_type_name: state.job_type_name(&job_type),
+        job_type_name: state
+            .job_type_name_at(row.try_get("catalog_version")?, &job_type)
+            .await?,
         job_type,
         state_label: JobState::parse(&job_state)
             .map_or("", JobState::label)
@@ -581,6 +631,7 @@ fn item(state: &AppState, row: &PgRow) -> ApiResult<api::JobListItem> {
         postcode: row.try_get("postcode")?,
         town: row.try_get("town")?,
         customer_name: row.try_get("customer_name")?,
+        location_label: row.try_get("location_label")?,
         serial: row.try_get("serial")?,
         due: row.try_get("due")?,
         firm_name: firm.as_deref().map(|firm| state.firm_name(firm)),
@@ -726,7 +777,7 @@ pub async fn list(
         .filter(|q| !q.trim().is_empty())
         .map(prefix_pattern);
     let rows = sqlx::query(
-        "SELECT id, reference, job_type, state, street, house_number, postcode, town,
+        "SELECT id, reference, job_type, catalog_version, state, street, house_number, postcode, town, location_label,
                 customer_name, serial, due, firm, paket_id, failed_visits,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = job.id AND v.state = 'open')
                     AS visit_open,
@@ -761,10 +812,10 @@ pub async fn list(
     .bind(query.akte == Some(true))
     .fetch_all(&state.pool)
     .await?;
-    let mut items = rows
-        .iter()
-        .map(|row| item(&state, row))
-        .collect::<ApiResult<Vec<_>>>()?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(item(&state, row).await?);
+    }
     let more = items.len() > usize::try_from(limit).unwrap_or(usize::MAX);
     items.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
     let next_cursor = more
@@ -776,9 +827,9 @@ pub async fn list(
 /// A job with everything its page shows.
 pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiResult<api::Job> {
     let row = sqlx::query(
-        "SELECT id, reference, job_type, state, street, house_number, postcode, town,
-                customer_name, serial, due, firm, paket_id, document, catalog_version,
-                not_before, created_at, failed_visits, returns,
+        "SELECT id, reference, job_type, catalog_version, state, street, house_number, postcode, town, location_label,
+                customer_name, serial, due, firm, paket_id, document,
+                not_before, created_at, failed_visits, returns, agreed_on, agreed_from, agreed_until,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = job.id AND v.state = 'open')
                     AS visit_open,
                 (SELECT n.accept_by FROM notice n WHERE n.job_id = job.id AND job.state = 'submitted'
@@ -816,7 +867,7 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
             })
         })
         .collect::<ApiResult<Vec<_>>>()?;
-    let item = item(state, &row)?;
+    let item = item(state, &row).await?;
     let catalog_version: String = row.try_get("catalog_version")?;
     // The attempts are those of the version the job was created under.
     let catalog = state.catalog_at(&catalog_version).await?;
@@ -826,7 +877,7 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
         .ok_or_else(Problem::internal)?;
     let notices = crate::acceptance::notices(state, conn, id).await?;
     let working_days_left = match (&item.accept_by, item.state.as_str()) {
-        (Some(day), "submitted") => fieldlink::Date::parse(day)
+        (Some(day), "submitted") => fieldlink_core::Date::parse(day)
             .ok()
             .map(|until| crate::acceptance::working_days_left(state, state.today(), until)),
         _ => None,
@@ -836,6 +887,7 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
         document: row.try_get("document")?,
         catalog_version,
         not_before: row.try_get("not_before")?,
+        agreed: crate::firm::agreed_of(&row)?,
         created_at: rfc3339(row.try_get("created_at")?),
         history,
         attempts_allowed,
@@ -912,13 +964,14 @@ pub async fn read(
 /// The domain's answer to „Darf die Firma?" in the interface's shape.
 pub fn eligibility(
     state: &AppState,
+    catalog: &fieldlink_core::Catalog,
     job_type: &str,
     firm: &str,
-    on: fieldlink::Date,
+    on: fieldlink_core::Date,
 ) -> Option<api::Eligibility> {
-    let job = state.job_type(job_type)?;
+    let job = catalog.job(&fieldlink_core::Id::parse(job_type).ok()?)?;
     let holder = state.firm(firm)?.holder();
-    let answer = eligible(&state.catalog, &job.id, &holder, None, on).ok()?;
+    let answer = eligible(catalog, &job.id, &holder, None, on).ok()?;
     serde_json::from_value(serde_json::to_value(answer).ok()?).ok()
 }
 
@@ -937,24 +990,32 @@ pub async fn why(
     _: CoordinatorOrSystem,
     ApiId(id): ApiId,
 ) -> ApiResult<Json<api::Why>> {
-    let row = sqlx::query("SELECT job_type, postcode, due_day, firm, lot FROM job WHERE id = $1")
+    let row = sqlx::query("SELECT job_type, catalog_version, postcode, due_day, firm, lot, routing_refusal FROM job WHERE id = $1")
         .bind(id)
         .fetch_optional(&state.pool)
         .await?
         .ok_or_else(Problem::not_found)?;
     let job_type: String = row.try_get("job_type")?;
-    let postcode: String = row.try_get("postcode")?;
+    let postcode: Option<String> = row.try_get("postcode")?;
     let firm: Option<String> = row.try_get("firm")?;
     let lot: Option<String> = row.try_get("lot")?;
     let due = crate::state::domain_day(row.try_get("due_day")?);
     let firm_name = firm.as_deref().map(|firm| state.firm_name(firm));
-    let sentence = match (&firm_name, &lot) {
-        (Some(name), Some(lot)) => explain::covered(name, &postcode, lot),
-        _ => explain::uncovered(&postcode),
+    let sentence = match (&firm_name, &lot, postcode.as_deref()) {
+        (Some(name), Some(lot), Some(postcode)) => explain::covered(name, postcode, lot),
+        (Some(name), Some(lot), None) => {
+            format!("Die Standortfreigabe im Los ‚{lot}‘ nennt {name}.")
+        }
+        (_, _, Some(postcode)) => explain::uncovered(postcode),
+        _ => row
+            .try_get::<Option<String>, _>("routing_refusal")?
+            .unwrap_or_else(|| site_authority::denied().detail().to_owned()),
     };
+    let version: String = row.try_get("catalog_version")?;
+    let pinned = state.catalog_at(&version).await?;
     let eligibility = firm
         .as_deref()
-        .and_then(|firm| eligibility(&state, &job_type, firm, due));
+        .and_then(|firm| eligibility(&state, &pinned, &job_type, firm, due));
     Ok(Json(api::Why {
         assignment: api::Assignment {
             covered: firm.is_some(),
@@ -1001,11 +1062,12 @@ pub async fn cancel(
             .execute(&mut *tx)
             .await?;
     }
-    let row = sqlx::query("SELECT id, reference, state FROM job WHERE id = $1 FOR UPDATE")
+    let row = sqlx::query("SELECT id, reference, state, firm FROM job WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
     let job = moving(&row)?;
+    let firm: Option<String> = row.try_get("firm")?;
     if job.from == JobState::Cancelled {
         return Err(Problem::new(
             ProblemCode::WrongState,
@@ -1041,12 +1103,24 @@ pub async fn cancel(
         .execute(&mut *tx)
         .await?;
     let now = state.clock.now();
+    let firm_name = firm.as_deref().map(|firm| state.firm_name(firm));
     let event = |job: &Moving| NewEvent {
         job_id: Some(job.id),
         kind: catalog::JOB_CANCELLED,
         subject: job.reference.clone(),
         // The reason is a person's own words: it stays in the job's history.
-        data: json!({ "job_id": job.id }),
+        data: Appointment {
+            reference: &job.reference,
+            id: job.id.to_string(),
+            status: Status::Cancelled,
+            on: berlin_day(now),
+            window: None,
+            performer: firm_name.as_deref(),
+            reason: Some(HistoryCause::Cancelled.label().to_owned()),
+            responsible: None,
+            extension: json!({ "job_id": job.id }),
+        }
+        .document(),
     };
     move_jobs(
         &mut tx,

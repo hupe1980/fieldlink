@@ -186,7 +186,7 @@ export function Street() {
                         <td role="cell" className="c-check">
                           <label className="firm-check">
                             <input type="checkbox" checked={picked.has(job.id) && selectable(job)} disabled={!selectable(job)} onChange={(event) => toggle([job.id], event.target.checked)} />
-                            <span className="sr-only">{t("firm.street.select", { house, customer: job.customer_name })}</span>
+                            <span className="sr-only">{t("firm.street.select", { house, customer: job.customer_name ?? job.reference })}</span>
                           </label>
                         </td>
                         <td role="cell" className="c-house num">
@@ -195,16 +195,16 @@ export function Street() {
                             params={{ postcode, street }}
                             search={{ ...search, auftrag: job.id }}
                             className="firm-rowlink"
-                            aria-label={t("firm.street.open", { house, customer: job.customer_name })}
+                            aria-label={t("firm.street.open", { house, customer: job.customer_name ?? job.reference })}
                           >
-                            {house}
+                            {job.customer_name ? house : [house, job.reference].filter(Boolean).join(" · ")}
                           </Link>
                         </td>
                         <td role="cell" className="c-customer">
                           {job.customer_name}
                         </td>
                         <td role="cell" className="c-serial mono">
-                          {job.serial ?? <span className="faint">{t("firm.street.noSerial")}</span>}
+                          {job.serial}
                         </td>
                         <td role="cell" className="c-due num" data-label={t("firm.street.columns.due")}>
                           {formatDate(job.due)}

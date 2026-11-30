@@ -155,6 +155,38 @@ describe("Aufträge", () => {
     expect(Object.values(db.world.db.assignments)).toHaveLength(8);
   });
 
+  it("records a day agreed with the customer by keyboard alone, and refuses a broken window", async () => {
+    const { firmKey } = seedTaken();
+    visit.createMonteurLink("jonas-keller", location.origin);
+    enter(firmKey);
+    const { user } = renderAt(`${STREET}?zuteilen=strasse`);
+    const sheet = await screen.findByRole("dialog", { name: "8 Aufträge zuteilen" });
+    await user.click(within(sheet).getByRole("button", { name: /Wer\?/ }));
+    await user.click(await screen.findByRole("option", { name: "Jonas Keller · darf" }));
+    // Tab to the box and tick it with the space bar: no pointer needed.
+    within(sheet).getByLabelText("Wann?").focus();
+    await user.tab();
+    expect(within(sheet).getByRole("checkbox", { name: "Mit dem Kunden vereinbart" })).toHaveFocus();
+    await user.keyboard(" ");
+    expect(within(sheet).getByText(/^Der Auftraggeber erfährt den Tag/)).toBeInTheDocument();
+    await user.type(within(sheet).getByLabelText("von"), "10:00");
+    await user.type(within(sheet).getByLabelText("bis"), "08:00");
+    await user.click(within(sheet).getByRole("button", { name: "Zuteilen" }));
+    expect(await within(sheet).findByText("Bitte beide Uhrzeiten angeben, „bis“ nach „von“, oder keine.")).toBeInTheDocument();
+    expect(Object.values(db.world.db.assignments)).toHaveLength(0);
+
+    await user.clear(within(sheet).getByLabelText("von"));
+    await user.type(within(sheet).getByLabelText("von"), "07:00");
+    await user.click(within(sheet).getByRole("button", { name: "Zuteilen" }));
+    expect(await screen.findByText("8 Aufträge für Jonas Keller, Fr, 20.11.2026. Der Auftraggeber kennt die Termine.", { selector: "#firm-result span" })).toBeInTheDocument();
+    const agreed = db.world.db.jobs.filter((job) => job.agreed);
+    expect(agreed).toHaveLength(8);
+    expect(agreed[0]?.agreed).toEqual({ on: "2026-11-20", from: "07:00", until: "08:00" });
+    expect(db.world.db.events.filter((event) => event.type === "de.fieldlink.visit.scheduled")).toHaveLength(8);
+    const table = await screen.findByRole("table", { name: "Aufträge in Hauptstraße" });
+    await waitFor(() => expect(within(table).getAllByText(/vereinbart: Fr, 20\.11\.2026, 07:00–08:00$/)).toHaveLength(8));
+  });
+
   it("shows the reason of a refused assignment and assigns nothing", async () => {
     const { firmKey } = seedTaken();
     visit.createMonteurLink("lea-brandt", location.origin);

@@ -45,7 +45,7 @@ export function createLiteClient(bearer: () => string | null, onUnauthorised: ()
       }
     }
     const response = await globalThis.fetch(address(template, options.params), { method, headers, ...(body === undefined ? {} : { body }), ...(options.signal ? { signal: options.signal } : {}) });
-    if (response.status === 401) onUnauthorised();
+    if (response.status === 401 && credential === bearer()) onUnauthorised();
     if (!response.ok) return { error: await response.json().catch(() => undefined), response };
     if (response.status === 204 || response.headers.get("content-length") === "0") return { data: {}, response };
     return { data: await response[options.parseAs ?? "json"](), response };

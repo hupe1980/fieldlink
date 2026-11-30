@@ -1,0 +1,19 @@
+name = "Energiemanagement in Betrieb nehmen"
+profile = "authorised-site.v1"
+result = "commissioning.v1"
+attempts = 1
+prices = ["done"]
+retention = "werk-2"
+
+[price_for]
+accepted = "done"
+
+[[step]]
+id = "commissioning"
+label = "Inbetriebnahme dokumentieren"
+
+[[step.capture]]
+id = "device-record"
+label = "Signierten Gerätenachweis auswählen"
+kind = "opaque"
+fills = "data.record_b64"
