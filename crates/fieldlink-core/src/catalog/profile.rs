@@ -102,16 +102,10 @@ pub(super) fn schema_digest(shape: &str) -> Option<&'static str> {
 /// Locates only immutable resources shipped with this build.
 pub fn schema_for(shape: &str) -> Option<&'static str> {
     let schema = match shape {
-        WORK_REPORT => Some(include_str!(
-            "../../../../schemas/results/work-report.v1.json"
-        )),
-        DEVICE_CHANGE_V1 => Some(include_str!(
-            "../../../../schemas/results/device-change.v1.json"
-        )),
-        REPAIR => Some(include_str!("../../../../schemas/results/repair.v1.json")),
-        COMMISSIONING => Some(include_str!(
-            "../../../../schemas/results/commissioning.v1.json"
-        )),
+        WORK_REPORT => Some(include_str!("../../schemas/results/work-report.v1.json")),
+        DEVICE_CHANGE_V1 => Some(include_str!("../../schemas/results/device-change.v1.json")),
+        REPAIR => Some(include_str!("../../schemas/results/repair.v1.json")),
+        COMMISSIONING => Some(include_str!("../../schemas/results/commissioning.v1.json")),
         _ => None,
     }?;
     (Some(crate::settle::digest(schema.as_bytes()).as_str()) == schema_digest(shape))

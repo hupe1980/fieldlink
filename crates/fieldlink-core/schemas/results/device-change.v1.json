@@ -1,0 +1,646 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/results/device-change.v1.json",
+  "title": "The result of a device exchange",
+  "description": "What leaves for the client when a job whose type names `device-change.v1` is submitted or has failed. Stored once and served byte for byte. A field may be added, never removed or retyped.",
+  "type": "object",
+  "properties": {
+    "shape": {
+      "const": "device-change.v1",
+      "description": "The name of this shape."
+    },
+    "outcome": {
+      "type": "string",
+      "description": "Whether the work was done.",
+      "enum": [
+        "done",
+        "failed"
+      ]
+    },
+    "job": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The job.",
+          "format": "uuid"
+        },
+        "reference": {
+          "type": "string",
+          "description": "The client's reference, byte for byte."
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The client's asset identifiers, byte for byte."
+        },
+        "type": {
+          "type": "string",
+          "description": "The job type."
+        },
+        "catalog_version": {
+          "type": "string",
+          "description": "The catalogue version the visit was decided under.",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "reference",
+        "assets",
+        "type",
+        "catalog_version"
+      ],
+      "description": "The job."
+    },
+    "visit": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The visit.",
+          "format": "uuid"
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Which visit of the job it is.",
+          "minimum": 1
+        },
+        "started_at": {
+          "type": "string",
+          "description": "When the visit began, by the service's clock.",
+          "format": "date-time"
+        },
+        "ended_at": {
+          "type": "string",
+          "description": "When the submission was accepted, by the service's clock.",
+          "format": "date-time"
+        },
+        "firm": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The firm's id."
+            },
+            "name": {
+              "type": "string",
+              "description": "The firm's name."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "description": "The firm that did the work."
+        },
+        "person": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The person's id in the client's data directory."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "description": "The person who did the work."
+        }
+      },
+      "required": [
+        "id",
+        "attempt",
+        "started_at",
+        "ended_at",
+        "firm",
+        "person"
+      ],
+      "description": "The submitted visit; `null` for a job that failed."
+    },
+    "old_device": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "serial": {
+          "type": "string",
+          "description": "What the comparison used: the label's identification number, or the text without surrounding blanks."
+        },
+        "scan": {
+          "type": "object",
+          "properties": {
+            "raw": {
+              "type": "string",
+              "description": "Exactly what was read or typed.",
+              "maxLength": 4096
+            },
+            "entered": {
+              "type": "string",
+              "description": "Whether a code was read or the text typed.",
+              "enum": [
+                "scanned",
+                "typed"
+              ]
+            }
+          },
+          "required": [
+            "raw",
+            "entered"
+          ],
+          "description": "The scan."
+        },
+        "readings": {
+          "type": "array",
+          "description": "One reading per register of the job, in the job's order.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "register": {
+                "type": "string",
+                "description": "The client's code of the register, such as an OBIS code."
+              },
+              "unit": {
+                "type": "string",
+                "description": "The register's unit.",
+                "enum": [
+                  "kWh",
+                  "m3"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "description": "The digits as typed, with a dot: at most 12 before and 3 after it. Never a number.",
+                "pattern": "^[0-9]{1,12}(\\.[0-9]{1,3})?$"
+              }
+            },
+            "required": [
+              "register",
+              "unit",
+              "value"
+            ]
+          }
+        },
+        "photo": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "capture": {
+              "type": "string",
+              "description": "The capture the photo belongs to."
+            },
+            "digest": {
+              "type": "string",
+              "description": "The digest of the stored bytes; they are read at `GET /api/v1/jobs/{id}/photos/{digest}`.",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "sharpness": {
+              "type": "integer",
+              "description": "The measure the service took.",
+              "minimum": 0
+            },
+            "threshold": {
+              "type": "integer",
+              "description": "The threshold of the catalogue version the measure was held against.",
+              "minimum": 1
+            },
+            "sharp": {
+              "type": "boolean",
+              "description": "Whether the measure reached the threshold."
+            },
+            "kept": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "Why the photo was kept although not sharp.",
+                  "enum": [
+                    "too-dark",
+                    "no-space",
+                    "glare",
+                    "other"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "description": "The reason's German label."
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What was written on site."
+                }
+              },
+              "required": [
+                "code",
+                "label",
+                "note"
+              ],
+              "description": "Why the photo was kept although not sharp; `null` for a sharp photo."
+            }
+          },
+          "required": [
+            "capture",
+            "digest",
+            "sharpness",
+            "threshold",
+            "sharp",
+            "kept"
+          ],
+          "description": "The photo; `null` when the job type has no capture for it."
+        }
+      },
+      "required": [
+        "serial",
+        "scan",
+        "readings",
+        "photo"
+      ],
+      "description": "The removed device; `null` for a job that failed."
+    },
+    "new_device": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "serial": {
+          "type": "string",
+          "description": "What the comparison used: the label's identification number, or the text without surrounding blanks."
+        },
+        "scan": {
+          "type": "object",
+          "properties": {
+            "raw": {
+              "type": "string",
+              "description": "Exactly what was read or typed.",
+              "maxLength": 4096
+            },
+            "entered": {
+              "type": "string",
+              "description": "Whether a code was read or the text typed.",
+              "enum": [
+                "scanned",
+                "typed"
+              ]
+            }
+          },
+          "required": [
+            "raw",
+            "entered"
+          ],
+          "description": "The scan."
+        },
+        "readings": {
+          "type": "array",
+          "description": "One reading per register of the job, in the job's order.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "register": {
+                "type": "string",
+                "description": "The client's code of the register, such as an OBIS code."
+              },
+              "unit": {
+                "type": "string",
+                "description": "The register's unit.",
+                "enum": [
+                  "kWh",
+                  "m3"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "description": "The digits as typed, with a dot: at most 12 before and 3 after it. Never a number.",
+                "pattern": "^[0-9]{1,12}(\\.[0-9]{1,3})?$"
+              }
+            },
+            "required": [
+              "register",
+              "unit",
+              "value"
+            ]
+          }
+        },
+        "photo": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "capture": {
+              "type": "string",
+              "description": "The capture the photo belongs to."
+            },
+            "digest": {
+              "type": "string",
+              "description": "The digest of the stored bytes; they are read at `GET /api/v1/jobs/{id}/photos/{digest}`.",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "sharpness": {
+              "type": "integer",
+              "description": "The measure the service took.",
+              "minimum": 0
+            },
+            "threshold": {
+              "type": "integer",
+              "description": "The threshold of the catalogue version the measure was held against.",
+              "minimum": 1
+            },
+            "sharp": {
+              "type": "boolean",
+              "description": "Whether the measure reached the threshold."
+            },
+            "kept": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "Why the photo was kept although not sharp.",
+                  "enum": [
+                    "too-dark",
+                    "no-space",
+                    "glare",
+                    "other"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "description": "The reason's German label."
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What was written on site."
+                }
+              },
+              "required": [
+                "code",
+                "label",
+                "note"
+              ],
+              "description": "Why the photo was kept although not sharp; `null` for a sharp photo."
+            }
+          },
+          "required": [
+            "capture",
+            "digest",
+            "sharpness",
+            "threshold",
+            "sharp",
+            "kept"
+          ],
+          "description": "The photo; `null` when the job type has no capture for it."
+        }
+      },
+      "required": [
+        "serial",
+        "scan",
+        "readings",
+        "photo"
+      ],
+      "description": "The installed device; `null` for a job that failed."
+    },
+    "seals": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "option": {
+          "type": "string",
+          "description": "The chosen option."
+        },
+        "label": {
+          "type": "string",
+          "description": "The option's German label."
+        }
+      },
+      "required": [
+        "option",
+        "label"
+      ],
+      "description": "The state of the seals; `null` when the job type has no capture for it or the job failed."
+    },
+    "marks": {
+      "type": "array",
+      "description": "What a person should look at.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The stable code.",
+            "enum": [
+              "photo-kept"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "The German label."
+          },
+          "capture": {
+            "type": "string",
+            "description": "The capture."
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "capture"
+        ]
+      }
+    },
+    "failed_visits": {
+      "type": "array",
+      "description": "Every failed visit of the job, oldest first.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "description": "Which visit of the job it was.",
+            "minimum": 1
+          },
+          "ended_at": {
+            "type": "string",
+            "description": "When the visit ended.",
+            "format": "date-time"
+          },
+          "outcome": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "The stable code.",
+                "enum": [
+                  "no-access",
+                  "nobody-home",
+                  "finding",
+                  "aborted"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "description": "The German label."
+              }
+            },
+            "required": [
+              "code",
+              "label"
+            ],
+            "description": "Why the visit ended without the work."
+          },
+          "reason": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "The stable code.",
+                "enum": [
+                  "room-locked",
+                  "meter-blocked",
+                  "access-refused",
+                  "cabinet-not-compliant",
+                  "installation-damaged",
+                  "wrong-device",
+                  "unsafe",
+                  "material-missing",
+                  "other"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "description": "The German label."
+              }
+            },
+            "required": [
+              "code",
+              "label"
+            ],
+            "description": "The outcome's reason; `null` for an outcome without reasons."
+          },
+          "responsible": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "The stable code.",
+                "enum": [
+                  "customer",
+                  "firm",
+                  "client",
+                  "nobody"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "description": "The German label."
+              }
+            },
+            "required": [
+              "code",
+              "label"
+            ],
+            "description": "Who is responsible."
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The digest of the outcome's photo.",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was written on site."
+          }
+        },
+        "required": [
+          "attempt",
+          "ended_at",
+          "outcome",
+          "reason",
+          "responsible",
+          "photo",
+          "note"
+        ]
+      }
+    }
+  },
+  "required": [
+    "shape",
+    "outcome",
+    "job",
+    "visit",
+    "old_device",
+    "new_device",
+    "seals",
+    "marks",
+    "failed_visits"
+  ],
+  "if": {
+    "properties": {
+      "outcome": {
+        "const": "done"
+      }
+    },
+    "required": [
+      "outcome"
+    ]
+  },
+  "then": {
+    "properties": {
+      "visit": {
+        "type": "object"
+      },
+      "old_device": {
+        "type": "object"
+      },
+      "new_device": {
+        "type": "object"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "visit": {
+        "type": "null"
+      },
+      "old_device": {
+        "type": "null"
+      },
+      "new_device": {
+        "type": "null"
+      },
+      "seals": {
+        "type": "null"
+      }
+    }
+  }
+}

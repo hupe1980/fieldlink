@@ -255,6 +255,33 @@ fn the_embedded_schemas_are_the_published_ones() {
     assert_eq!(compared, 3);
 }
 
+/// So are the result schemas the library embeds.
+#[test]
+fn the_library_s_result_schemas_are_the_published_ones() {
+    let copies = root().join("crates/fieldlink-core/schemas/results");
+    let published = root().join("schemas/results");
+    if !published.exists() {
+        return;
+    }
+    let names = |dir: &Path| {
+        let mut names: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&copies), names(&published));
+    for name in names(&published) {
+        assert_eq!(
+            fs::read(copies.join(&name)).unwrap(),
+            fs::read(published.join(&name)).unwrap(),
+            "crates/fieldlink-core/schemas/results/{} differs",
+            name.to_string_lossy()
+        );
+    }
+}
+
 /// The two types the receiver check reads are the service's.
 #[test]
 fn the_receiver_check_reads_the_service_s_types() {
