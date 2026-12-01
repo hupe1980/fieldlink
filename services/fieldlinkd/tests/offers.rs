@@ -49,8 +49,8 @@ async fn nothing_personal_reaches_the_firm_before_it_takes_the_paket() {
     let result = ctx
         .post("/api/v1/jobs", json!({ "documents": documents }))
         .await;
-    let paket = result["pakete"][0]["id"].as_str().unwrap().to_owned();
-    ctx.post(&format!("/api/v1/pakete/{paket}/call-off"), json!({}))
+    let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
+    ctx.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
         .await;
     let key = ctx.offer_key().await;
 
@@ -172,7 +172,7 @@ async fn nothing_personal_reaches_the_firm_before_it_takes_the_paket() {
                 "due": "2027-01-31" })
     );
     // Afterwards: placed, with events in order and the order numbers as subjects.
-    let paket = ctx.get(&format!("/api/v1/pakete/{paket}")).await;
+    let paket = ctx.get(&format!("/api/v1/packages/{paket}")).await;
     assert_eq!(
         (paket["state"].as_str(), paket["state_label"].as_str()),
         (Some("taken"), Some("Angenommen"))
@@ -273,8 +273,8 @@ async fn the_key_is_stored_only_as_its_digest_and_every_wrong_key_gets_one_answe
             json!({ "documents": [common::document("PM-OTHER")] }),
         )
         .await;
-    let other_id = other["pakete"][0]["id"].as_str().unwrap().to_owned();
-    ctx.post(&format!("/api/v1/pakete/{other_id}/call-off"), json!({}))
+    let other_id = other["packages"][0]["id"].as_str().unwrap().to_owned();
+    ctx.post(&format!("/api/v1/packages/{other_id}/call-off"), json!({}))
         .await;
     let other_key = ctx.offer_key().await;
     sqlx::query("DELETE FROM offer_link WHERE key_digest <> $1")
@@ -384,7 +384,7 @@ async fn opening_the_link_a_hundred_times_changes_nothing() {
     }
     assert_eq!(snapshot(&ctx).await, before);
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{paket}")).await["state"],
+        ctx.get(&format!("/api/v1/packages/{paket}")).await["state"],
         "offered"
     );
     assert_eq!(ctx.count("event").await, 38);
@@ -441,7 +441,7 @@ async fn an_answer_from_another_origin_is_refused() {
         .await;
     assert_eq!(unknown.status, StatusCode::FORBIDDEN);
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{paket}")).await["state"],
+        ctx.get(&format!("/api/v1/packages/{paket}")).await["state"],
         "offered"
     );
     assert_eq!(ctx.count("event").await, 38);
@@ -501,7 +501,7 @@ async fn a_firm_that_cannot_says_why_from_the_fixed_list() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{paket}")).await["state"],
+        ctx.get(&format!("/api/v1/packages/{paket}")).await["state"],
         "offered"
     );
 
@@ -516,7 +516,7 @@ async fn a_firm_that_cannot_says_why_from_the_fixed_list() {
     assert_eq!(offer["note"], "Betriebsferien bis Januar");
     assert!(offer.get("jobs").is_none());
 
-    let paket = ctx.get(&format!("/api/v1/pakete/{paket}")).await;
+    let paket = ctx.get(&format!("/api/v1/packages/{paket}")).await;
     assert_eq!(
         (paket["state"].as_str(), paket["note"].as_str()),
         (Some("unplaced"), Some("Betriebsferien bis Januar"))
@@ -547,7 +547,7 @@ async fn a_firm_that_cannot_says_why_from_the_fixed_list() {
     // Nothing about the firm changed: the Paket can be called off to it again.
     let id = paket["id"].as_str().unwrap();
     assert_eq!(
-        ctx.post(&format!("/api/v1/pakete/{id}/call-off"), json!({}))
+        ctx.post(&format!("/api/v1/packages/{id}/call-off"), json!({}))
             .await["state"],
         "offered"
     );
@@ -578,8 +578,8 @@ async fn a_line_break_reaches_no_mail() {
     let result = ctx
         .post("/api/v1/jobs", json!({ "documents": [markup] }))
         .await;
-    let id = result["pakete"][0]["id"].as_str().unwrap();
-    ctx.post(&format!("/api/v1/pakete/{id}/call-off"), json!({}))
+    let id = result["packages"][0]["id"].as_str().unwrap();
+    ctx.post(&format!("/api/v1/packages/{id}/call-off"), json!({}))
         .await;
     let (text, html): (String, String) = sqlx::query_as("SELECT text, html FROM mail")
         .fetch_one(&ctx.pool)
@@ -722,7 +722,7 @@ async fn a_mail_that_cannot_be_sent_is_tried_again_and_then_the_paket_is_open_ag
         assert!(text.contains(&key), "the body is kept for the next try");
     }
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{paket}")).await["state"],
+        ctx.get(&format!("/api/v1/packages/{paket}")).await["state"],
         "offered"
     );
 
@@ -738,7 +738,7 @@ async fn a_mail_that_cannot_be_sent_is_tried_again_and_then_the_paket_is_open_ag
         (10, Some("smtp"), true, "")
     );
     assert_eq!(sender.send_pending(&ctx.state).await.ok(), Some(0));
-    let read = ctx.get(&format!("/api/v1/pakete/{paket}")).await;
+    let read = ctx.get(&format!("/api/v1/packages/{paket}")).await;
     assert_eq!(read["state"], "unplaced");
     assert_eq!(
         read["reason"],
@@ -783,7 +783,7 @@ async fn a_mail_that_cannot_be_sent_is_tried_again_and_then_the_paket_is_open_ag
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        ctx.post(&format!("/api/v1/pakete/{paket}/call-off"), json!({}))
+        ctx.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
             .await["state"],
         "offered"
     );
@@ -810,7 +810,7 @@ async fn a_mail_for_a_paket_past_its_deadline_is_given_up() {
         .unwrap();
     assert_eq!((error.as_deref(), text.as_str()), (Some("smtp"), ""));
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{paket}")).await["reason"]["code"],
+        ctx.get(&format!("/api/v1/packages/{paket}")).await["reason"]["code"],
         "mail-not-sent"
     );
     ctx.close().await;

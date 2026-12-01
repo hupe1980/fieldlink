@@ -34,6 +34,9 @@ pub const PAKET_TAKEN: &str = "de.fieldlink.paket.taken";
 /// The firm cannot take the Paket, or did not answer in time.
 pub const PAKET_UNPLACED: &str = "de.fieldlink.paket.unplaced";
 
+/// fieldlink's answer to an `erasure@1`: what it did with the household's data.
+pub const ERASURE_CONFIRMED: &str = "de.fieldlink.erasure.confirmed";
+
 /// Reserved for the test of a subscription.
 pub const TEST_PING: &str = "de.fieldlink.test.ping";
 
@@ -46,11 +49,17 @@ pub const PAKET_PATTERN: &str = "de.fieldlink.paket.*";
 pub const VISIT_PATTERN: &str = "de.fieldlink.visit.*";
 /// Every event of a statement, as a subscription names them.
 pub const STATEMENT_PATTERN: &str = "de.fieldlink.statement.*";
+/// Every answer to an erasure, as a subscription names them.
+pub const ERASURE_PATTERN: &str = "de.fieldlink.erasure.*";
 /// Every event.
 pub const ALL_PATTERN: &str = "de.fieldlink.*";
 
 /// The role contract a visit fact is published as: the profile's schema URI.
 pub const APPOINTMENT: &str = "urn:open-utility-stack:appointment:1";
+/// The role contract of an erasure fieldlink receives.
+pub const ERASURE: &str = "urn:open-utility-stack:erasure:1";
+/// The role contract of fieldlink's answer to an erasure.
+pub const ERASURE_CONFIRMATION: &str = "urn:open-utility-stack:erasure:1#/$defs/Confirmation";
 
 /// Where the schema of a type's `data` is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +116,7 @@ const VISIT: Schema = Schema::Profile(APPOINTMENT);
 const PERSONAL: Classification = Classification::Personal;
 
 /// Every type the service emits; nothing else is appended.
-pub const ENTRIES: [Entry; 16] = [
+pub const ENTRIES: [Entry; 17] = [
     entry(JOB_CREATED, OWN, PERSONAL),
     entry(JOB_PLACED, OWN, PERSONAL),
     entry(JOB_UNPLACED, OWN, PERSONAL),
@@ -123,6 +132,11 @@ pub const ENTRIES: [Entry; 16] = [
     entry(PAKET_OFFERED, OWN, Classification::Confidential),
     entry(PAKET_TAKEN, OWN, Classification::Confidential),
     entry(PAKET_UNPLACED, OWN, Classification::Confidential),
+    entry(
+        ERASURE_CONFIRMED,
+        Schema::Profile(ERASURE_CONFIRMATION),
+        PERSONAL,
+    ),
     entry(TEST_PING, OWN, Classification::Public),
 ];
 
@@ -132,17 +146,18 @@ pub fn find(kind: &str) -> Option<&'static Entry> {
 }
 
 /// Every type.
-pub fn all() -> [&'static str; 16] {
+pub fn all() -> [&'static str; 17] {
     ENTRIES.map(|entry| entry.kind)
 }
 
 /// The subscription patterns: one per aggregate, and one for everything.
-pub const fn patterns() -> [&'static str; 5] {
+pub const fn patterns() -> [&'static str; 6] {
     [
         JOB_PATTERN,
         PAKET_PATTERN,
         VISIT_PATTERN,
         STATEMENT_PATTERN,
+        ERASURE_PATTERN,
         ALL_PATTERN,
     ]
 }

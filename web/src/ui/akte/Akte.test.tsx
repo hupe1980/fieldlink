@@ -90,7 +90,7 @@ describe("the Akte", () => {
   it("says the service's sentence when it builds too many Akten at once, and offers to try again", async () => {
     const { plain } = seedWaiting();
     server.use(
-      http.get("*/api/v1/jobs/:id/akte/bundle", () =>
+      http.get("*/api/v1/jobs/:id/record/bundle", () =>
         HttpResponse.json(
           { type: "https://fieldlink.dev/problems/unavailable", title: "Nicht erreichbar", status: 503, code: "unavailable", detail: "Gerade werden schon Akten erstellt. Bitte gleich noch einmal." },
           { status: 503, headers: { "retry-after": "5" } },

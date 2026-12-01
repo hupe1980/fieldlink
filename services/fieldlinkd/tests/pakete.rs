@@ -25,15 +25,15 @@ async fn states(ctx: &common::Ctx) -> Vec<(String, i64)> {
 async fn a_call_off_offers_the_jobs_with_a_deadline_five_working_days_on() {
     let Some(ctx) = ctx().await else { return };
     let result = ctx.import("liste.csv", &sample("liste.csv")).await;
-    let id = result["pakete"][0]["id"].as_str().unwrap().to_owned();
-    let before = ctx.get(&format!("/api/v1/pakete/{id}")).await;
+    let id = result["packages"][0]["id"].as_str().unwrap().to_owned();
+    let before = ctx.get(&format!("/api/v1/packages/{id}")).await;
     assert_eq!(before["eligibility"]["eligible"], true);
     assert_eq!(before["eligibility"]["on"], "2027-01-31");
     assert_eq!(before["history"].as_array().unwrap().len(), 1);
     assert!(before.get("answer_due").is_none());
 
     let paket = ctx
-        .post(&format!("/api/v1/pakete/{id}/call-off"), json!({}))
+        .post(&format!("/api/v1/packages/{id}/call-off"), json!({}))
         .await;
     assert_eq!(
         (paket["state"].as_str(), paket["state_label"].as_str()),
@@ -85,7 +85,7 @@ async fn a_call_off_offers_the_jobs_with_a_deadline_five_working_days_on() {
     );
 
     let (status, again) = ctx
-        .call("POST", &format!("/api/v1/pakete/{id}/call-off"), None)
+        .call("POST", &format!("/api/v1/packages/{id}/call-off"), None)
         .await;
     assert_eq!(
         (status, again["code"].as_str()),
@@ -93,14 +93,14 @@ async fn a_call_off_offers_the_jobs_with_a_deadline_five_working_days_on() {
     );
     assert!(again["detail"].as_str().unwrap().contains("„Abgerufen“"));
     assert_eq!(
-        ctx.get("/api/v1/pakete?state=offered").await["items"]
+        ctx.get("/api/v1/packages?state=offered").await["items"]
             .as_array()
             .unwrap()
             .len(),
         1
     );
     assert_eq!(
-        ctx.get("/api/v1/pakete?state=proposed").await["items"],
+        ctx.get("/api/v1/packages?state=proposed").await["items"],
         json!([])
     );
     ctx.close().await;
@@ -116,9 +116,9 @@ async fn the_deadline_skips_the_weekend_and_a_holiday_of_the_bundesland() {
         .await
         .unwrap();
     let result = ctx.import("liste.csv", &sample("liste.csv")).await;
-    let id = result["pakete"][0]["id"].as_str().unwrap();
+    let id = result["packages"][0]["id"].as_str().unwrap();
     let paket = ctx
-        .post(&format!("/api/v1/pakete/{id}/call-off"), json!({}))
+        .post(&format!("/api/v1/packages/{id}/call-off"), json!({}))
         .await;
     // 2, 3, 5, 8 and 9 June; in summer the day ends at 21:59:59 UTC.
     assert_eq!(paket["answer_due"], "2026-06-09T22:00:00Z");
@@ -140,8 +140,8 @@ async fn a_firm_that_may_not_is_refused_by_the_route_and_no_mail_is_written() {
         return;
     };
     let result = ctx.import("liste.csv", &sample("liste.csv")).await;
-    let id = result["pakete"][0]["id"].as_str().unwrap().to_owned();
-    let paket = ctx.get(&format!("/api/v1/pakete/{id}")).await;
+    let id = result["packages"][0]["id"].as_str().unwrap().to_owned();
+    let paket = ctx.get(&format!("/api/v1/packages/{id}")).await;
     assert_eq!(paket["eligibility"]["eligible"], false);
     let reason = &paket["eligibility"]["reasons"][0];
     assert_eq!(
@@ -150,7 +150,7 @@ async fn a_firm_that_may_not_is_refused_by_the_route_and_no_mail_is_written() {
     );
 
     let (status, problem) = ctx
-        .call("POST", &format!("/api/v1/pakete/{id}/call-off"), None)
+        .call("POST", &format!("/api/v1/packages/{id}/call-off"), None)
         .await;
     assert_eq!(
         (status, problem["code"].as_str()),
@@ -172,7 +172,7 @@ async fn a_firm_that_may_not_is_refused_by_the_route_and_no_mail_is_written() {
     assert_eq!(ctx.count("offer_link").await, 0);
     assert_eq!(ctx.count("event").await, 37);
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{id}")).await["state"],
+        ctx.get(&format!("/api/v1/packages/{id}")).await["state"],
         "proposed"
     );
     assert_eq!(states(&ctx).await, [("created".to_owned(), 37)]);
@@ -183,20 +183,20 @@ async fn a_firm_that_may_not_is_refused_by_the_route_and_no_mail_is_written() {
 async fn a_call_off_that_fails_after_the_state_change_leaves_nothing() {
     let Some(ctx) = ctx().await else { return };
     let result = ctx.import("liste.csv", &sample("liste.csv")).await;
-    let id = result["pakete"][0]["id"].as_str().unwrap().to_owned();
+    let id = result["packages"][0]["id"].as_str().unwrap().to_owned();
     // The e-mail is the last thing written; from now on it cannot be.
     ctx.owner
         .execute("ALTER TABLE mail ADD CONSTRAINT stop CHECK (false) NOT VALID")
         .await
         .unwrap();
     let (status, problem) = ctx
-        .call("POST", &format!("/api/v1/pakete/{id}/call-off"), None)
+        .call("POST", &format!("/api/v1/packages/{id}/call-off"), None)
         .await;
     assert_eq!(
         (status, problem["code"].as_str()),
         (StatusCode::INTERNAL_SERVER_ERROR, Some("internal"))
     );
-    let paket = ctx.get(&format!("/api/v1/pakete/{id}")).await;
+    let paket = ctx.get(&format!("/api/v1/packages/{id}")).await;
     assert_eq!(paket["state"], "proposed");
     assert!(paket.get("answer_due").is_none() && paket.get("offered_at").is_none());
     assert_eq!(states(&ctx).await, [("created".to_owned(), 37)]);
@@ -210,7 +210,7 @@ async fn a_call_off_that_fails_after_the_state_change_leaves_nothing() {
         .await
         .unwrap();
     assert_eq!(
-        ctx.post(&format!("/api/v1/pakete/{id}/call-off"), json!({}))
+        ctx.post(&format!("/api/v1/packages/{id}/call-off"), json!({}))
             .await["state"],
         "offered"
     );
@@ -229,7 +229,7 @@ async fn an_unanswered_paket_is_unplaced_at_its_deadline_and_can_be_called_off_a
         .unwrap();
     assert_eq!(pakete::lapse(&ctx.state).await.unwrap(), 0);
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{id}")).await["state"],
+        ctx.get(&format!("/api/v1/packages/{id}")).await["state"],
         "offered"
     );
     // Thursday 26 November, 23:00 in Berlin: still the firm's day.
@@ -251,7 +251,7 @@ async fn an_unanswered_paket_is_unplaced_at_its_deadline_and_can_be_called_off_a
         .unwrap();
     assert_eq!(pakete::lapse(&ctx.state).await.unwrap(), 1);
     assert_eq!(pakete::lapse(&ctx.state).await.unwrap(), 0);
-    let paket = ctx.get(&format!("/api/v1/pakete/{id}")).await;
+    let paket = ctx.get(&format!("/api/v1/packages/{id}")).await;
     assert_eq!(
         (paket["state"].as_str(), paket["state_label"].as_str()),
         (Some("unplaced"), Some("Offen"))
@@ -365,7 +365,7 @@ async fn an_unanswered_paket_is_unplaced_at_its_deadline_and_can_be_called_off_a
 
     // Called off again: a new deadline, a new link, and the old one leads nowhere.
     let again = ctx
-        .post(&format!("/api/v1/pakete/{id}/call-off"), json!({}))
+        .post(&format!("/api/v1/packages/{id}/call-off"), json!({}))
         .await;
     assert_eq!(again["state"], "offered");
     assert_eq!(again["answer_due"], "2026-12-04T23:00:00Z");
@@ -417,7 +417,7 @@ async fn a_take_at_the_last_second_counts_and_one_after_does_not() {
         "Dieses Paket ist schon beantwortet oder die Antwortfrist ist abgelaufen."
     );
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{id}")).await["state"],
+        ctx.get(&format!("/api/v1/packages/{id}")).await["state"],
         "offered"
     );
     // The last second of the day is still in time, to its end.
@@ -488,9 +488,9 @@ async fn jobs_of_one_arrival_and_firm_form_one_paket_and_a_new_arrival_another()
             json!({ "documents": [common::document("PM-3")] }),
         )
         .await;
-    assert_eq!(first["pakete"][0]["count"], 2);
-    assert_eq!(second["pakete"][0]["count"], 1);
-    let list = ctx.get("/api/v1/pakete").await;
+    assert_eq!(first["packages"][0]["count"], 2);
+    assert_eq!(second["packages"][0]["count"], 1);
+    let list = ctx.get("/api/v1/packages").await;
     let counts: Vec<u64> = list["items"]
         .as_array()
         .unwrap()
@@ -502,7 +502,7 @@ async fn jobs_of_one_arrival_and_firm_form_one_paket_and_a_new_arrival_another()
     assert!(list["items"][0].get("eligibility").is_none());
 
     // A Paket all of whose jobs are cancelled cannot be called off.
-    let id = second["pakete"][0]["id"].as_str().unwrap();
+    let id = second["packages"][0]["id"].as_str().unwrap();
     let job = ctx.get("/api/v1/jobs?q=PM-3").await["items"][0]["id"]
         .as_str()
         .unwrap()
@@ -513,7 +513,7 @@ async fn jobs_of_one_arrival_and_firm_form_one_paket_and_a_new_arrival_another()
     )
     .await;
     let (status, problem) = ctx
-        .call("POST", &format!("/api/v1/pakete/{id}/call-off"), None)
+        .call("POST", &format!("/api/v1/packages/{id}/call-off"), None)
         .await;
     assert_eq!(
         (status, problem["code"].as_str()),
@@ -525,6 +525,6 @@ async fn jobs_of_one_arrival_and_firm_form_one_paket_and_a_new_arrival_another()
             .unwrap()
             .contains("keine Aufträge mehr")
     );
-    let _: Value = ctx.get(&format!("/api/v1/pakete/{id}")).await;
+    let _: Value = ctx.get(&format!("/api/v1/packages/{id}")).await;
     ctx.close().await;
 }

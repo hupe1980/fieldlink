@@ -55,7 +55,7 @@ export function DoneStep({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const key = ["arrivals", id, "result"];
   const { data: result } = useQuery({ queryKey: key, queryFn: () => queryClient.getQueryData<Schemas["ArrivalResult"]>(key) ?? null, staleTime: Infinity });
-  const pakete = result?.pakete ?? [];
+  const pakete = result?.packages ?? [];
   return (
     <section>
       <h2 id="import-step" tabIndex={-1} className="result">

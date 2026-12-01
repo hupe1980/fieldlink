@@ -431,8 +431,8 @@ async fn another_firm_s_money_answers_as_unknown_and_changes_nothing() {
             "/api/v1/firm/statements/elektro-meier-2030-w01/lines".to_owned(),
         ),
         (
-            format!("/api/v1/firm/jobs/{}/akte", road.job),
-            format!("/api/v1/firm/jobs/{unknown_job}/akte"),
+            format!("/api/v1/firm/jobs/{}/record", road.job),
+            format!("/api/v1/firm/jobs/{unknown_job}/record"),
         ),
         (
             format!("/api/v1/firm/jobs/{}", road.job),
@@ -555,7 +555,7 @@ async fn nothing_a_firm_reads_shows_a_mark() {
     }
     let mut body = common::submission("1ESY1160131375", &old, &blurred);
     body["captures"]["new-photo"]["kept"] = json!({ "reason": "glare", "note": null });
-    let path = format!("/api/v1/einsatz/visits/{visit}/submit");
+    let path = format!("/api/v1/field/visits/{visit}/submit");
     assert_eq!(
         ctx.with(&road.key, "POST", &path, Some(body)).await.status,
         StatusCode::OK
@@ -573,7 +573,7 @@ async fn nothing_a_firm_reads_shows_a_mark() {
     for path in [
         "/api/v1/firm/jobs".to_owned(),
         format!("/api/v1/firm/jobs/{}", road.job),
-        format!("/api/v1/firm/jobs/{}/akte", road.job),
+        format!("/api/v1/firm/jobs/{}/record", road.job),
         "/api/v1/firm/statements".to_owned(),
     ] {
         let text = ctx.with(&firm, "GET", &path, None).await.text();
@@ -724,7 +724,7 @@ async fn a_sampled_job_is_marked_for_the_coordinator_and_never_for_the_firm() {
     let sampled = sampled.expect("a sample of 20 % picks one of 36 jobs");
     // The coordinator sees the mark.
     let desk = ctx
-        .get(&format!("/api/v1/jobs/{sampled}/akte"))
+        .get(&format!("/api/v1/jobs/{sampled}/record"))
         .await
         .to_string();
     assert!(desk.contains("Stichprobe"), "{desk}");
@@ -751,7 +751,7 @@ async fn a_sampled_job_is_marked_for_the_coordinator_and_never_for_the_firm() {
         "/api/v1/firm".to_owned(),
         "/api/v1/firm/jobs?limit=500".to_owned(),
         format!("/api/v1/firm/jobs/{sampled}"),
-        format!("/api/v1/firm/jobs/{sampled}/akte"),
+        format!("/api/v1/firm/jobs/{sampled}/record"),
         "/api/v1/firm/statements".to_owned(),
         format!("/api/v1/firm/statements/{id}"),
         format!("/api/v1/firm/statements/{id}/lines"),
@@ -765,7 +765,7 @@ async fn a_sampled_job_is_marked_for_the_coordinator_and_never_for_the_firm() {
     for path in [
         format!("/api/v1/firm/statements/{id}"),
         format!("/api/v1/firm/statements/{id}/lines"),
-        format!("/api/v1/firm/jobs/{sampled}/akte"),
+        format!("/api/v1/firm/jobs/{sampled}/record"),
     ] {
         let answer = ctx.with(&firm, "GET", &path, None).await;
         assert_eq!(answer.status, StatusCode::OK, "{path}: {}", answer.text());

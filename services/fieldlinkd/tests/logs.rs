@@ -72,7 +72,7 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
         .await,
         ctx.request(
             "POST",
-            &format!("/api/v1/pakete/{paket}/call-off"),
+            &format!("/api/v1/packages/{paket}/call-off"),
             &[bearer(COORDINATOR)],
             Some(json!({})),
         )
@@ -129,7 +129,7 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
         .await;
     let mut wrong = common::submission("1ZZZ9990000771", &old, &new);
     wrong["captures"]["old-reading"]["values"]["1.8.1"] = json!("98765.432x");
-    let submit = format!("/api/v1/einsatz/visits/{visit}/submit");
+    let submit = format!("/api/v1/field/visits/{visit}/submit");
     let refused_submission = ctx.with(&monteur, "POST", &submit, Some(wrong)).await;
     assert_eq!(refused_submission.json()["code"], "not-complete");
     let mut right = common::submission("1ESY1160131375", &old, &new);
@@ -139,12 +139,12 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
     let second = ctx.start(&monteur, other).await;
     let ended = json!({ "outcome": "aborted", "reason": "other",
                         "note": "Kellerschlüssel beim Nachbarn Zacharias", "photo": null });
-    let outcome = format!("/api/v1/einsatz/visits/{second}/outcome");
+    let outcome = format!("/api/v1/field/visits/{second}/outcome");
     let ended = ctx.with(&monteur, "POST", &outcome, Some(ended)).await;
     assert_eq!(ended.status, StatusCode::OK, "{}", ended.text());
     let no_note = json!({ "outcome": "aborted", "reason": "other", "note": null, "photo": null });
     let third = ctx.start(&monteur, other).await;
-    let outcome = format!("/api/v1/einsatz/visits/{third}/outcome");
+    let outcome = format!("/api/v1/field/visits/{third}/outcome");
     let refused_outcome = ctx.with(&monteur, "POST", &outcome, Some(no_note)).await;
     // The key's last character changed: never the key itself.
     let last = if firm.as_bytes()[46] == b'A' {
@@ -157,13 +157,8 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
         ctx.with(&changed, "GET", "/api/v1/firm", None).await,
         ctx.request("GET", &format!("/api/v1/firm?key={firm}"), &[], None)
             .await,
-        ctx.request(
-            "GET",
-            &format!("/api/v1/einsatz?token={monteur}"),
-            &[],
-            None,
-        )
-        .await,
+        ctx.request("GET", &format!("/api/v1/field?token={monteur}"), &[], None)
+            .await,
         ctx.request(
             "GET",
             &format!("/api/v1/firm/{firm}"),
@@ -279,7 +274,7 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
     let export = ctx
         .request(
             "GET",
-            &format!("/api/v1/jobs/{job}/akte/bundle"),
+            &format!("/api/v1/jobs/{job}/record/bundle"),
             &[bearer(COORDINATOR)],
             None,
         )
@@ -298,7 +293,7 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
         .unwrap();
     assert_eq!(refused, 0);
     let akte_text = ctx
-        .get(&format!("/api/v1/jobs/{job}/akte"))
+        .get(&format!("/api/v1/jobs/{job}/record"))
         .await
         .to_string();
     assert!(
@@ -314,11 +309,11 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
     let import = ctx
         .post("/api/v1/jobs", json!({ "documents": [document("PM-NEW")] }))
         .await;
-    let other = import["pakete"][0]["id"].as_str().unwrap();
+    let other = import["packages"][0]["id"].as_str().unwrap();
     let failed = ctx
         .request(
             "POST",
-            &format!("/api/v1/pakete/{other}/call-off"),
+            &format!("/api/v1/packages/{other}/call-off"),
             &[bearer(COORDINATOR)],
             Some(json!({})),
         )

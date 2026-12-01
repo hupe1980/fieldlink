@@ -3,7 +3,7 @@ resolver = "3"
 members  = ["crates/*", "services/*", "tools/*", "xtask"]
 
 [workspace.package]
-version      = "0.1.0"
+version      = "0.2.0"
 authors      = ["hupe1980"]
 edition      = "2024"
 license      = "MIT OR Apache-2.0"
@@ -12,9 +12,9 @@ homepage     = "https://hupe1980.github.io/fieldlink"
 rust-version = "1.94"
 
 [workspace.dependencies]
-fieldlink-core    = { path = "crates/fieldlink-core", version = "0.1.0" }
-fieldlink-service = { path = "crates/fieldlink-service", version = "0.1.0" }
-fieldlinkd   = { path = "services/fieldlinkd", version = "0.1.0" }
+fieldlink-core    = { path = "crates/fieldlink-core", version = "0.2.0" }
+fieldlink-service = { path = "crates/fieldlink-service", version = "0.2.0" }
+fieldlinkd   = { path = "services/fieldlinkd", version = "0.2.0" }
 rust_decimal = { version = "1.43", default-features = false, features = ["std"] }
 serde        = { version = "1", features = ["derive"] }
 serde_json   = "1"

@@ -31,7 +31,8 @@ The address here is the [test receiver](#the-test-event-and-the-log) of
 development mode; the secret is cut short.
 
 `patterns` holds 1 to 10 entries: an event type, or `de.fieldlink.job.*`,
-`de.fieldlink.visit.*`, `de.fieldlink.paket.*`, `de.fieldlink.*`. The answer
+`de.fieldlink.visit.*`, `de.fieldlink.paket.*`, `de.fieldlink.statement.*`,
+`de.fieldlink.erasure.*`, `de.fieldlink.*`. The answer
 holds the **secret**, `whsec_` and 32 random bytes in base64. It is shown by this
 answer and by a renewal and by nothing else. After a renewal
 (`POST …/{id}/secret`) the previous secret signs for 24 more hours beside the new

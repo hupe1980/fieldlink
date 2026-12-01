@@ -914,7 +914,7 @@ pub async fn firm_person_link_revoke(
     .bind(monteur)
     .fetch_all(&mut *tx)
     .await?;
-    let ended = visits::abandon_for_firm(&mut tx, now, &jobs, Some(monteur)).await?;
+    let ended = visits::abandon_for_firm(&mut tx, now, &jobs, Some(monteur), "firm").await?;
     tx.commit().await?;
     for visit in &ended {
         visits::drop_photos(&state, *visit, &[]).await;
@@ -1209,7 +1209,7 @@ pub async fn firm_unassign(
     }
     // The office can always free a job: a visit whose Monteur cannot end it would
     // hold the job for good.
-    let ended = visits::abandon_for_firm(&mut tx, state.clock.now(), &found, None).await?;
+    let ended = visits::abandon_for_firm(&mut tx, state.clock.now(), &found, None, "firm").await?;
     let removed = sqlx::query("DELETE FROM assignment WHERE job_id = ANY($1)")
         .bind(&found)
         .execute(&mut *tx)

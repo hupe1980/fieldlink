@@ -50,10 +50,10 @@ fn repair_visit(service: &Service, order: &Value) -> (String, String) {
         &json!({"documents":[order]}),
     );
     assert_eq!(imported["summary"]["created"], 1);
-    let paket = imported["pakete"][0]["id"].as_str().unwrap();
+    let paket = imported["packages"][0]["id"].as_str().unwrap();
     post(
         service,
-        &format!("/api/v1/pakete/{paket}/call-off"),
+        &format!("/api/v1/packages/{paket}/call-off"),
         TOKEN,
         &json!({}),
     );
@@ -93,14 +93,14 @@ fn repair_visit(service: &Service, order: &Value) -> (String, String) {
     );
     let visit = post(
         service,
-        &format!("/api/v1/einsatz/jobs/{job}/visit"),
+        &format!("/api/v1/field/jobs/{job}/visit"),
         technician,
         &json!({}),
     );
     let visit = visit["id"].as_str().unwrap();
     post(
         service,
-        &format!("/api/v1/einsatz/visits/{visit}/submit"),
+        &format!("/api/v1/field/visits/{visit}/submit"),
         technician,
         &json!({"captures":{
             "diagnosis":{"kind":"choice","option":"service-restored"},

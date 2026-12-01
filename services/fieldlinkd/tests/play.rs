@@ -79,7 +79,7 @@ async fn play_until_sealed_reports_each_step_and_a_second_run_changes_nothing() 
     assert!(sealed[2].ends_with("signiert mit dem Entwicklungsschlüssel."));
     assert_eq!(report["statement_id"], "elektro-meier-2026-w49");
     assert_eq!(report["reference"], "PM-4712");
-    assert!(report["akte_href"].as_str().unwrap().ends_with("/akte"));
+    assert!(report["record_href"].as_str().unwrap().ends_with("/akte"));
     for step in report["steps"].as_array().unwrap() {
         assert!(step["clock"].as_str().unwrap().starts_with("2026-"));
     }
@@ -165,7 +165,7 @@ async fn the_performance_seed_fills_the_budgets_data_once() {
     let read = ctx.get(&format!("/api/v1/statements/{statement}")).await;
     assert_eq!(read["line_count"], 500);
     let job = report["photo_job_id"].as_str().unwrap();
-    let akte = ctx.get(&format!("/api/v1/jobs/{job}/akte")).await;
+    let akte = ctx.get(&format!("/api/v1/jobs/{job}/record")).await;
     let photos: usize = akte["done"]["visits"]
         .as_array()
         .unwrap()

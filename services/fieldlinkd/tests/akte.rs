@@ -33,7 +33,7 @@ async fn sealed_road(ctx: &common::Ctx) -> common::Road {
 async fn a_sealed_job_answers_yes_three_times_with_its_evidence() {
     let Some(ctx) = ctx().await else { return };
     let road = sealed_road(&ctx).await;
-    let answer = get(&ctx, &format!("/api/v1/jobs/{}/akte", road.job)).await;
+    let answer = get(&ctx, &format!("/api/v1/jobs/{}/record", road.job)).await;
     assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
     let akte = answer.json();
     // The answer has the interface's shape.
@@ -100,19 +100,19 @@ async fn a_sealed_job_answers_yes_three_times_with_its_evidence() {
 async fn a_waiting_job_is_open_until_its_dates_and_a_job_never_submitted_has_no_akte() {
     let Some(ctx) = ctx().await else { return };
     let road = ctx.road().await;
-    let none = get(&ctx, &format!("/api/v1/jobs/{}/akte", road.job)).await;
+    let none = get(&ctx, &format!("/api/v1/jobs/{}/record", road.job)).await;
     assert_eq!(none.status, StatusCode::NOT_FOUND);
     assert_eq!(
         none.json()["detail"],
         "Für diesen Auftrag gibt es noch keine Akte."
     );
-    let unknown = get(&ctx, &format!("/api/v1/jobs/{}/akte", Uuid::now_v7())).await;
+    let unknown = get(&ctx, &format!("/api/v1/jobs/{}/record", Uuid::now_v7())).await;
     assert_eq!(
         unknown.json()["detail"],
         "Unter dieser Adresse gibt es nichts."
     );
     ctx.submit(&road.key, road.job).await;
-    let akte = get(&ctx, &format!("/api/v1/jobs/{}/akte", road.job))
+    let akte = get(&ctx, &format!("/api/v1/jobs/{}/record", road.job))
         .await
         .json();
     assert_eq!(akte["answers"]["done"]["state"], "open");
@@ -144,14 +144,14 @@ async fn the_firm_sees_the_same_answers_without_marks_and_never_another_firm_s()
     .await
     .unwrap();
     let firm = ctx.mailed_firm_key().await;
-    let client = get(&ctx, &format!("/api/v1/jobs/{}/akte", road.job))
+    let client = get(&ctx, &format!("/api/v1/jobs/{}/record", road.job))
         .await
         .json();
     let theirs = ctx
         .with(
             &firm,
             "GET",
-            &format!("/api/v1/firm/jobs/{}/akte", road.job),
+            &format!("/api/v1/firm/jobs/{}/record", road.job),
             None,
         )
         .await
@@ -166,7 +166,7 @@ async fn the_firm_sees_the_same_answers_without_marks_and_never_another_firm_s()
         .with(
             &stranger,
             "GET",
-            &format!("/api/v1/firm/jobs/{}/akte", road.job),
+            &format!("/api/v1/firm/jobs/{}/record", road.job),
             None,
         )
         .await;
@@ -174,7 +174,7 @@ async fn the_firm_sees_the_same_answers_without_marks_and_never_another_firm_s()
         .with(
             &stranger,
             "GET",
-            &format!("/api/v1/firm/jobs/{}/akte", Uuid::now_v7()),
+            &format!("/api/v1/firm/jobs/{}/record", Uuid::now_v7()),
             None,
         )
         .await;
@@ -192,7 +192,7 @@ async fn a_bundle_lists_every_entry_verifies_and_is_the_same_bytes_twice() {
     let blobs_before = std::fs::read_dir(&ctx.state.config.blob_dir)
         .unwrap()
         .count();
-    let path = format!("/api/v1/jobs/{}/akte/bundle", road.job);
+    let path = format!("/api/v1/jobs/{}/record/bundle", road.job);
     // Held still: the bundle names the instant it was made.
     ctx.state.clock.hold();
     let first = get(&ctx, &path).await;
@@ -285,7 +285,7 @@ async fn the_bundle_holds_no_customer_data_no_note_it_adds_and_the_result_docume
     let mut body = common::submission("1ESY1160131375", &old, &blurred);
     body["captures"]["new-photo"]["kept"] =
         json!({ "reason": "other", "note": "Notiz-Wombat-Keller" });
-    let path = format!("/api/v1/einsatz/visits/{visit}/submit");
+    let path = format!("/api/v1/field/visits/{visit}/submit");
     assert_eq!(
         ctx.with(&road.key, "POST", &path, Some(body)).await.status,
         StatusCode::OK
@@ -349,10 +349,10 @@ async fn the_bundle_holds_no_customer_data_no_note_it_adds_and_the_result_docume
         )
         .await;
     assert_eq!(answered.status, StatusCode::OK, "{}", answered.text());
-    let akte = get(&ctx, &format!("/api/v1/jobs/{}/akte", road.job))
+    let akte = get(&ctx, &format!("/api/v1/jobs/{}/record", road.job))
         .await
         .text();
-    let bundle = get(&ctx, &format!("/api/v1/jobs/{}/akte/bundle", road.job)).await;
+    let bundle = get(&ctx, &format!("/api/v1/jobs/{}/record/bundle", road.job)).await;
     assert_eq!(bundle.status, StatusCode::OK, "{}", bundle.text());
     let entries = bundle::unzip(&bundle.bytes).unwrap();
     for customer in ["Quengelmeier", "Xylophonweg", "Brinkmann"] {
@@ -418,7 +418,7 @@ async fn the_bundle_holds_no_customer_data_no_note_it_adds_and_the_result_docume
 async fn exports_take_two_slots_per_credential_and_kind_and_never_block_the_desk() {
     let Some(ctx) = ctx().await else { return };
     let road = sealed_road(&ctx).await;
-    let path = format!("/api/v1/jobs/{}/akte/bundle", road.job);
+    let path = format!("/api/v1/jobs/{}/record/bundle", road.job);
     // The system holds both of its slots.
     let system_key_1 = format!(
         "credential:{}",
@@ -521,7 +521,7 @@ async fn a_bundle_above_64_mb_is_refused_with_its_sentence() {
         .await
         .unwrap();
     }
-    let refused = get(&ctx, &format!("/api/v1/jobs/{job}/akte/bundle")).await;
+    let refused = get(&ctx, &format!("/api/v1/jobs/{job}/record/bundle")).await;
     assert_eq!(
         refused.status,
         StatusCode::PAYLOAD_TOO_LARGE,
@@ -585,7 +585,7 @@ async fn a_production_bundle_is_signed_by_the_deployment_s_key_and_says_so() {
     let mut answers = vec![keys.text()];
     for path in [
         format!("/api/v1/jobs/{}", road.job),
-        format!("/api/v1/jobs/{}/akte", road.job),
+        format!("/api/v1/jobs/{}/record", road.job),
         "/api/v1/statements".to_owned(),
         "/api/v1/statements/elektro-meier-2026-w45".to_owned(),
         "/api/v1/statements/elektro-meier-2026-w45/lines".to_owned(),
@@ -596,7 +596,7 @@ async fn a_production_bundle_is_signed_by_the_deployment_s_key_and_says_so() {
         assert_eq!(answer.status, StatusCode::OK, "{path}: {}", answer.text());
         answers.push(answer.text());
     }
-    let bundle = get(&ctx, &format!("/api/v1/jobs/{}/akte/bundle", road.job)).await;
+    let bundle = get(&ctx, &format!("/api/v1/jobs/{}/record/bundle", road.job)).await;
     assert_eq!(bundle.status, StatusCode::OK, "{}", bundle.text());
     let verdict = bundle::verify(&bundle.bytes, &Keys::parse(&keys.text()));
     assert_eq!(verdict.trust, Some("trusted"), "{}", verdict.to_json());

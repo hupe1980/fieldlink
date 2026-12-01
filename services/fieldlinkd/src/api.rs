@@ -526,7 +526,7 @@ pub struct ArrivalView {
     /// The Pakete of the import as they are now, once committed.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
-    pub pakete: Option<Vec<Paket>>,
+    pub packages: Option<Vec<Paket>>,
 }
 
 /// A mapping to confirm.
@@ -676,7 +676,7 @@ pub struct ArrivalResult {
     /// The Pakete a commit proposed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
-    pub pakete: Option<Vec<Paket>>,
+    pub packages: Option<Vec<Paket>>,
 }
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────
@@ -756,6 +756,10 @@ pub struct JobListItem {
     pub visit_open: bool,
     /// How many visits ended with an outcome instead of the work.
     pub failed_visits: u32,
+    /// When an `erasure@1` took the household's data: name and address are then
+    /// empty, and the Akte and the result documents answer `erased`.
+    #[schema(required = true)]
+    pub erased_at: Option<String>,
     /// The acceptance date of the current notice while the job is submitted.
     #[schema(required = true)]
     pub accept_by: Option<String>,
@@ -796,7 +800,7 @@ pub struct JobQuery {
     /// Only the job of this reference, matched exactly.
     pub reference: Option<String>,
     /// `true`: only jobs with a notice, ordered by their latest notice, newest first.
-    pub akte: Option<bool>,
+    pub noticed: Option<bool>,
     /// The `next_cursor` of the page before.
     pub cursor: Option<String>,
     /// Entries per page: 100 unless stated, at most 500.
@@ -922,6 +926,56 @@ pub struct Job {
     pub results: Vec<ResultEntry>,
     /// What the job earns.
     pub money: JobMoney,
+}
+
+/// An `erasure@1` `CloudEvent` in structured mode; other attributes are allowed.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ErasureEvent {
+    /// `1.0`.
+    pub specversion: String,
+    /// The event's id; with `source`, it names the erasure in the Confirmation.
+    pub id: String,
+    /// The sending deployment.
+    pub source: String,
+    /// The sender's type; not read.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// `urn:open-utility-stack:erasure:1`.
+    pub dataschema: String,
+    /// The `erasure@1` document.
+    pub data: Value,
+}
+
+/// What was kept, by which norm, until when.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ErasureRetained {
+    /// `invoices`: the Gutschriften with the job's reference.
+    pub category: String,
+    /// The norm.
+    pub basis: String,
+    /// The last day, `YYYY-MM-DD`.
+    pub until: String,
+}
+
+/// `erasure@1#/$defs/Confirmation`: what fieldlink did with the household's data.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ErasureConfirmation {
+    /// `erasure@1`.
+    pub profile: String,
+    /// The erasure's `subject`, as sent.
+    pub subject: Value,
+    /// The erasure's `CloudEvent` `id`.
+    pub erasure: String,
+    /// `fieldlink`.
+    pub consumer: String,
+    /// When, RFC 3339 in UTC.
+    pub done_at: String,
+    /// `none-held`, `anonymised` or `retained`.
+    pub outcome: String,
+    /// With `retained`: the Gutschriften kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub retained: Option<Vec<ErasureRetained>>,
 }
 
 /// Why a job is cancelled.
@@ -2719,7 +2773,7 @@ pub struct EinsatzJob {
     /// The job type's German name.
     pub job_type_name: String,
     /// The catalogue version the job is decided under; `GET
-    /// /api/v1/einsatz/catalogs/{version}` gives its files.
+    /// /api/v1/field/catalogs/{version}` gives its files.
     pub catalog_version: String,
     /// The customer's name.
     #[schema(required = true)]
@@ -4026,7 +4080,7 @@ pub struct PlayReport {
     pub statement_id: Option<String>,
     /// The address of its Akte.
     #[schema(required = true)]
-    pub akte_href: Option<String>,
+    pub record_href: Option<String>,
     /// The state reached.
     pub reached: String,
 }

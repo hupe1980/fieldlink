@@ -1014,7 +1014,7 @@ export function play(until: C.PlayStep, hooks: PlayHooks): C.PlayReport {
     job_id: job?.id ?? null,
     reference: job?.reference ?? null,
     statement_id: line?.statement_id ?? null,
-    akte_href: job ? `/desk/auftraege/${job.id}/akte` : null,
+    record_href: job ? `/desk/auftraege/${job.id}/akte` : null,
     reached: reachedOf(),
   };
 }
@@ -1098,6 +1098,7 @@ export function seedStatements() {
 function templateJob(): Job {
   return {
     id: "",
+    erased_at: null,
     agreed: null,
     reference: "",
     job_type: "zaehlerwechsel",

@@ -493,7 +493,7 @@ fn result(
                 count,
             })
             .collect(),
-        pakete,
+        packages: pakete,
     }
 }
 
@@ -528,7 +528,7 @@ pub async fn lock_jobs(
     rows.iter().map(moving).collect()
 }
 
-fn moving(row: &PgRow) -> ApiResult<Moving> {
+pub fn moving(row: &PgRow) -> ApiResult<Moving> {
     let state: String = row.try_get("state")?;
     Ok(Moving {
         id: row.try_get("id")?,
@@ -640,6 +640,9 @@ async fn item(state: &AppState, row: &PgRow) -> ApiResult<api::JobListItem> {
         paket_id: row.try_get("paket_id")?,
         visit_open: row.try_get("visit_open")?,
         failed_visits: u32::try_from(row.try_get::<i16, _>("failed_visits")?).unwrap_or(0),
+        erased_at: row
+            .try_get::<Option<OffsetDateTime>, _>("erased_at")?
+            .map(rfc3339),
     })
 }
 
@@ -778,7 +781,7 @@ pub async fn list(
         .map(prefix_pattern);
     let rows = sqlx::query(
         "SELECT id, reference, job_type, catalog_version, state, street, house_number, postcode, town, location_label,
-                customer_name, serial, due, firm, paket_id, failed_visits,
+                customer_name, serial, due, firm, paket_id, failed_visits, erased_at,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = job.id AND v.state = 'open')
                     AS visit_open,
                 (SELECT n.accept_by FROM notice n WHERE n.job_id = job.id AND job.state = 'submitted'
@@ -805,11 +808,11 @@ pub async fn list(
     .bind(query.state)
     .bind(query.paket)
     .bind(query.covered)
-    .bind(after.filter(|_| query.akte != Some(true)))
+    .bind(after.filter(|_| query.noticed != Some(true)))
     .bind(limit + 1)
     .bind(query.marked)
     .bind(query.reference)
-    .bind(query.akte == Some(true))
+    .bind(query.noticed == Some(true))
     .fetch_all(&state.pool)
     .await?;
     let mut items = Vec::with_capacity(rows.len());
@@ -828,7 +831,7 @@ pub async fn list(
 pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiResult<api::Job> {
     let row = sqlx::query(
         "SELECT id, reference, job_type, catalog_version, state, street, house_number, postcode, town, location_label,
-                customer_name, serial, due, firm, paket_id, document,
+                customer_name, serial, due, firm, paket_id, document, erased_at,
                 not_before, created_at, failed_visits, returns, agreed_on, agreed_from, agreed_until,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = job.id AND v.state = 'open')
                     AS visit_open,
@@ -1098,50 +1101,78 @@ pub async fn cancel(
         return Err(Problem::new(ProblemCode::AlreadyStarted, detail)
             .member("started_at", rfc3339(started)));
     }
+    let now = state.clock.now();
+    let detail = json!({ "reason": reason });
+    let cause = HistoryCause::Cancelled;
+    cancel_locked(
+        &mut tx,
+        &state,
+        now,
+        job,
+        firm.as_deref(),
+        paket_id,
+        cause,
+        &detail,
+    )
+    .await?;
+    let job = load(&state, &mut tx, id).await?;
+    tx.commit().await?;
+    tracing::info!(job_id = %id, "job cancelled");
+    Ok(Json(job))
+}
+
+/// Cancels a job the caller locked, after its Paket: the assignment goes, the job
+/// leaves its Paket's count, and `job.cancelled` carries `cause`'s label.
+#[expect(clippy::too_many_arguments, reason = "one cancel, two callers")]
+pub async fn cancel_locked(
+    tx: &mut PgConnection,
+    state: &AppState,
+    now: OffsetDateTime,
+    job: Moving,
+    firm: Option<&str>,
+    paket_id: Option<Uuid>,
+    cause: HistoryCause,
+    detail: &Value,
+) -> ApiResult<()> {
     sqlx::query("DELETE FROM assignment WHERE job_id = $1")
-        .bind(id)
+        .bind(job.id)
         .execute(&mut *tx)
         .await?;
-    let now = state.clock.now();
-    let firm_name = firm.as_deref().map(|firm| state.firm_name(firm));
-    let event = |job: &Moving| NewEvent {
-        job_id: Some(job.id),
-        kind: catalog::JOB_CANCELLED,
-        subject: job.reference.clone(),
+    let firm_name = firm.map(|firm| state.firm_name(firm));
+    let event = |job: &Moving| {
         // The reason is a person's own words: it stays in the job's history.
-        data: Appointment {
+        let mut data = Appointment {
             reference: &job.reference,
             id: job.id.to_string(),
             status: Status::Cancelled,
             on: berlin_day(now),
             window: None,
             performer: firm_name.as_deref(),
-            reason: Some(HistoryCause::Cancelled.label().to_owned()),
+            reason: Some(cause.label().to_owned()),
             responsible: None,
             extension: json!({ "job_id": job.id }),
         }
-        .document(),
+        .document();
+        // A receiver decides by these whether the call-off came late (§ 58 TKG).
+        data["cancelled_at"] = json!(rfc3339(now));
+        data["cancelled_by"] = json!("client");
+        NewEvent {
+            job_id: Some(job.id),
+            kind: catalog::JOB_CANCELLED,
+            subject: job.reference.clone(),
+            data,
+        }
     };
-    move_jobs(
-        &mut tx,
-        &state,
-        now,
-        &[job],
-        &Change {
-            to: JobState::Cancelled,
-            cause: HistoryCause::Cancelled,
-            detail: &json!({ "reason": reason }),
-        },
-        Some(&event),
-    )
-    .await?;
+    let change = Change {
+        to: JobState::Cancelled,
+        cause,
+        detail,
+    };
+    move_jobs(&mut *tx, state, now, &[job], &change, Some(&event)).await?;
     if let Some(paket_id) = paket_id {
-        pakete::after_cancel(&mut tx, &state, paket_id).await?;
+        pakete::after_cancel(&mut *tx, state, paket_id).await?;
     }
-    let job = load(&state, &mut tx, id).await?;
-    tx.commit().await?;
-    tracing::info!(job_id = %id, "job cancelled");
-    Ok(Json(job))
+    Ok(())
 }
 
 /// Acknowledges a flag of a job: „Gesehen".

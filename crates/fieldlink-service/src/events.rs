@@ -273,8 +273,8 @@ mod tests {
             let prefix = pattern.strip_suffix('*').unwrap();
             assert!(all.iter().any(|kind| kind.starts_with(prefix)), "{pattern}");
         }
-        assert_eq!(all.len(), 16);
-        assert_eq!(catalog::patterns().len(), 5);
+        assert_eq!(all.len(), 17);
+        assert_eq!(catalog::patterns().len(), 6);
         assert!(catalog::matches(
             catalog::STATEMENT_PATTERN,
             catalog::STATEMENT_SEALED

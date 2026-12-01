@@ -621,12 +621,12 @@ async fn a_sealed_statement_shows_its_signed_document_and_its_lines_keep_their_a
         .find(|line| line["kind"] == "accepted")
         .unwrap();
     assert_eq!(line["amount"]["cents"], 3850, "{job}");
-    let akte = get(&ctx, &format!("/api/v1/jobs/{}/akte", jobs[0]))
+    let akte = get(&ctx, &format!("/api/v1/jobs/{}/record", jobs[0]))
         .await
         .json();
     assert!(akte.to_string().contains("38,50"), "{akte}");
     assert!(!akte.to_string().contains("99,00"), "{akte}");
-    let bundle = get(&ctx, &format!("/api/v1/jobs/{}/akte/bundle", jobs[0])).await;
+    let bundle = get(&ctx, &format!("/api/v1/jobs/{}/record/bundle", jobs[0])).await;
     assert_eq!(bundle.status, StatusCode::OK, "{}", bundle.text());
     let entries = fieldlink_core::bundle::unzip(&bundle.bytes).unwrap();
     let file = &entries
@@ -675,7 +675,7 @@ async fn a_job_keeps_the_framework_version_of_its_call_off_across_a_restart() {
     let import = later
         .post("/api/v1/jobs", json!({ "documents": [document] }))
         .await;
-    let paket = import["pakete"][0]["id"].as_str().unwrap().to_owned();
+    let paket = import["packages"][0]["id"].as_str().unwrap().to_owned();
     later.take(&paket).await;
     let new = later.job_of("PM-NEU").await;
     let today = later.state.today().iso();

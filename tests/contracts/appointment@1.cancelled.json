@@ -2,6 +2,8 @@
   "appointment": {
     "id": "00000000-0000-7000-8000-000000000001"
   },
+  "cancelled_at": "2026-12-19T07:00:00Z",
+  "cancelled_by": "client",
   "client_reference": "PM-4711",
   "extensions": {
     "de.fieldlink": {

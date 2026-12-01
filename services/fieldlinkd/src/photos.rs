@@ -145,7 +145,7 @@ async fn luminance(bytes: Vec<u8>, frame: jpeg::Frame) -> ApiResult<(Vec<u8>, Ve
 /// The body is the JPEG. Its metadata is removed before it is stored; the digest in the
 /// answer is that of the stored bytes.
 #[utoipa::path(
-    put, path = "/api/v1/einsatz/visits/{id}/photos/{photo}", operation_id = "einsatz_photo_upload", tag = "einsatz",
+    put, path = "/api/v1/field/visits/{id}/photos/{photo}", operation_id = "field_photo_upload", tag = "field",
     params(("id" = Uuid, Path, description = "His open visit."), ("photo" = String, Path, description = "The id of a photo capture of the job type, or `outcome` for the photo of an outcome.")),
     request_body(content = api::Jpeg, content_type = "image/jpeg", description = "The photo: a JPEG of at most 6 MB, no side above 4,096 pixels, the long side at least 256."),
     responses(
@@ -158,7 +158,7 @@ async fn luminance(bytes: Vec<u8>, frame: jpeg::Frame) -> ApiResult<(Vec<u8>, Ve
     clippy::too_many_lines,
     reason = "the checks of an upload in the order they must run, then its one transaction"
 )]
-pub async fn einsatz_photo_upload(
+pub async fn field_photo_upload(
     State(state): State<AppState>,
     who: Einsatz,
     ApiIdAnd(id, capture): ApiIdAnd,
@@ -526,7 +526,7 @@ pub async fn firm_job_photo(
 
 /// Reads a photo of his open visit.
 #[utoipa::path(
-    get, path = "/api/v1/einsatz/visits/{id}/photos/{photo}", operation_id = "einsatz_photo", tag = "einsatz",
+    get, path = "/api/v1/field/visits/{id}/photos/{photo}", operation_id = "field_photo", tag = "field",
     params(("id" = Uuid, Path, description = "His open visit."), ("photo" = String, Path, description = "The digest an upload answered with: `sha256:` and 64 lower-case hex digits."), api::PhotoQuery),
     responses(
         (status = 200, description = "The stored bytes, with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, no-store` and an inline `Content-Disposition`. A screen fetches them with its credential and shows them from a blob address. With `w=480` the picture is 480 pixels wide, made from the stored one.", body = api::Jpeg, content_type = "image/jpeg"),
@@ -534,7 +534,7 @@ pub async fn firm_job_photo(
     ),
     security(("bearer" = []))
 )]
-pub async fn einsatz_photo(
+pub async fn field_photo(
     State(state): State<AppState>,
     who: Einsatz,
     ApiIdAnd(id, digest): ApiIdAnd,

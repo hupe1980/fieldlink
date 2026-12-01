@@ -379,7 +379,7 @@ pub async fn unplace(
 
 /// Lists Pakete.
 #[utoipa::path(
-    get, path = "/api/v1/pakete", operation_id = "pakete_list", tag = "pakete",
+    get, path = "/api/v1/packages", operation_id = "packages_list", tag = "packages",
     params(api::PaketQuery),
     responses(
         (status = 200, description = "The Pakete, newest first.", body = api::PaketList),
@@ -406,7 +406,7 @@ pub async fn list(
 
 /// Reads a Paket with „Darf die Firma?" for its last due day and with its history.
 #[utoipa::path(
-    get, path = "/api/v1/pakete/{id}", operation_id = "paket_read", tag = "pakete",
+    get, path = "/api/v1/packages/{id}", operation_id = "package_read", tag = "packages",
     params(("id" = Uuid, Path, description = "The Paket.")),
     responses(
         (status = 200, description = "The Paket with `eligibility` and `history`.", body = api::Paket),
@@ -426,7 +426,7 @@ pub async fn read(
 /// Calls a Paket off to its firm: decides eligibility, sets the answer deadline,
 /// makes the answer link and writes the offer e-mail, all or nothing.
 #[utoipa::path(
-    post, path = "/api/v1/pakete/{id}/call-off", operation_id = "paket_call_off", tag = "pakete",
+    post, path = "/api/v1/packages/{id}/call-off", operation_id = "package_call_off", tag = "packages",
     params(("id" = Uuid, Path, description = "The Paket."), ("Idempotency-Key" = Option<String>, Header, description = "Names the request, so that a repetition gets the first answer."),),
     responses(
         (status = 200, description = "The Paket, now offered, with its answer deadline.", body = api::Paket),

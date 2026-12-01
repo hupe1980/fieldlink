@@ -139,7 +139,7 @@ async fn a_commit_creates_the_jobs_once_however_often_and_however_simultaneously
     for result in [&a, &b] {
         assert_eq!(summary(result), (0, 37, 0, 0, 3, 1));
         assert_eq!(result["dry_run"], false);
-        assert_eq!(result["pakete"].as_array().unwrap().len(), 1);
+        assert_eq!(result["packages"].as_array().unwrap().len(), 1);
     }
     assert_eq!(ctx.count("job").await, 37);
     assert_eq!(ctx.count("paket").await, 1);
@@ -153,7 +153,7 @@ async fn a_commit_creates_the_jobs_once_however_often_and_however_simultaneously
     .unwrap();
     assert_eq!(covered, 36);
 
-    let paket = &a["pakete"][0];
+    let paket = &a["packages"][0];
     assert_eq!(
         (paket["state"].as_str(), paket["count"].as_u64()),
         (Some("proposed"), Some(36))
@@ -189,7 +189,7 @@ async fn a_commit_creates_the_jobs_once_however_often_and_however_simultaneously
     let view = ctx.get(&format!("/api/v1/arrivals/{id}")).await;
     assert_eq!(view["state"], "committed");
     assert_eq!(view["summary"]["created"], 37);
-    assert_eq!(view["pakete"][0]["id"], paket["id"]);
+    assert_eq!(view["packages"][0]["id"], paket["id"]);
     for action in ["check", "errors.csv"] {
         let method = if action == "check" { "POST" } else { "GET" };
         let (status, problem) = ctx
@@ -213,7 +213,7 @@ async fn a_commit_creates_the_jobs_once_however_often_and_however_simultaneously
         .post(&format!("/api/v1/arrivals/{again_id}/commit"), json!({}))
         .await;
     assert_eq!(summary(&commit), (0, 0, 37, 0, 3, 0));
-    assert_eq!(commit["pakete"], json!([]));
+    assert_eq!(commit["packages"], json!([]));
     assert_eq!(ctx.count("job").await, 37);
     assert_eq!(ctx.count("paket").await, 1);
     assert_eq!(ctx.count("event").await, 37);

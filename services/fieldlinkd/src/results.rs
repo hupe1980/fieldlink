@@ -93,6 +93,7 @@ pub async fn job_result_of_visit(
     api::ApiIdAnd(id, visit): api::ApiIdAnd,
 ) -> ApiResult<Response> {
     let visit = Uuid::parse_str(&visit).map_err(|_| Problem::not_found())?;
+    crate::erasures::refuse_erased(&mut *state.pool.acquire().await?, id).await?;
     let row =
         sqlx::query("SELECT document, digest FROM result WHERE job_id = $1 AND visit_id = $2")
             .bind(id)
@@ -389,6 +390,7 @@ pub async fn job_result(
     _: CoordinatorOrSystem,
     ApiId(id): ApiId,
 ) -> ApiResult<Response> {
+    crate::erasures::refuse_erased(&mut *state.pool.acquire().await?, id).await?;
     let row = sqlx::query(
         "SELECT document, digest FROM result WHERE job_id = $1
          ORDER BY created_at DESC, visit_id DESC LIMIT 1",

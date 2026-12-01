@@ -276,12 +276,12 @@ async fn the_road_by_the_development_routes_alone() {
     );
     advance(json!({ "days": 3 })).await;
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{paket}")).await["state"],
+        ctx.get(&format!("/api/v1/packages/{paket}")).await["state"],
         "offered"
     );
     // … nine are.
     advance(json!({ "days": 3, "hours": 1 })).await;
-    let lapsed = ctx.get(&format!("/api/v1/pakete/{paket}")).await;
+    let lapsed = ctx.get(&format!("/api/v1/packages/{paket}")).await;
     assert_eq!(lapsed["state"], "unplaced");
     assert_eq!(lapsed["reason"]["label"], "Keine Antwort bis 26.11.2026");
     assert_eq!(
@@ -654,17 +654,11 @@ async fn development_keys_photos_and_scans_and_a_reset_that_leaves_nothing() {
     assert!(jonas.starts_with("flm_"));
     let again = session("role=monteur&person=jonas-keller").await;
     assert_eq!(
-        opens(jonas, "/api/v1/einsatz").await,
+        opens(jonas, "/api/v1/field").await,
         StatusCode::UNAUTHORIZED
     );
-    assert_eq!(
-        opens(again.clone(), "/api/v1/einsatz").await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        opens(office.clone(), "/api/v1/einsatz").await,
-        StatusCode::OK
-    );
+    assert_eq!(opens(again.clone(), "/api/v1/field").await, StatusCode::OK);
+    assert_eq!(opens(office.clone(), "/api/v1/field").await, StatusCode::OK);
     // The office sees its own link, and a new one of its own ends no development key.
     let people = ctx
         .with(&second, "GET", "/api/v1/firm/people", None)
@@ -679,13 +673,10 @@ async fn development_keys_photos_and_scans_and_a_reset_that_leaves_nothing() {
     )
     .await;
     assert_eq!(
-        opens(office, "/api/v1/einsatz").await,
+        opens(office, "/api/v1/field").await,
         StatusCode::UNAUTHORIZED
     );
-    assert_eq!(
-        opens(again.clone(), "/api/v1/einsatz").await,
-        StatusCode::OK
-    );
+    assert_eq!(opens(again.clone(), "/api/v1/field").await, StatusCode::OK);
     for unknown in ["role=firm&firm=niemand", "role=monteur&person=niemand"] {
         let path = format!("/api/v1/dev/session?{unknown}");
         let answer = ctx.request("GET", &path, &[], None).await;
@@ -816,7 +807,7 @@ async fn development_keys_photos_and_scans_and_a_reset_that_leaves_nothing() {
         .json();
     assert_eq!(got["items"], json!([]));
     assert_eq!(
-        opens(again, "/api/v1/einsatz").await,
+        opens(again, "/api/v1/field").await,
         StatusCode::UNAUTHORIZED
     );
     assert_eq!(

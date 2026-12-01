@@ -1,4 +1,4 @@
 {
   "openapi": "3.1.0",
-  "paths": { "/api/v1/jobs": { "get": { "operationId": "jobs_list" } }, "/api/v1/pakete": { "get": { "operationId": "pakete_list" } } }
+  "paths": { "/api/v1/jobs": { "get": { "operationId": "jobs_list" } }, "/api/v1/packages": { "get": { "operationId": "packages_list" } } }
 }

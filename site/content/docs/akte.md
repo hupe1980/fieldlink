@@ -17,8 +17,8 @@ its evidence below:
 | <span lang="de">„Was ist geschuldet?“</span> | the money lines with their trace, the statement's week, state, digest, due day and paid day |
 
 An answer is `yes`, `no` or `open`; an open answer names the date that will answer
-it. `GET /api/v1/jobs/{id}/akte` serves the Akte to the coordinator and a client
-system, `GET /api/v1/firm/jobs/{id}/akte` to the firm without the marks. A job has
+it. `GET /api/v1/jobs/{id}/record` serves the Akte to the coordinator and a client
+system, `GET /api/v1/firm/jobs/{id}/record` to the firm without the marks. A job has
 an Akte from its first submission or failed visit. It holds no customer name,
 address, telephone or e-mail.
 
@@ -29,7 +29,7 @@ address, telephone or e-mail.
 
 ## The bundle
 
-`GET /api/v1/jobs/{id}/akte/bundle` gives one ZIP file, made on request and never
+`GET /api/v1/jobs/{id}/record/bundle` gives one ZIP file, made on request and never
 stored. Its entries are stored, not compressed, sorted by name, dated 1980-01-01,
 with no extra field and no comment, so equal facts and instant give equal bytes:
 

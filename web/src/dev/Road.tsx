@@ -80,7 +80,7 @@ export function Road() {
       } else if (step === "import" && road.arrival) {
         const result = await call(api.POST("/api/v1/arrivals/{id}/commit", { params: { path: { id: road.arrival }, header: idempotencyKey() } }));
         queryClient.setQueryData(["arrivals", road.arrival, "result"], result);
-        setRoad({ ...road, imported: { created: result.summary.created, pakete: result.pakete?.length ?? 0, paket: result.pakete?.[0]?.id ?? "" } });
+        setRoad({ ...road, imported: { created: result.summary.created, pakete: result.packages?.length ?? 0, paket: result.packages?.[0]?.id ?? "" } });
       } else if (step === "callOff" && road.imported) {
         const called = await callOff.mutateAsync(road.imported.paket);
         setRoad({ ...road, calledOff: { due: called.answer_due ?? "" } });

@@ -17,7 +17,7 @@ export const fresh = (): State => ({ subscriptions: [], deliveries: [], sink: []
 
 const db = () => world.db;
 const SINK = "/api/v1/dev/sink";
-const PATTERNS = ["de.fieldlink.*", "de.fieldlink.job.*", "de.fieldlink.visit.*", "de.fieldlink.paket.*", "de.fieldlink.statement.*"];
+const PATTERNS = ["de.fieldlink.*", "de.fieldlink.job.*", "de.fieldlink.visit.*", "de.fieldlink.paket.*", "de.fieldlink.statement.*", "de.fieldlink.erasure.*"];
 /** The wait before each try after the first, in seconds. */
 const SCHEDULE = [5, 300, 1800, 7200, 18_000, 36_000, 50_400, 72_000, 86_400];
 const MAX_TRIES = SCHEDULE.length + 1;

@@ -44,7 +44,7 @@ async fn a_monteur_sees_his_assigned_jobs_and_nothing_else() {
         async move { ctx.with(&key, "GET", &path, None).await }
     };
 
-    let home = get(&jonas, "/api/v1/einsatz".to_owned()).await;
+    let home = get(&jonas, "/api/v1/field".to_owned()).await;
     assert_eq!(home.status, StatusCode::OK, "{}", home.text());
     let home = home.json();
     assert_eq!(home["person"]["name"], "Jonas Keller");
@@ -70,7 +70,7 @@ async fn a_monteur_sees_his_assigned_jobs_and_nothing_else() {
     );
 
     // The day, by building.
-    let day = get(&jonas, "/api/v1/einsatz/jobs".to_owned()).await.json();
+    let day = get(&jonas, "/api/v1/field/jobs".to_owned()).await.json();
     assert_eq!(day["day"], TODAY);
     let buildings = day["buildings"].as_array().unwrap();
     assert_eq!(buildings.len(), 2);
@@ -92,23 +92,19 @@ async fn a_monteur_sees_his_assigned_jobs_and_nothing_else() {
     assert_eq!(job["state_label"], "offen");
     assert_eq!(job["attempts_allowed"], 2);
     assert_eq!(job["visit"], Value::Null);
-    let other = get(&jonas, format!("/api/v1/einsatz/jobs?day={TOMORROW}")).await;
+    let other = get(&jonas, format!("/api/v1/field/jobs?day={TOMORROW}")).await;
     assert_eq!(ids(&other.json()["buildings"][0]), [markt[0].to_string()]);
-    let bad = get(&jonas, "/api/v1/einsatz/jobs?day=morgen".to_owned()).await;
+    let bad = get(&jonas, "/api/v1/field/jobs?day=morgen".to_owned()).await;
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    let serials = get(&jonas, "/api/v1/einsatz/serials".to_owned())
-        .await
-        .json();
+    let serials = get(&jonas, "/api/v1/field/serials".to_owned()).await.json();
     assert_eq!(serials["items"].as_array().unwrap().len(), 4);
     assert!(serials["items"].as_array().unwrap().iter().any(|item| {
         item["job_id"] == json!(a) && item["serial"] == "1ESY1160123456" && item["day"] == TODAY
     }));
 
     // One job with its steps.
-    let detail = get(&jonas, format!("/api/v1/einsatz/jobs/{b}"))
-        .await
-        .json();
+    let detail = get(&jonas, format!("/api/v1/field/jobs/{b}")).await.json();
     assert_eq!(detail["job_type_name"], "Zählerwechsel Strom");
     assert_eq!(detail["street"], "Hauptstraße");
     assert_eq!(
@@ -125,13 +121,13 @@ async fn a_monteur_sees_his_assigned_jobs_and_nothing_else() {
     assert_eq!(detail["photos"], json!([]));
 
     // Another's job, an unassigned job and an unknown one answer alike.
-    let unknown = get(&jonas, format!("/api/v1/einsatz/jobs/{}", Uuid::now_v7())).await;
+    let unknown = get(&jonas, format!("/api/v1/field/jobs/{}", Uuid::now_v7())).await;
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
     for theirs in [markt[1], markt[2]] {
-        let read = get(&jonas, format!("/api/v1/einsatz/jobs/{theirs}")).await;
+        let read = get(&jonas, format!("/api/v1/field/jobs/{theirs}")).await;
         assert_eq!(read.status, StatusCode::NOT_FOUND);
         assert_eq!(read.bytes, unknown.bytes);
-        let path = format!("/api/v1/einsatz/jobs/{theirs}/visit");
+        let path = format!("/api/v1/field/jobs/{theirs}/visit");
         let start = ctx.with(&jonas, "POST", &path, Some(json!({}))).await;
         assert_eq!(start.status, StatusCode::NOT_FOUND);
     }
@@ -143,7 +139,7 @@ async fn a_monteur_sees_his_assigned_jobs_and_nothing_else() {
 
     // The catalogue of his jobs, and no other.
     let version = detail["catalog_version"].as_str().unwrap();
-    let files = get(&kemal, format!("/api/v1/einsatz/catalogs/{version}")).await;
+    let files = get(&kemal, format!("/api/v1/field/catalogs/{version}")).await;
     assert_eq!(files.status, StatusCode::OK, "{}", files.text());
     assert_eq!(
         files.headers["cache-control"],
@@ -153,10 +149,10 @@ async fn a_monteur_sees_his_assigned_jobs_and_nothing_else() {
     assert_eq!(files["version"], version);
     assert_eq!(files["files"][0]["path"], "catalog.toml");
     let other = format!("sha256:{}", "0".repeat(64));
-    let none = get(&jonas, format!("/api/v1/einsatz/catalogs/{other}")).await;
+    let none = get(&jonas, format!("/api/v1/field/catalogs/{other}")).await;
     assert_eq!(none.status, StatusCode::NOT_FOUND);
     let (idle, _, _) = ctx.monteur_key(FIRM, "lea-brandt").await;
-    let none = get(&idle, format!("/api/v1/einsatz/catalogs/{version}")).await;
+    let none = get(&idle, format!("/api/v1/field/catalogs/{version}")).await;
     assert_eq!(none.status, StatusCode::NOT_FOUND);
     ctx.close().await;
 }
@@ -172,14 +168,14 @@ async fn a_visit_begins_once_and_can_be_taken_back() {
     let other = job_of(&ctx, "PM-4711").await;
     ctx.assign(jonas_id, &[job], TODAY).await;
     ctx.assign(lea_id, &[other], TODAY).await;
-    let path = format!("/api/v1/einsatz/jobs/{job}/visit");
+    let path = format!("/api/v1/field/jobs/{job}/visit");
 
     // Lea's Nachweis has ended: she begins nothing, and is told why.
     let refused = ctx
         .with(
             &lea,
             "POST",
-            &format!("/api/v1/einsatz/jobs/{other}/visit"),
+            &format!("/api/v1/field/jobs/{other}/visit"),
             Some(json!({})),
         )
         .await;
@@ -217,7 +213,7 @@ async fn a_visit_begins_once_and_can_be_taken_back() {
         )
     );
     let day = ctx
-        .with(&jonas, "GET", "/api/v1/einsatz/jobs", None)
+        .with(&jonas, "GET", "/api/v1/field/jobs", None)
         .await
         .json();
     let shown = &day["buildings"][0]["jobs"][0];
@@ -234,7 +230,7 @@ async fn a_visit_begins_once_and_can_be_taken_back() {
         "Diesen Auftrag hat gerade jemand anderes begonnen."
     );
     // A visit of somebody else is unknown.
-    let abandon = format!("/api/v1/einsatz/visits/{visit}/abandon");
+    let abandon = format!("/api/v1/field/visits/{visit}/abandon");
     let theirs = ctx.with(&kemal, "POST", &abandon, Some(json!({}))).await;
     assert_eq!(theirs.status, StatusCode::NOT_FOUND);
     ctx.assign(jonas_id, &[job], TODAY).await;

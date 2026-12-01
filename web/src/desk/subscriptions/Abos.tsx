@@ -22,7 +22,7 @@ const route = getRouteApi("/desk/abos/");
 type Subscription = Schemas["Subscription"];
 
 /** The patterns a subscription can be made with here, widest first. */
-export const PATTERNS = ["de.fieldlink.*", "de.fieldlink.job.*", "de.fieldlink.visit.*", "de.fieldlink.paket.*", "de.fieldlink.statement.*"] as const;
+export const PATTERNS = ["de.fieldlink.*", "de.fieldlink.job.*", "de.fieldlink.visit.*", "de.fieldlink.paket.*", "de.fieldlink.statement.*", "de.fieldlink.erasure.*"] as const;
 
 const PATTERN_WORD: Record<string, MessageKey> = {
   "de.fieldlink.*": "abos.pattern.all",
@@ -30,6 +30,7 @@ const PATTERN_WORD: Record<string, MessageKey> = {
   "de.fieldlink.visit.*": "abos.pattern.visit",
   "de.fieldlink.paket.*": "abos.pattern.paket",
   "de.fieldlink.statement.*": "abos.pattern.statement",
+  "de.fieldlink.erasure.*": "abos.pattern.erasure",
 };
 
 /** A pattern in words; one the screen has no word for (a single event type) is shown as it is. */

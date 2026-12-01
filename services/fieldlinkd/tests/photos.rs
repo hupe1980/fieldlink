@@ -139,7 +139,7 @@ async fn what_is_no_photo_is_refused_with_its_sentence_and_the_service_keeps_ans
         assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{capture}");
     }
     assert_eq!(photos(&ctx).await, 0);
-    let bad = "/api/v1/einsatz/visits/not-an-id/photos/old-photo";
+    let bad = "/api/v1/field/visits/not-an-id/photos/old-photo";
     let answer = ctx.with(&key, "GET", bad, None).await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND);
     assert_eq!(answer.json()["code"], "not-found");
@@ -185,11 +185,11 @@ async fn what_is_no_photo_is_refused_with_its_sentence_and_the_service_keeps_ans
     assert_eq!(unread.status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(unread.json(), over.json());
     assert_eq!(photos(&ctx).await, 40);
-    let detail = ctx.with(&key, "GET", "/api/v1/einsatz", None).await;
+    let detail = ctx.with(&key, "GET", "/api/v1/field", None).await;
     assert_eq!(detail.status, StatusCode::OK);
 
     // A visit that ended takes nothing more.
-    let abandon = format!("/api/v1/einsatz/visits/{visit}/abandon");
+    let abandon = format!("/api/v1/field/visits/{visit}/abandon");
     ctx.with(&key, "POST", &abandon, Some(json!({}))).await;
     let late = put("old-photo", sharp).await;
     assert_eq!(late.status, StatusCode::CONFLICT);
@@ -240,7 +240,7 @@ async fn a_photo_is_stored_without_its_metadata_and_served_as_a_picture_only() {
     let stored = stored.json();
     let digest = stored["digest"].as_str().unwrap().to_owned();
 
-    let path = format!("/api/v1/einsatz/visits/{visit}/photos/{digest}");
+    let path = format!("/api/v1/field/visits/{visit}/photos/{digest}");
     let read = ctx.with(&key, "GET", &path, None).await;
     assert_eq!(read.status, StatusCode::OK);
     assert_eq!(read.headers["content-type"], "image/jpeg");
@@ -311,7 +311,7 @@ async fn a_photo_is_found_only_by_who_may_see_it_and_only_through_its_own_job() 
         .fetch_one(&ctx.pool)
         .await
         .unwrap();
-    let own = format!("/api/v1/einsatz/visits/{visit}/photos/{old}");
+    let own = format!("/api/v1/field/visits/{visit}/photos/{old}");
     let desk = format!("/api/v1/jobs/{job}/photos/{old}");
     let office = format!("/api/v1/firm/jobs/{job}/photos/{old}");
 
@@ -345,7 +345,7 @@ async fn a_photo_is_found_only_by_who_may_see_it_and_only_through_its_own_job() 
         format!("sha256:{}%2F..%2F{}", &hex[..2], hex),
         format!("md5:{hex}"),
     ] {
-        let path = format!("/api/v1/einsatz/visits/{visit}/photos/{crafted}");
+        let path = format!("/api/v1/field/visits/{visit}/photos/{crafted}");
         let answer = ctx.with(&key, "GET", &path, None).await;
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{crafted}");
     }
@@ -355,7 +355,7 @@ async fn a_photo_is_found_only_by_who_may_see_it_and_only_through_its_own_job() 
         .with(
             &key,
             "POST",
-            &format!("/api/v1/einsatz/visits/{visit}/submit"),
+            &format!("/api/v1/field/visits/{visit}/submit"),
             Some(body),
         )
         .await;
@@ -426,7 +426,7 @@ async fn a_rendition_is_refused_to_whoever_may_not_see_its_photo() {
     let (kemal, _, _) = ctx.monteur_key(FIRM, "kemal-aydin").await;
     let other_firm = ctx.firm_key("andere-firma").await;
     let firm = ctx.mailed_firm_key().await;
-    let own = format!("/api/v1/einsatz/visits/{visit}/photos/{old}?w=480");
+    let own = format!("/api/v1/field/visits/{visit}/photos/{old}?w=480");
     let desk = format!("/api/v1/jobs/{job}/photos/{old}?w=480");
     let office = format!("/api/v1/firm/jobs/{job}/photos/{old}?w=480");
     let width = |bytes: &[u8]| {
@@ -448,7 +448,7 @@ async fn a_rendition_is_refused_to_whoever_may_not_see_its_photo() {
     }
 
     let body = submission("1ESY1160131375", &old, &new);
-    let submit = format!("/api/v1/einsatz/visits/{visit}/submit");
+    let submit = format!("/api/v1/field/visits/{visit}/submit");
     let done = ctx.with(&key, "POST", &submit, Some(body)).await;
     assert_eq!(done.status, StatusCode::OK, "{}", done.text());
 
@@ -541,7 +541,7 @@ async fn a_photo_is_held_against_the_threshold_its_job_was_created_under() {
     let new = later
         .stored_photo(&key, visit, "new-photo", "neu-zaehler.jpg")
         .await;
-    let path = format!("/api/v1/einsatz/visits/{visit}/submit");
+    let path = format!("/api/v1/field/visits/{visit}/submit");
     let body = common::submission("1ESY1160131375", &old, &new);
     let done = later.with(&key, "POST", &path, Some(body)).await;
     assert_eq!(done.status, StatusCode::OK, "{}", done.text());
@@ -572,7 +572,9 @@ async fn a_photo_is_held_against_the_threshold_its_job_was_created_under() {
     let made = later
         .post("/api/v1/jobs", json!({ "documents": [now] }))
         .await;
-    later.take(made["pakete"][0]["id"].as_str().unwrap()).await;
+    later
+        .take(made["packages"][0]["id"].as_str().unwrap())
+        .await;
     let job: Uuid = sqlx::query_scalar("SELECT id FROM job WHERE reference = 'PM-9002'")
         .fetch_one(&later.pool)
         .await

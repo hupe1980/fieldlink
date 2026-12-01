@@ -1,0 +1,19 @@
+{
+  "consumer": "fieldlink",
+  "done_at": "2026-11-19T07:00:00Z",
+  "erasure": "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b",
+  "outcome": "retained",
+  "profile": "erasure@1",
+  "retained": [
+    {
+      "basis": "Art. 17(3)(b) GDPR with § 147 Abs. 1 Nr. 4 AO, § 14b UStG",
+      "category": "invoices",
+      "until": "2035-12-31"
+    }
+  ],
+  "subject": {
+    "id": "PM-4712",
+    "kind": "job",
+    "scheme": "esales"
+  }
+}

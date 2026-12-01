@@ -83,14 +83,14 @@ fn keep_reasons() -> Vec<api::KeepReasonDef> {
 
 /// Says whose Einsatz this is and how a visit can end.
 #[utoipa::path(
-    get, path = "/api/v1/einsatz", operation_id = "einsatz_home", tag = "einsatz",
+    get, path = "/api/v1/field", operation_id = "field_home", tag = "field",
     responses(
         (status = 200, description = "The Monteur, his firm, his days, the outcomes with their reasons, the reasons for keeping a photo and the limits of one.", body = api::EinsatzHome),
         (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
     ),
     security(("bearer" = []))
 )]
-pub async fn einsatz_home(
+pub async fn field_home(
     State(state): State<AppState>,
     who: Einsatz,
 ) -> ApiResult<Json<api::EinsatzHome>> {
@@ -142,7 +142,7 @@ pub async fn einsatz_home(
 
 /// Lists his jobs of a day by building.
 #[utoipa::path(
-    get, path = "/api/v1/einsatz/jobs", operation_id = "einsatz_day", tag = "einsatz",
+    get, path = "/api/v1/field/jobs", operation_id = "field_day", tag = "field",
     params(api::EinsatzDayQuery),
     responses(
         (status = 200, description = "His open jobs assigned for the day and those he ended on it.", body = api::EinsatzDay),
@@ -150,7 +150,7 @@ pub async fn einsatz_home(
     ),
     security(("bearer" = []))
 )]
-pub async fn einsatz_day(
+pub async fn field_day(
     State(state): State<AppState>,
     who: Einsatz,
     ApiQuery(query): ApiQuery<api::EinsatzDayQuery>,
@@ -216,14 +216,14 @@ pub async fn einsatz_day(
 
 /// Lists the serials of his open assigned jobs, for matching a scan.
 #[utoipa::path(
-    get, path = "/api/v1/einsatz/serials", operation_id = "einsatz_serials", tag = "einsatz",
+    get, path = "/api/v1/field/serials", operation_id = "field_serials", tag = "field",
     responses(
         (status = 200, description = "The serials with their jobs and days.", body = api::EinsatzSerialList),
         (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
     ),
     security(("bearer" = []))
 )]
-pub async fn einsatz_serials(
+pub async fn field_serials(
     State(state): State<AppState>,
     who: Einsatz,
 ) -> ApiResult<Json<api::EinsatzSerialList>> {
@@ -250,7 +250,7 @@ pub async fn einsatz_serials(
 
 /// Reads one of his jobs with its steps.
 #[utoipa::path(
-    get, path = "/api/v1/einsatz/jobs/{id}", operation_id = "einsatz_job", tag = "einsatz",
+    get, path = "/api/v1/field/jobs/{id}", operation_id = "field_job", tag = "field",
     params(("id" = Uuid, Path, description = "The job.")),
     responses(
         (status = 200, description = "The job, the steps of its job type and the photos of his open visit. A job that is not his is `not-found`, as an unknown one is.", body = api::EinsatzJobDetail),
@@ -258,7 +258,7 @@ pub async fn einsatz_serials(
     ),
     security(("bearer" = []))
 )]
-pub async fn einsatz_job(
+pub async fn field_job(
     State(state): State<AppState>,
     who: Einsatz,
     ApiId(id): ApiId,
@@ -338,7 +338,7 @@ pub async fn einsatz_job(
 
 /// Reads the files of a catalogue version one of his jobs is decided under.
 #[utoipa::path(
-    get, path = "/api/v1/einsatz/catalogs/{version}", operation_id = "einsatz_catalog", tag = "einsatz",
+    get, path = "/api/v1/field/catalogs/{version}", operation_id = "field_catalog", tag = "field",
     params(("version" = String, Path, description = "`sha256:` and 64 hex digits.")),
     responses(
         (status = 200, description = "What the domain function compiles. A version never changes: `Cache-Control: private, max-age=31536000, immutable`.", body = api::CatalogFiles),
@@ -346,7 +346,7 @@ pub async fn einsatz_job(
     ),
     security(("bearer" = []))
 )]
-pub async fn einsatz_catalog(
+pub async fn field_catalog(
     State(state): State<AppState>,
     who: Einsatz,
     Path(version): Path<String>,

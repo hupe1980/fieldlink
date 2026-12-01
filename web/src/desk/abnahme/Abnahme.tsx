@@ -8,6 +8,7 @@ import { acceptancesQuery, waitingCountQuery } from "../../api/money";
 import { ApiProblem } from "../../api/problem";
 import { useT } from "../../i18n";
 import { formatDate } from "../../i18n/format";
+import { placeOf } from "../jobs/address";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
 import { shapes } from "../../ui/icons";
@@ -182,7 +183,7 @@ export function Abnahme() {
                         {item.reference}
                       </Link>
                     </td>
-                    <td className="c-address">{item.location_label ?? `${item.street} ${item.house_number}, ${item.postcode}`}</td>
+                    <td className="c-address">{placeOf(item, t)}</td>
                     <td className="c-firm">{item.firm_name}</td>
                     <td className="c-date num" data-label={t("abnahme.columns.submitted")}>
                       {formatDate(item.submitted_at)}

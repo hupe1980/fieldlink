@@ -2,14 +2,14 @@
   "openapi": "3.1.0",
   "info": {
     "title": "fieldlink",
-    "description": "The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form Pakete, are called off to a firm and answered from a link.\n\n**Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path or a cookie. A static token stands for one role: `coordinator` may do everything on the Auftraggeber's side, `system` (a client system) may send and read jobs, read results and photos and read events, `subscriber` may read events and nothing else. A link key stands for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, the routes under `/api/v1/einsatz`). A missing, malformed, unknown, expired or ended token of any kind is answered with one and the same `401`; a valid token on a route of another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. The routes under `/api/v1/offers/{key}` need no token: the key of the link is the capability. `/health/*` needs nothing.\n\n**Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act on, and `faults` by field where there are any.\n\n**Idempotency.** A `POST` with an `Idempotency-Key` header is answered once: the same key and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the same key with another request is refused with `idempotency-mismatch`. Keys are kept per role; the routes of a link do not use them, and answer a visit ended twice with the same body as the first time.\n\n**Times** are RFC 3339 in UTC. Every time comes from the service's clock.\n\n**Development mode.** The routes under `/api/v1/dev` exist only when the service is started with `environment = \"development\"`; otherwise they answer `404`.",
-    "version": "0.1.0"
+    "description": "The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form Pakete, are called off to a firm and answered from a link.\n\n**Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path or a cookie. A static token stands for one role: `coordinator` may do everything on the Auftraggeber's side, `system` (a client system) may send and read jobs, read results and photos and read events, `subscriber` may read events and nothing else. A link key stands for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended token of any kind is answered with one and the same `401`; a valid token on a route of another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. The routes under `/api/v1/offers/{key}` need no token: the key of the link is the capability. `/health/*` needs nothing.\n\n**Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act on, and `faults` by field where there are any.\n\n**Idempotency.** A `POST` with an `Idempotency-Key` header is answered once: the same key and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the same key with another request is refused with `idempotency-mismatch`. Keys are kept per role; the routes of a link do not use them, and answer a visit ended twice with the same body as the first time.\n\n**Times** are RFC 3339 in UTC. Every time comes from the service's clock.\n\n**Development mode.** The routes under `/api/v1/dev` exist only when the service is started with `environment = \"development\"`; otherwise they answer `404`.",
+    "version": "0.2.0"
   },
   "paths": {
     "/.well-known/fieldlink-keys.json": {
       "get": {
         "tags": [
-          "akte"
+          "record"
         ],
         "summary": "Publishes the keys bundles and statements are signed with.",
         "operationId": "keys",
@@ -1044,208 +1044,19 @@
         }
       }
     },
-    "/api/v1/einsatz": {
-      "get": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Says whose Einsatz this is and how a visit can end.",
-        "operationId": "einsatz_home",
-        "responses": {
-          "200": {
-            "description": "The Monteur, his firm, his days, the outcomes with their reasons, the reasons for keeping a photo and the limits of one.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EinsatzHome"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/einsatz/catalogs/{version}": {
-      "get": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Reads the files of a catalogue version one of his jobs is decided under.",
-        "operationId": "einsatz_catalog",
-        "parameters": [
-          {
-            "name": "version",
-            "in": "path",
-            "description": "`sha256:` and 64 hex digits.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "What the domain function compiles. A version never changes: `Cache-Control: private, max-age=31536000, immutable`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogFiles"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/einsatz/jobs": {
-      "get": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Lists his jobs of a day by building.",
-        "operationId": "einsatz_day",
-        "parameters": [
-          {
-            "name": "day",
-            "in": "query",
-            "description": "The day, `YYYY-MM-DD`; today in Europe/Berlin unless stated.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "His open jobs assigned for the day and those he ended on it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EinsatzDay"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/einsatz/jobs/{id}": {
-      "get": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Reads one of his jobs with its steps.",
-        "operationId": "einsatz_job",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "The job.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The job, the steps of its job type and the photos of his open visit. A job that is not his is `not-found`, as an unknown one is.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EinsatzJobDetail"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/einsatz/jobs/{id}/visit": {
+    "/api/v1/erasures": {
       "post": {
         "tags": [
-          "einsatz"
+          "erasures"
         ],
-        "summary": "Begins a visit of one of his jobs.",
-        "operationId": "einsatz_visit_start",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "The job.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
+        "summary": "Receives an `erasure@1` and erases the household's data from the jobs it names.",
+        "operationId": "erasure_receive",
         "requestBody": {
+          "description": "The CloudEvent, structured mode, at most 64 KiB, with `dataschema` `urn:open-utility-stack:erasure:1`.",
           "content": {
-            "application/json": {
+            "application/cloudevents+json": {
               "schema": {
-                "$ref": "#/components/schemas/Empty"
+                "$ref": "#/components/schemas/ErasureEvent"
               }
             }
           },
@@ -1253,366 +1064,11 @@
         },
         "responses": {
           "200": {
-            "description": "His own open visit of the job, begun before.",
+            "description": "The Confirmation: `none-held`, `anonymised`, or `retained` with the Gutschriften kept. The same `source` and `id` again answers the same. `invalid-input` for an event the profile refuses; `limit` beyond 64 KiB or 100 references; `conflict` for a used `source` and `id` with another body or from another caller.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Visit"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "The visit. His own open visit of the job is answered with `200`. `not-eligible` when firm or person may not do the work today; `wrong-state` when the job is not placed or today lies before its `not_before` day; `conflict` when someone else's visit is open.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Visit"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/einsatz/serials": {
-      "get": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Lists the serials of his open assigned jobs, for matching a scan.",
-        "operationId": "einsatz_serials",
-        "responses": {
-          "200": {
-            "description": "The serials with their jobs and days.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EinsatzSerialList"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/einsatz/visits/{id}/abandon": {
-      "post": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Takes a begun visit back; it counts nothing.",
-        "operationId": "einsatz_abandon",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "His open visit.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Empty"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The job, open again. `wrong-state` unless the visit is open.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VisitAbandoned"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/einsatz/visits/{id}/outcome": {
-      "post": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Ends a visit without the work, with an outcome.",
-        "operationId": "einsatz_outcome",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "His open visit.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OutcomeInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The visit is closed. The job stays with the firm, or has failed. The same body again gets the same answer; another body `wrong-state`. `invalid-input` with faults on `/outcome`, `/reason`, `/note` and `/photo`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VisitEnded"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/einsatz/visits/{id}/photos/{photo}": {
-      "get": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Reads a photo of his open visit.",
-        "operationId": "einsatz_photo",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "His open visit.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "photo",
-            "in": "path",
-            "description": "The digest an upload answered with: `sha256:` and 64 lower-case hex digits.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "w",
-            "in": "query",
-            "description": "480 for a rendition 480 pixels wide, the original when it is no wider;\nabsent for the original.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The stored bytes, with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, no-store` and an inline `Content-Disposition`. A screen fetches them with its credential and shows them from a blob address. With `w=480` the picture is 480 pixels wide, made from the stored one.",
-            "content": {
-              "image/jpeg": {
-                "schema": {
-                  "$ref": "#/components/schemas/Jpeg"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      },
-      "put": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Takes a photo in: checks, strips and measures it, and says whether it is sharp.",
-        "description": "The body is the JPEG. Its metadata is removed before it is stored; the digest in the\nanswer is that of the stored bytes.",
-        "operationId": "einsatz_photo_upload",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "His open visit.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "photo",
-            "in": "path",
-            "description": "The id of a photo capture of the job type, or `outcome` for the photo of an outcome.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "description": "The photo: a JPEG of at most 6 MB, no side above 4,096 pixels, the long side at least 256.",
-          "content": {
-            "image/jpeg": {
-              "schema": {
-                "$ref": "#/components/schemas/Jpeg"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "The stored photo with its measure. `sharp` is the service's verdict; `may_keep` says whether a photo that is not sharp may be kept with a reason.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Photo"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal: `unsupported-file` for what is no JPEG by its content or cannot be decoded, `limit` for bytes, pixels or the 41st upload of a visit, `invalid-input` for a picture that is too small or a capture that takes no photo, `wrong-state` for a visit that has ended.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/einsatz/visits/{id}/submit": {
-      "post": {
-        "tags": [
-          "einsatz"
-        ],
-        "summary": "Submits a visit's evidence. The service decides again whether it is complete.",
-        "operationId": "einsatz_submit",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "His open visit.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SubmitVisit"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The visit is closed and the job submitted. The same body again gets the same answer; another body `wrong-state`. `not-complete` with a fault per unmet item; `not-eligible`; `invalid-input`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VisitEnded"
+                  "$ref": "#/components/schemas/ErasureConfirmation"
                 }
               }
             }
@@ -1680,6 +1136,597 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EventList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field": {
+      "get": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Says whose Einsatz this is and how a visit can end.",
+        "operationId": "field_home",
+        "responses": {
+          "200": {
+            "description": "The Monteur, his firm, his days, the outcomes with their reasons, the reasons for keeping a photo and the limits of one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinsatzHome"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field/catalogs/{version}": {
+      "get": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Reads the files of a catalogue version one of his jobs is decided under.",
+        "operationId": "field_catalog",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "description": "`sha256:` and 64 hex digits.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the domain function compiles. A version never changes: `Cache-Control: private, max-age=31536000, immutable`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogFiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field/jobs": {
+      "get": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Lists his jobs of a day by building.",
+        "operationId": "field_day",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "description": "The day, `YYYY-MM-DD`; today in Europe/Berlin unless stated.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "His open jobs assigned for the day and those he ended on it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinsatzDay"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field/jobs/{id}": {
+      "get": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Reads one of his jobs with its steps.",
+        "operationId": "field_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The job.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job, the steps of its job type and the photos of his open visit. A job that is not his is `not-found`, as an unknown one is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinsatzJobDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field/jobs/{id}/visit": {
+      "post": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Begins a visit of one of his jobs.",
+        "operationId": "field_visit_start",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The job.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "His own open visit of the job, begun before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visit"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The visit. His own open visit of the job is answered with `200`. `not-eligible` when firm or person may not do the work today; `wrong-state` when the job is not placed or today lies before its `not_before` day; `conflict` when someone else's visit is open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visit"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field/serials": {
+      "get": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Lists the serials of his open assigned jobs, for matching a scan.",
+        "operationId": "field_serials",
+        "responses": {
+          "200": {
+            "description": "The serials with their jobs and days.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EinsatzSerialList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field/visits/{id}/abandon": {
+      "post": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Takes a begun visit back; it counts nothing.",
+        "operationId": "field_abandon",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "His open visit.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The job, open again. `wrong-state` unless the visit is open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitAbandoned"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field/visits/{id}/outcome": {
+      "post": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Ends a visit without the work, with an outcome.",
+        "operationId": "field_outcome",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "His open visit.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutcomeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The visit is closed. The job stays with the firm, or has failed. The same body again gets the same answer; another body `wrong-state`. `invalid-input` with faults on `/outcome`, `/reason`, `/note` and `/photo`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitEnded"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field/visits/{id}/photos/{photo}": {
+      "get": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Reads a photo of his open visit.",
+        "operationId": "field_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "His open visit.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "photo",
+            "in": "path",
+            "description": "The digest an upload answered with: `sha256:` and 64 lower-case hex digits.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "480 for a rendition 480 pixels wide, the original when it is no wider;\nabsent for the original.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored bytes, with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, no-store` and an inline `Content-Disposition`. A screen fetches them with its credential and shows them from a blob address. With `w=480` the picture is 480 pixels wide, made from the stored one.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "$ref": "#/components/schemas/Jpeg"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Takes a photo in: checks, strips and measures it, and says whether it is sharp.",
+        "description": "The body is the JPEG. Its metadata is removed before it is stored; the digest in the\nanswer is that of the stored bytes.",
+        "operationId": "field_photo_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "His open visit.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "photo",
+            "in": "path",
+            "description": "The id of a photo capture of the job type, or `outcome` for the photo of an outcome.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The photo: a JPEG of at most 6 MB, no side above 4,096 pixels, the long side at least 256.",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "$ref": "#/components/schemas/Jpeg"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The stored photo with its measure. `sharp` is the service's verdict; `may_keep` says whether a photo that is not sharp may be kept with a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal: `unsupported-file` for what is no JPEG by its content or cannot be decoded, `limit` for bytes, pixels or the 41st upload of a visit, `invalid-input` for a picture that is too small or a capture that takes no photo, `wrong-state` for a visit that has ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/field/visits/{id}/submit": {
+      "post": {
+        "tags": [
+          "field"
+        ],
+        "summary": "Submits a visit's evidence. The service decides again whether it is complete.",
+        "operationId": "field_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "His open visit.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitVisit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The visit is closed and the job submitted. The same body again gets the same answer; another body `wrong-state`. `not-complete` with a fault per unmet item; `not-eligible`; `invalid-input`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitEnded"
                 }
               }
             }
@@ -1989,54 +2036,6 @@
         ]
       }
     },
-    "/api/v1/firm/jobs/{id}/akte": {
-      "get": {
-        "tags": [
-          "firm"
-        ],
-        "summary": "Reads the Akte of one of the firm's jobs, without the marks.",
-        "operationId": "firm_job_akte",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "The job.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The Akte without marks; another firm's job answers as unknown.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Akte"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
     "/api/v1/firm/jobs/{id}/photos/{digest}": {
       "get": {
         "tags": [
@@ -2083,6 +2082,54 @@
               "image/jpeg": {
                 "schema": {
                   "$ref": "#/components/schemas/Jpeg"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/firm/jobs/{id}/record": {
+      "get": {
+        "tags": [
+          "firm"
+        ],
+        "summary": "Reads the Akte of one of the firm's jobs, without the marks.",
+        "operationId": "firm_job_record",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The job.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Akte without marks; another firm's job answers as unknown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Akte"
                 }
               }
             }
@@ -2550,7 +2597,7 @@
     "/api/v1/inbox": {
       "get": {
         "tags": [
-          "pakete"
+          "packages"
         ],
         "summary": "Lists what needs a person: unplaced Pakete, jobs no framework covers, kept\nphotos, failed jobs, workspace links that were not sent and subscriptions that\nstopped.",
         "operationId": "inbox",
@@ -2651,7 +2698,7 @@
             }
           },
           {
-            "name": "akte",
+            "name": "noticed",
             "in": "query",
             "description": "`true`: only jobs with a notice, ordered by their latest notice, newest first.",
             "required": false,
@@ -2889,107 +2936,6 @@
         ]
       }
     },
-    "/api/v1/jobs/{id}/akte": {
-      "get": {
-        "tags": [
-          "akte"
-        ],
-        "summary": "Reads a job's Akte: the three answers with their evidence and the marks.",
-        "operationId": "job_akte",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "The job.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The Akte. A job with neither a submission nor a failed visit: `not-found` with „Für diesen Auftrag gibt es noch keine Akte.\"",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Akte"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/jobs/{id}/akte/bundle": {
-      "get": {
-        "tags": [
-          "akte"
-        ],
-        "summary": "Downloads a job's Akte as one signed file.",
-        "operationId": "job_akte_bundle",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "The job.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "A ZIP of stored entries: the manifest, its Ed25519 signature, the Akte as data and as a page, the results, the photos of the latest submission and of failed visits, and the statement line. Made on request and never stored; `Cache-Control: no-store`. `limit` above 64 MB; `unavailable` with `Retry-After: 5` beyond two exports at a time of one credential or of one credential kind.",
-            "content": {
-              "application/zip": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "int32",
-                    "minimum": 0
-                  }
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "A refusal.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
     "/api/v1/jobs/{id}/cancel": {
       "post": {
         "tags": [
@@ -3186,6 +3132,107 @@
               "image/jpeg": {
                 "schema": {
                   "$ref": "#/components/schemas/Jpeg"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/record": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "Reads a job's Akte: the three answers with their evidence and the marks.",
+        "operationId": "job_record",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The job.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Akte. A job with neither a submission nor a failed visit: `not-found` with „Für diesen Auftrag gibt es noch keine Akte.\"",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Akte"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/record/bundle": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "Downloads a job's Akte as one signed file.",
+        "operationId": "job_record_bundle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The job.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A ZIP of stored entries: the manifest, its Ed25519 signature, the Akte as data and as a page, the results, the photos of the latest submission and of failed visits, and the statement line. Made on request and never stored; `Cache-Control: no-store`. `limit` above 64 MB; `unavailable` with `Retry-After: 5` beyond two exports at a time of one credential or of one credential kind.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
                 }
               }
             }
@@ -3578,13 +3625,13 @@
         }
       }
     },
-    "/api/v1/pakete": {
+    "/api/v1/packages": {
       "get": {
         "tags": [
-          "pakete"
+          "packages"
         ],
         "summary": "Lists Pakete.",
-        "operationId": "pakete_list",
+        "operationId": "packages_list",
         "parameters": [
           {
             "name": "state",
@@ -3625,17 +3672,17 @@
         ],
         "x-mcp": {
           "level": "read",
-          "tool": "pakete"
+          "tool": "packages"
         }
       }
     },
-    "/api/v1/pakete/{id}": {
+    "/api/v1/packages/{id}": {
       "get": {
         "tags": [
-          "pakete"
+          "packages"
         ],
         "summary": "Reads a Paket with „Darf die Firma?\" for its last due day and with its history.",
-        "operationId": "paket_read",
+        "operationId": "package_read",
         "parameters": [
           {
             "name": "id",
@@ -3677,13 +3724,13 @@
         ]
       }
     },
-    "/api/v1/pakete/{id}/call-off": {
+    "/api/v1/packages/{id}/call-off": {
       "post": {
         "tags": [
-          "pakete"
+          "packages"
         ],
         "summary": "Calls a Paket off to its firm: decides eligibility, sets the answer deadline,\nmakes the answer link and writes the offer e-mail, all or nothing.",
-        "operationId": "paket_call_off",
+        "operationId": "package_call_off",
         "parameters": [
           {
             "name": "id",
@@ -5780,7 +5827,7 @@
             "type": "boolean",
             "description": "Whether nothing was stored."
           },
-          "pakete": {
+          "packages": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Paket"
@@ -5970,7 +6017,7 @@
             },
             "description": "The fields that still need a column."
           },
-          "pakete": {
+          "packages": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Paket"
@@ -7143,7 +7190,7 @@
           },
           "catalog_version": {
             "type": "string",
-            "description": "The catalogue version the job is decided under; `GET\n/api/v1/einsatz/catalogs/{version}` gives its files."
+            "description": "The catalogue version the job is decided under; `GET\n/api/v1/field/catalogs/{version}` gives its files."
           },
           "customer_name": {
             "type": [
@@ -7541,6 +7588,110 @@
           "scanned",
           "typed"
         ]
+      },
+      "ErasureConfirmation": {
+        "type": "object",
+        "description": "`erasure@1#/$defs/Confirmation`: what fieldlink did with the household's data.",
+        "required": [
+          "profile",
+          "subject",
+          "erasure",
+          "consumer",
+          "done_at",
+          "outcome"
+        ],
+        "properties": {
+          "consumer": {
+            "type": "string",
+            "description": "`fieldlink`."
+          },
+          "done_at": {
+            "type": "string",
+            "description": "When, RFC 3339 in UTC."
+          },
+          "erasure": {
+            "type": "string",
+            "description": "The erasure's `CloudEvent` `id`."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`none-held`, `anonymised` or `retained`."
+          },
+          "profile": {
+            "type": "string",
+            "description": "`erasure@1`."
+          },
+          "retained": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErasureRetained"
+            },
+            "description": "With `retained`: the Gutschriften kept."
+          },
+          "subject": {
+            "description": "The erasure's `subject`, as sent."
+          }
+        }
+      },
+      "ErasureEvent": {
+        "type": "object",
+        "description": "An `erasure@1` `CloudEvent` in structured mode; other attributes are allowed.",
+        "required": [
+          "specversion",
+          "id",
+          "source",
+          "type",
+          "dataschema",
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "description": "The `erasure@1` document."
+          },
+          "dataschema": {
+            "type": "string",
+            "description": "`urn:open-utility-stack:erasure:1`."
+          },
+          "id": {
+            "type": "string",
+            "description": "The event's id; with `source`, it names the erasure in the Confirmation."
+          },
+          "source": {
+            "type": "string",
+            "description": "The sending deployment."
+          },
+          "specversion": {
+            "type": "string",
+            "description": "`1.0`."
+          },
+          "type": {
+            "type": "string",
+            "description": "The sender's type; not read."
+          }
+        }
+      },
+      "ErasureRetained": {
+        "type": "object",
+        "description": "What was kept, by which norm, until when.",
+        "required": [
+          "category",
+          "basis",
+          "until"
+        ],
+        "properties": {
+          "basis": {
+            "type": "string",
+            "description": "The norm."
+          },
+          "category": {
+            "type": "string",
+            "description": "`invoices`: the Gutschriften with the job's reference."
+          },
+          "until": {
+            "type": "string",
+            "description": "The last day, `YYYY-MM-DD`."
+          }
+        }
       },
       "Event": {
         "type": "object",
@@ -8851,6 +9002,7 @@
           "covered",
           "visit_open",
           "failed_visits",
+          "erased_at",
           "accept_by",
           "marked",
           "location_label"
@@ -8877,6 +9029,13 @@
           "due": {
             "type": "string",
             "description": "The moment by which the work must be done, as the document states it."
+          },
+          "erased_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When an `erasure@1` took the household's data: name and address are then\nempty, and the Akte and the result documents answer `erased`."
           },
           "failed_visits": {
             "type": "integer",
@@ -10720,17 +10879,10 @@
           "job_id",
           "reference",
           "statement_id",
-          "akte_href",
+          "record_href",
           "reached"
         ],
         "properties": {
-          "akte_href": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The address of its Akte."
-          },
           "job_id": {
             "type": [
               "string",
@@ -10742,6 +10894,13 @@
           "reached": {
             "type": "string",
             "description": "The state reached."
+          },
+          "record_href": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address of its Akte."
           },
           "reference": {
             "type": [

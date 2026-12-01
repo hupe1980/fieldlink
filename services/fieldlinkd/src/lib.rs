@@ -17,6 +17,7 @@ pub mod assets;
 pub mod delivery;
 pub mod dev;
 pub mod einsatz;
+pub mod erasures;
 pub mod firm;
 pub mod inbox;
 pub mod jobs;
@@ -213,6 +214,8 @@ pub async fn with_lookup(
         .map_err(|_| StartError("the client for deliveries cannot be built".to_owned()))?;
     let result_schemas = results::schemas()
         .map_err(|fault| StartError(format!("the result schema does not compile: {fault}")))?;
+    let erasure_schema = erasures::schema()
+        .map_err(|fault| StartError(format!("the erasure profile does not compile: {fault}")))?;
     tracing::info!(
         catalog = loaded.catalog.version().as_str(),
         job_types = loaded.catalog.jobs().len(),
@@ -240,6 +243,7 @@ pub async fn with_lookup(
         sending: std::sync::Mutex::default(),
         requests: tokio::sync::Semaphore::new(delivery::OVERALL),
         result_schemas,
+        erasure_schema,
         directory: loaded.directory,
         dev_tokens,
         sink: std::sync::Mutex::default(),
@@ -371,7 +375,7 @@ or a cookie. A static token stands for one role: `coordinator` may do everything
 Auftraggeber's side, `system` (a client system) may send and read jobs, read results and \
 photos and read events, `subscriber` may read events and nothing else. A link key stands \
 for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, \
-the routes under `/api/v1/einsatz`). A missing, malformed, unknown, expired or ended \
+the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended \
 token of any kind is answered with one and the same `401`; a valid token on a route of \
 another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. \
 The routes under `/api/v1/offers/{key}` need no token: the key of the link is the \
@@ -428,6 +432,7 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(arrivals::check))
         .routes(routes!(arrivals::commit))
         .routes(routes!(arrivals::errors))
+        .routes(routes!(erasures::receive))
         .routes(routes!(pakete::list))
         .routes(routes!(pakete::read))
         .routes(routes!(pakete::call_off))
@@ -449,9 +454,9 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(statements::firm_statement))
         .routes(routes!(statements::firm_statement_lines))
         .routes(routes!(statements::firm_statement_objection))
-        .routes(routes!(akte::job_akte))
-        .routes(routes!(akte::job_akte_bundle))
-        .routes(routes!(akte::firm_job_akte))
+        .routes(routes!(akte::job_record))
+        .routes(routes!(akte::job_record_bundle))
+        .routes(routes!(akte::firm_job_record))
         .routes(routes!(photos::job_photo))
         .routes(routes!(jobs::job_flag_seen))
         .routes(routes!(firm::firm_link_send))
@@ -484,16 +489,16 @@ fn protected() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(firm::firm_assign))
         .routes(routes!(firm::firm_unassign))
-        .routes(routes!(einsatz::einsatz_home))
-        .routes(routes!(einsatz::einsatz_day))
-        .routes(routes!(einsatz::einsatz_serials))
-        .routes(routes!(einsatz::einsatz_job))
-        .routes(routes!(einsatz::einsatz_catalog))
-        .routes(routes!(visits::einsatz_visit_start))
-        .routes(routes!(photos::einsatz_photo_upload, photos::einsatz_photo))
-        .routes(routes!(visits::einsatz_submit))
-        .routes(routes!(visits::einsatz_outcome))
-        .routes(routes!(visits::einsatz_abandon))
+        .routes(routes!(einsatz::field_home))
+        .routes(routes!(einsatz::field_day))
+        .routes(routes!(einsatz::field_serials))
+        .routes(routes!(einsatz::field_job))
+        .routes(routes!(einsatz::field_catalog))
+        .routes(routes!(visits::field_visit_start))
+        .routes(routes!(photos::field_photo_upload, photos::field_photo))
+        .routes(routes!(visits::field_submit))
+        .routes(routes!(visits::field_outcome))
+        .routes(routes!(visits::field_abandon))
 }
 
 /// The routes that need none: the probes, and the offers, whose key is the capability.

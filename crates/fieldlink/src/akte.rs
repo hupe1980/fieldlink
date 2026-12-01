@@ -221,7 +221,7 @@ pub fn export(
                 .collect();
             format!("/api/v1/jobs?reference={encoded}")
         }
-        (None, true) => "/api/v1/jobs?akte=true&limit=1".to_owned(),
+        (None, true) => "/api/v1/jobs?noticed=true&limit=1".to_owned(),
         _ => return fail("Bitte eine Auftragsnummer oder --last angeben."),
     };
     let Some((200, found)) = service.get(&path) else {
@@ -234,7 +234,7 @@ pub fn export(
     let Some(id) = found["items"][0]["id"].as_str() else {
         return fail("Für diesen Auftrag gibt es noch keine Akte.");
     };
-    let Some((status, bytes)) = service.get(&format!("/api/v1/jobs/{id}/akte/bundle")) else {
+    let Some((status, bytes)) = service.get(&format!("/api/v1/jobs/{id}/record/bundle")) else {
         return fail(&format!(
             "Der Dienst unter {} antwortet nicht.",
             service.base
@@ -308,7 +308,7 @@ pub fn play(until: &str, server: &str, json_out: bool) -> ExitCode {
     if let Some(statement) = report["statement_id"].as_str() {
         println!("Abrechnung: {statement}");
     }
-    if let Some(akte) = report["akte_href"].as_str() {
+    if let Some(akte) = report["record_href"].as_str() {
         println!("Akte: {base}{akte}");
     }
     ExitCode::SUCCESS

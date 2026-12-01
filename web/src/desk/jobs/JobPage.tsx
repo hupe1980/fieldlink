@@ -12,6 +12,7 @@ import { Timeline } from "../../ui/Timeline";
 import { Answer } from "../Answer";
 import { formatTime } from "../format";
 import { JOB_SHAPE, paketLine } from "../pakete/paket";
+import { placeOf } from "./address";
 import { AcceptDialog } from "./AcceptDialog";
 import { Acceptance } from "./Acceptance";
 import { Flags } from "./Flags";
@@ -46,7 +47,7 @@ export function JobPage() {
 
   const facts: [label: string, value: string | null | undefined, mono?: boolean][] = [
     [t("jobs.type"), job.job_type_name],
-    [t("jobs.address"), site ? `${site.street} ${site.house_number}${site.addition ? ` ${site.addition}` : ""}, ${site.postcode} ${site.town}` : job.location_label ?? job.document.site_ref],
+    [t("jobs.address"), site ? placeOf({ ...site, location_label: null }, t) : job.location_label ?? job.document.site_ref ?? placeOf(job, t)],
     [t("jobs.customer"), job.customer_name],
     [t("jobs.serial"), job.serial, true],
     [t("jobs.registers"), job.document.registers?.map((register) => `${register.code} (${register.unit})`).join(", ")],

@@ -558,7 +558,7 @@ pub async fn drop_photos(state: &AppState, visit: Uuid, keep: &[String]) {
 
 /// Removes the file of `digest` unless a row still names it, under the lock an
 /// upload of the same bytes takes.
-async fn drop_file(state: &AppState, digest: String) -> ApiResult<()> {
+pub async fn drop_file(state: &AppState, digest: String) -> ApiResult<()> {
     let mut tx = tx::begin(&state.pool).await?;
     crate::photos::lock_blob(&mut tx, &digest).await?;
     let held: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM photo WHERE digest = $1)")
@@ -576,8 +576,9 @@ async fn drop_file(state: &AppState, digest: String) -> ApiResult<()> {
     Ok(())
 }
 
-/// Ends the open visits of `jobs` as not begun, for the firm's office: a visit
-/// whose Monteur cannot end it must not hold its job. `monteur` narrows to his
+/// Ends the open visits of `jobs` as not begun, for the firm's office (`by`
+/// `firm`) or an erasure: a visit whose Monteur cannot end it must not hold its
+/// job. `monteur` narrows to his
 /// visits. The caller holds the jobs' rows; the visits count as no attempt, as one
 /// a Monteur takes back does. Answers the visits, whose photos the caller drops
 /// after its commit.
@@ -586,6 +587,7 @@ pub async fn abandon_for_firm(
     now: OffsetDateTime,
     jobs: &[Uuid],
     monteur: Option<Uuid>,
+    by: &str,
 ) -> ApiResult<Vec<Uuid>> {
     let open = sqlx::query(
         "SELECT v.id, v.job_id, v.attempt, j.state FROM visit v JOIN job j ON j.id = v.job_id
@@ -607,10 +609,10 @@ pub async fn abandon_for_firm(
         let job_state = JobState::parse(&row.try_get::<String, _>("state")?);
         let job_state = job_state.ok_or_else(Problem::internal)?;
         let attempt: i16 = row.try_get("attempt")?;
-        let detail = json!({ "visit_id": visit, "attempt": attempt, "by": "firm" });
+        let detail = json!({ "visit_id": visit, "attempt": attempt, "by": by });
         let cause = HistoryCause::VisitAbandoned;
         history(&mut *conn, job, now, job_state, cause, &detail).await?;
-        tracing::info!(job_id = %job, visit_id = %visit, "visit abandoned by the firm");
+        tracing::info!(job_id = %job, visit_id = %visit, by, "visit abandoned");
         ended.push(visit);
     }
     Ok(ended)
@@ -620,7 +622,7 @@ pub async fn abandon_for_firm(
 
 /// Begins a visit of one of his jobs.
 #[utoipa::path(
-    post, path = "/api/v1/einsatz/jobs/{id}/visit", operation_id = "einsatz_visit_start", tag = "einsatz",
+    post, path = "/api/v1/field/jobs/{id}/visit", operation_id = "field_visit_start", tag = "field",
     params(("id" = Uuid, Path, description = "The job.")),
     request_body = api::Empty,
     responses(
@@ -630,7 +632,7 @@ pub async fn abandon_for_firm(
     ),
     security(("bearer" = []))
 )]
-pub async fn einsatz_visit_start(
+pub async fn field_visit_start(
     State(state): State<AppState>,
     who: Einsatz,
     ApiId(id): ApiId,
@@ -1008,7 +1010,7 @@ async fn submitted_answer(
 
 /// Submits a visit's evidence. The service decides again whether it is complete.
 #[utoipa::path(
-    post, path = "/api/v1/einsatz/visits/{id}/submit", operation_id = "einsatz_submit", tag = "einsatz",
+    post, path = "/api/v1/field/visits/{id}/submit", operation_id = "field_submit", tag = "field",
     params(("id" = Uuid, Path, description = "His open visit.")),
     request_body = api::SubmitVisit,
     responses(
@@ -1021,7 +1023,7 @@ async fn submitted_answer(
     clippy::too_many_lines,
     reason = "one transaction from the lock to the commit, in the order it decides and writes"
 )]
-pub async fn einsatz_submit(
+pub async fn field_submit(
     State(state): State<AppState>,
     who: Einsatz,
     ApiId(id): ApiId,
@@ -1312,7 +1314,7 @@ async fn failed_answer(
 
 /// Ends a visit without the work, with an outcome.
 #[utoipa::path(
-    post, path = "/api/v1/einsatz/visits/{id}/outcome", operation_id = "einsatz_outcome", tag = "einsatz",
+    post, path = "/api/v1/field/visits/{id}/outcome", operation_id = "field_outcome", tag = "field",
     params(("id" = Uuid, Path, description = "His open visit.")),
     request_body = api::OutcomeInput,
     responses(
@@ -1325,7 +1327,7 @@ async fn failed_answer(
     clippy::too_many_lines,
     reason = "one transaction from the lock to the commit, in the order it writes"
 )]
-pub async fn einsatz_outcome(
+pub async fn field_outcome(
     State(state): State<AppState>,
     who: Einsatz,
     ApiId(id): ApiId,
@@ -1540,7 +1542,7 @@ pub async fn einsatz_outcome(
 
 /// Takes a begun visit back; it counts nothing.
 #[utoipa::path(
-    post, path = "/api/v1/einsatz/visits/{id}/abandon", operation_id = "einsatz_abandon", tag = "einsatz",
+    post, path = "/api/v1/field/visits/{id}/abandon", operation_id = "field_abandon", tag = "field",
     params(("id" = Uuid, Path, description = "His open visit.")),
     request_body = api::Empty,
     responses(
@@ -1549,7 +1551,7 @@ pub async fn einsatz_outcome(
     ),
     security(("bearer" = []))
 )]
-pub async fn einsatz_abandon(
+pub async fn field_abandon(
     State(state): State<AppState>,
     who: Einsatz,
     ApiId(id): ApiId,

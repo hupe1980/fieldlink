@@ -13,6 +13,7 @@ import { EmptyState, ErrorState } from "../../ui/states";
 import { Status } from "../../ui/Status";
 import { Table, type TableColumn } from "../../ui/Table";
 import { JOB_SHAPE } from "../pakete/paket";
+import { placeOf } from "./address";
 
 const route = getRouteApi("/desk/auftraege/");
 type Item = JobListItem;
@@ -51,7 +52,7 @@ export function Jobs() {
   const columns = useMemo<TableColumn<Item>[]>(
     () => [
     { id: "reference", header: t("jobs.columns.reference"), cell: (job) => <span className="ref">{job.reference}</span> },
-    { id: "address", header: t("jobs.columns.address"), cell: (job) => job.location_label ?? `${job.street} ${job.house_number}, ${job.postcode} ${job.town}` },
+    { id: "address", header: t("jobs.columns.address"), cell: (job) => placeOf(job, t) },
     { id: "customer", header: t("jobs.columns.customer"), cell: (job) => job.customer_name },
     { id: "serial", header: t("jobs.columns.serial"), cell: (job) => (job.serial ? <span className="mono">{job.serial}</span> : null) },
     { id: "due", header: t("jobs.columns.due"), cell: (job) => formatDate(job.due), prefix: t("jobs.columns.due") },

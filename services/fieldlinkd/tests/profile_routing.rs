@@ -70,7 +70,7 @@ async fn assign(ctx: &common::Ctx, firm: &str, id: uuid::Uuid) {
 async fn visible_after_withdrawal(ctx: &common::Ctx, firm: &str, monteur: &str) {
     for (key, path) in [
         (firm, "/api/v1/firm/jobs?limit=1"),
-        (monteur, "/api/v1/einsatz/jobs?day=2026-11-19"),
+        (monteur, "/api/v1/field/jobs?day=2026-11-19"),
     ] {
         let visible = ctx.with(key, "GET", path, None).await;
         assert_eq!(visible.status, StatusCode::OK, "{}", visible.text());
@@ -117,13 +117,13 @@ async fn site_routing_requires_one_live_grant_and_never_invents_a_customer() {
     let report = ctx.post("/api/v1/jobs", body).await;
     assert_eq!(report["summary"]["created"], 1);
     assert_eq!(report["summary"]["uncovered"], 0);
-    let paket = report["pakete"][0]["id"].as_str().unwrap();
+    let paket = report["packages"][0]["id"].as_str().unwrap();
     let id = ctx.job_of("W-002").await;
     let detail = ctx.get(&format!("/api/v1/jobs/{id}")).await;
     assert_eq!(detail["location_label"], "Technikraum West", "{detail}");
     assert!(detail["postcode"].is_null() && detail["customer_name"].is_null());
     set(&json!([]));
-    let call = format!("/api/v1/pakete/{paket}/call-off");
+    let call = format!("/api/v1/packages/{paket}/call-off");
     assert_eq!(
         ctx.call("POST", &call, Some(json!({}))).await.0,
         StatusCode::CONFLICT
@@ -139,7 +139,7 @@ async fn site_routing_requires_one_live_grant_and_never_invents_a_customer() {
     assert_eq!(list["items"][0]["location_label"], "Technikraum West");
     let (monteur, _, _) = ctx.monteur_key("elektro-meier", "jonas-keller").await;
     assign(&ctx, &firm, id).await;
-    let detail_path = format!("/api/v1/einsatz/jobs/{id}");
+    let detail_path = format!("/api/v1/field/jobs/{id}");
     let detail = ctx.with(&monteur, "GET", &detail_path, None).await;
     assert_eq!(detail.status, StatusCode::OK, "{}", detail.text());
     assert!(detail.text().contains("data.record_b64"));
@@ -148,7 +148,7 @@ async fn site_routing_requires_one_live_grant_and_never_invents_a_customer() {
     let received = ctx
         .post("/api/v1/jobs", json!({"documents":[postal]}))
         .await;
-    ctx.take(received["pakete"][0]["id"].as_str().unwrap())
+    ctx.take(received["packages"][0]["id"].as_str().unwrap())
         .await;
     let repair = ctx.job_of("W-001").await;
     assign(&ctx, &firm, repair).await;
@@ -162,7 +162,7 @@ async fn site_routing_requires_one_live_grant_and_never_invents_a_customer() {
         .with(
             &monteur,
             "POST",
-            &format!("/api/v1/einsatz/jobs/{id}/visit"),
+            &format!("/api/v1/field/jobs/{id}/visit"),
             Some(json!({})),
         )
         .await;

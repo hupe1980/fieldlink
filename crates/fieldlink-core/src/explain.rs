@@ -599,6 +599,7 @@ pub const fn history_cause(cause: HistoryCause) -> &'static str {
         HistoryCause::Settled => "Abgerechnet",
         HistoryCause::LineObjected => "Widerspruch der Firma zur Abrechnung",
         HistoryCause::Agreed => "Termin mit dem Kunden vereinbart",
+        HistoryCause::Erased => "Daten des Haushalts auf Verlangen des Auftraggebers gelöscht",
     }
 }
 
@@ -1204,6 +1205,36 @@ pub fn reference_conflict() -> String {
 /// `wrong-state`: a job that is cancelled cannot be cancelled again.
 pub fn already_cancelled() -> String {
     "Der Auftrag ist schon storniert.".to_owned()
+}
+
+/// `invalid-input`: an erasure that is no `erasure@1` event.
+pub fn erasure_not_profile() -> String {
+    "Bitte ein CloudEvent 1.0 mit `id`, `source`, `type` und `dataschema` \
+     urn:open-utility-stack:erasure:1 senden."
+        .to_owned()
+}
+
+/// `invalid-input`: `data` the profile refuses at `pointer`.
+pub fn erasure_data(pointer: &str) -> String {
+    let at = if pointer.is_empty() { "/" } else { pointer };
+    format!("`data{at}` passt nicht zum Profil erasure@1.")
+}
+
+/// `limit`: more references than one erasure may name.
+pub fn erasure_references(count: usize, most: usize) -> String {
+    format!("Eine Löschung nennt höchstens {most} Verweise, diese nennt {count}.")
+}
+
+/// `conflict`: the same `source` and `id` with another body or from another caller.
+pub fn erasure_conflict() -> String {
+    "Eine Löschung mit dieser `source` und `id` kam schon, mit anderem Inhalt oder von \
+     einem anderen Absender. Bitte eine neue `id` verwenden."
+        .to_owned()
+}
+
+/// `erased`: the household's data of the job is gone.
+pub fn erased(day: &str) -> String {
+    format!("Die Daten des Haushalts wurden am {day} auf Verlangen des Auftraggebers gelöscht.")
 }
 
 /// `invalid-input`: the reason of a cancellation.

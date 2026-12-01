@@ -317,7 +317,7 @@ fn catalogs(root: &Path) -> [PathBuf; 2] {
 
 /// What the `data` of each event type may hold, as paths of property names. A
 /// property is added here on purpose or not at all: events leave the deployment.
-const EVENT_DATA: [(&str, &[&str]); 16] = [
+const EVENT_DATA: [(&str, &[&str]); 17] = [
     (
         "de.fieldlink.job.created",
         &["job_id", "client_reference", "job_type", "covered", "firm"],
@@ -472,6 +472,7 @@ const EVENT_DATA: [(&str, &[&str]); 16] = [
         ],
     ),
     ("de.fieldlink.visit.scheduled", &["job_id", "firm"]),
+    ("de.fieldlink.erasure.confirmed", &[]),
     ("de.fieldlink.test.ping", &[]),
 ];
 
@@ -523,7 +524,7 @@ const PERSON_TABLES: [&str; 4] = ["monteur", "monteur_link", "assignment", "visi
 /// path is of the coordinator, the system or a subscriber.
 fn is_firms_own(path: &str) -> bool {
     let under = |prefix: &str| path == prefix || path.starts_with(&format!("{prefix}/"));
-    under("/api/v1/firm") || under("/api/v1/einsatz") || under("/api/v1/dev")
+    under("/api/v1/firm") || under("/api/v1/field") || under("/api/v1/dev")
 }
 
 /// Every schema name a value refers to.

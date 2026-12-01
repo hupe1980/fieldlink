@@ -30,9 +30,10 @@ and types that serve it.
 |---|---|
 | `/api/v1/jobs` | [Job documents](@/docs/job-document.md): send, list, read, cancel, and why a firm has a job. |
 | `/api/v1/arrivals` | [Importing a list](@/docs/import.md): upload, mapping, check, commit, error list. |
-| `/api/v1/pakete`, `/api/v1/inbox` | [Pakete](@/docs/pakete.md): list, read, call off; the Eingang. |
+| `/api/v1/packages`, `/api/v1/inbox` | [Pakete](@/docs/pakete.md): list, read, call off; the Eingang. |
 | `/api/v1/offers/{key}` | The firm's [offer](@/docs/pakete.md#the-offer-page): read, take, decline. |
 | `/api/v1/events` | The [events](#events). |
+| `/api/v1/erasures` | A client system's [erasure](#erasure) of a household. |
 | `/api/v1/me` | The role of the credential, the Auftraggeber and the service's time. |
 | `/api/v1/dev` | [Development mode](@/docs/running.md#development-mode) only. |
 | `/health/live`, `/health/ready` | The [probes](@/docs/running.md#probes). |
@@ -66,7 +67,7 @@ its operator's identity provider instead (below).
 | `system` | A client system, such as the Auftraggeber's ERP. | Send, read and cancel jobs, ask why, read results, photos and events; accept or object to a submitted job; read statements and Akten and export a bundle. |
 | `subscriber` | A system that only follows what happens. | Read events, and nothing else. |
 | `flf_…` | A firm's office, by its [workspace link](@/docs/einsatz.md#the-two-links). | The routes under `/api/v1/firm`, for that firm: its jobs with their money, its statements and their objections, its Akten without marks. |
-| `flm_…` | A Monteur, by his link. | The routes under `/api/v1/einsatz`, for his jobs. |
+| `flm_…` | A Monteur, by his link. | The routes under `/api/v1/field`, for his jobs. |
 
 Importing a list, Pakete, the Eingang,
 [subscriptions](@/docs/webhooks.md), recording a statement's paid date and
@@ -136,6 +137,7 @@ Every refusal is `application/problem+json` as RFC 9457 describes it:
 | `not-complete` | 422 | A [visit](@/docs/visit.md#a-visit-that-is-done) was submitted whose evidence is not complete; `faults` name each unmet item. |
 | `already-started` | 409 | A job is cancelled while a visit is open; `started_at` says since when. |
 | `address-refused` | 422 | A subscription's [address](@/docs/webhooks.md#the-address) is not allowed; the fault at `/url` says why. |
+| `erased` | 410 | The household's data of the job was [erased](#erasure): its Akte and result documents. |
 | `unavailable` | 503 | The service cannot reach its database. |
 | `internal` | 500 | A fault of the service. The cause goes to the log, never to the answer. |
 
@@ -171,7 +173,7 @@ is ignored. A call-off sent twice with one key:
 
 ```sh
 curl -si -X POST -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: call-off-1' \
-  http://127.0.0.1:8080/api/v1/pakete/01a1f5fe-be1f-73f3-8682-b33573b969c0/call-off
+  http://127.0.0.1:8080/api/v1/packages/01a1f5fe-be1f-73f3-8682-b33573b969c0/call-off
 ```
 
 ```text
@@ -322,6 +324,7 @@ published with this site and kept in the repository under `schemas/events/v1/`.
 | [`de.fieldlink.paket.offered`](../../schemas/events/v1/de.fieldlink.paket.offered.json) | A Paket was called off to its firm. |
 | [`de.fieldlink.paket.taken`](../../schemas/events/v1/de.fieldlink.paket.taken.json) | The firm took the Paket. |
 | [`de.fieldlink.paket.unplaced`](../../schemas/events/v1/de.fieldlink.paket.unplaced.json) | The firm declined the Paket, or the answer deadline passed. |
+| `de.fieldlink.erasure.confirmed` | fieldlink answered an [erasure](#erasure): the `erasure@1` Confirmation, `dataschema` `urn:open-utility-stack:erasure:1#/$defs/Confirmation`, `subject` the erased person's reference. |
 
 A call-off records `paket.offered` and no event per job; the jobs' histories
 keep the change. A statement's events have the statement's id as `subject` and
@@ -346,7 +349,7 @@ field-service system the same way. fieldlink's own detail is under
 | `visit.scheduled` | `confirmed` | the agreed day | `from` and `until` when a window was agreed, `performer` |
 | `job.submitted` | `completed` | the Berlin day the visit ended | `performer` |
 | `visit.failed` | `failed` | the Berlin day the visit ended | `performer`; `reason`, the outcome's German label; `responsible`: `customer`, `firm`, `client` or `nobody` |
-| `job.cancelled` | `cancelled` | the Berlin day of the cancel | `reason` „Vom Auftraggeber storniert"; `performer` once a firm had the job |
+| `job.cancelled` | `cancelled` | the Berlin day of the cancel | `reason`, the cause's German label; `cancelled_at`; `cancelled_by` `client`; `performer` once a firm had the job |
 
 `appointment.id` is the visit's id, or the job's where no visit exists (an agreed
 day, a cancel). `on` is a calendar day in Europe/Berlin: a visit that ends at
@@ -367,6 +370,42 @@ result with its own credential.
   new path (`/v2/`).
 - The role contract changes only with the stack's own version (`appointment:2`).
 
+## Erasure
+
+The Auftraggeber is the controller of its households' data, fieldlink its
+processor. When it erases a person, its system tells fieldlink with the Open
+Utility Stack's
+[`erasure@1`](https://hupe1980.github.io/open-utility-stack/contracts/profiles/erasure@1.schema.json):
+`POST /api/v1/erasures` with the CloudEvent in structured mode, as the system or
+the coordinator, at most 64 KiB and 100 references.
+
+```json
+{"specversion":"1.0","id":"0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b","source":"urn:esales:customerd:tenant:stadtwerke-musterstadt","type":"de.esales.party.erased","dataschema":"urn:open-utility-stack:erasure:1","data":{"profile":"erasure@1","subject":{"kind":"job","id":"PM-4712"},"also_known_as":[{"kind":"device","id":"1ESY1160123456"}],"basis":"request","erased_at":"2026-11-19T07:30:00Z"}}
+```
+
+- **Which jobs.** `subject` and `also_known_as`, compared for equality: kind `job`
+  with the client's reference, kind `device` with the serial or an asset id,
+  every other kind with the job's `assets`.
+- **What goes.** The customer's name and the address (also from the stored job
+  document), the reasons in the history, the visits' notes and captures, the
+  photos and their files, the result documents and the notes of objections. A
+  job still open is cancelled first, and an open visit ends as abandoned. The job
+  type's `retention` does not hold an erasure: the Auftraggeber decides
+  (Art. 28(3)(g) GDPR), so a client that needs the evidence exports the Akte
+  first.
+- **What stays.** The job with its reference, type, dates and state, the digests,
+  and the Gutschriften: a statement is a self-billed invoice and is kept eight
+  years.
+- **The answer** is the profile's Confirmation, in the response and as
+  `de.fieldlink.erasure.confirmed` to the subscriptions, never to `confirm_to`:
+  `none-held` when no job matched, `retained` with `invoices` and the last day
+  while a Gutschrift holds a matched job's reference or may still, `anonymised`
+  otherwise.
+- **Again.** The same `source` and `id` answer the same Confirmation; with another
+  `data` or from another caller, `conflict`.
+
+An erased job shows `erased_at`; its Akte and result documents answer `erased`.
+
 ## Agents (MCP)
 
 An operator's assistant reads fieldlink over MCP: `POST /mcp`, Streamable HTTP,
@@ -382,7 +421,7 @@ pays.
 | `job` | `read` | `GET /api/v1/jobs/{id}` | one job with history, visits, result, acceptance and money |
 | `why` | `read` | `GET /api/v1/jobs/{id}/why` | why a firm has the job, and „Darf die Firma?“ with its reasons |
 | `inbox` | `read` | `GET /api/v1/inbox` | the Eingang |
-| `pakete` | `read` | `GET /api/v1/pakete` | the Pakete |
+| `packages` | `read` | `GET /api/v1/packages` | the Pakete |
 | `statements` | `read` | `GET /api/v1/statements` | the weekly statements |
 
 Each tool states its level in `_meta["x-mcp"]` and a read-only annotation, and its

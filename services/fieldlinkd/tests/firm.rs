@@ -92,14 +92,14 @@ async fn a_take_mails_the_workspace_link_and_no_stored_value_equals_a_key() {
     assert!(first.starts_with("flm_") && first.len() == 47);
     assert_eq!(made["name"], "Jonas Keller");
     assert_eq!(until(&made["expires_at"]), "2026-12-19T07:00");
-    let his = ctx.with(first, "GET", "/api/v1/einsatz", None).await;
+    let his = ctx.with(first, "GET", "/api/v1/field", None).await;
     assert_eq!(his.status, StatusCode::OK, "{}", his.text());
     assert_eq!(his.json()["person"]["name"], "Jonas Keller");
 
     // A new link ends the one before it; ending it twice changes nothing.
     let again = ctx.with(&key, "POST", path, Some(json!({}))).await.json();
     let second = again["url"].as_str().unwrap().rsplit('#').next().unwrap();
-    let gone = ctx.with(first, "GET", "/api/v1/einsatz", None).await;
+    let gone = ctx.with(first, "GET", "/api/v1/field", None).await;
     assert_eq!(gone.status, StatusCode::UNAUTHORIZED);
     let people = ctx
         .with(&key, "GET", "/api/v1/firm/people", None)
@@ -113,7 +113,7 @@ async fn a_take_mails_the_workspace_link_and_no_stored_value_equals_a_key() {
         let revoked = ctx.with(&key, "DELETE", path, None).await;
         assert_eq!(revoked.status, StatusCode::NO_CONTENT);
     }
-    let gone = ctx.with(second, "GET", "/api/v1/einsatz", None).await;
+    let gone = ctx.with(second, "GET", "/api/v1/field", None).await;
     assert_eq!(gone.status, StatusCode::UNAUTHORIZED);
     let people = ctx
         .with(&key, "GET", "/api/v1/firm/people", None)
@@ -192,7 +192,7 @@ async fn every_key_that_opens_nothing_gets_one_answer() {
     ];
     let wrong = [changed, revoked, expired].into_iter().chain(malformed);
     for token in wrong {
-        for path in ["/api/v1/firm", "/api/v1/einsatz", "/api/v1/jobs"] {
+        for path in ["/api/v1/firm", "/api/v1/field", "/api/v1/jobs"] {
             let answer = ctx.with(&token, "GET", path, None).await;
             assert_eq!(answer.status, none.status, "{token} {path}");
             assert_eq!(answer.bytes, none.bytes, "{token} {path}");
@@ -204,7 +204,7 @@ async fn every_key_that_opens_nothing_gets_one_answer() {
         format!("/api/v1/firm?key={key}"),
         format!("/api/v1/firm?token={key}"),
         format!("/api/v1/firm/{key}"),
-        format!("/api/v1/einsatz?key={monteur}"),
+        format!("/api/v1/field?key={monteur}"),
     ] {
         let answer = ctx.request("GET", &path, &[], None).await;
         assert_ne!(answer.status, StatusCode::OK, "{path}");
@@ -217,7 +217,7 @@ async fn every_key_that_opens_nothing_gets_one_answer() {
     // A key of the other kind is known and not allowed.
     let other = ctx.with(&monteur, "GET", "/api/v1/firm", None).await;
     assert_eq!(other.status, StatusCode::FORBIDDEN);
-    let other = ctx.with(&key, "GET", "/api/v1/einsatz", None).await;
+    let other = ctx.with(&key, "GET", "/api/v1/field", None).await;
     assert_eq!(other.status, StatusCode::FORBIDDEN);
     let other = ctx.with(&key, "GET", "/api/v1/jobs", None).await;
     assert_eq!(other.status, StatusCode::FORBIDDEN);
@@ -285,7 +285,7 @@ async fn a_link_past_its_ninety_days_opens_nothing() {
         .advance(&ctx.pool, Duration::days(31))
         .await
         .unwrap();
-    let gone = ctx.with(&his, "GET", "/api/v1/einsatz", None).await;
+    let gone = ctx.with(&his, "GET", "/api/v1/field", None).await;
     assert_eq!(gone.status, StatusCode::UNAUTHORIZED);
     passes::run(&ctx.state).await;
     let people = ctx
@@ -498,7 +498,7 @@ async fn jobs_are_assigned_all_or_none_to_a_person_who_may_do_them() {
             json!({ "documents": [document("PM-9001")] }),
         )
         .await;
-    let second = later["pakete"][0]["id"].as_str().unwrap().to_owned();
+    let second = later["packages"][0]["id"].as_str().unwrap().to_owned();
     assert_ne!(second, paket);
     ctx.take(&second).await;
     let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM firm_link")
@@ -844,7 +844,7 @@ async fn a_person_the_entry_no_longer_holds_reads_nothing_and_his_link_can_be_en
     ctx.taken_sample().await;
     let key = ctx.mailed_firm_key().await;
     let (jonas, job, visit) = visiting(&ctx).await;
-    let day = ctx.with(&jonas, "GET", "/api/v1/einsatz/jobs", None).await;
+    let day = ctx.with(&jonas, "GET", "/api/v1/field/jobs", None).await;
     assert_eq!(day.status, StatusCode::OK, "{}", day.text());
 
     // The service starts again over the same database; the firm's entry has lost Jonas.
@@ -874,22 +874,22 @@ async fn a_person_the_entry_no_longer_holds_reads_nothing_and_his_link_can_be_en
         .with(
             "flm_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             "GET",
-            "/api/v1/einsatz",
+            "/api/v1/field",
             None,
         )
         .await;
     assert_eq!(unknown.status, StatusCode::UNAUTHORIZED);
     for path in [
-        "/api/v1/einsatz".to_owned(),
-        "/api/v1/einsatz/jobs".to_owned(),
-        "/api/v1/einsatz/serials".to_owned(),
-        format!("/api/v1/einsatz/jobs/{job}"),
+        "/api/v1/field".to_owned(),
+        "/api/v1/field/jobs".to_owned(),
+        "/api/v1/field/serials".to_owned(),
+        format!("/api/v1/field/jobs/{job}"),
     ] {
         let his = later.with(&jonas, "GET", &path, None).await;
         assert_eq!(his.status, StatusCode::UNAUTHORIZED, "{path}");
         assert_eq!(his.bytes, unknown.bytes, "{path}");
     }
-    let abandon = format!("/api/v1/einsatz/visits/{visit}/abandon");
+    let abandon = format!("/api/v1/field/visits/{visit}/abandon");
     let his = later.with(&jonas, "POST", &abandon, Some(json!({}))).await;
     assert_eq!(his.status, StatusCode::UNAUTHORIZED);
 
@@ -1000,7 +1000,7 @@ async fn another_firm_cannot_end_a_persons_link() {
     let (his, nobodys) = (end("jonas-keller").await, end("max-fremd").await);
     assert_eq!(his.status, StatusCode::NOT_FOUND);
     assert_eq!((his.status, his.json()), (nobodys.status, nobodys.json()));
-    let home = ctx.with(&jonas, "GET", "/api/v1/einsatz", None).await;
+    let home = ctx.with(&jonas, "GET", "/api/v1/field", None).await;
     assert_eq!(home.status, StatusCode::OK, "{}", home.text());
     ctx.close().await;
 }
@@ -1013,13 +1013,13 @@ async fn a_new_link_for_the_firm_ends_the_links_of_its_people() {
     let path = "/api/v1/firm/people/jonas-keller/link";
     let made = ctx.with(&key, "POST", path, Some(json!({}))).await.json();
     let jonas = made["url"].as_str().unwrap().rsplit('#').next().unwrap();
-    let home = ctx.with(jonas, "GET", "/api/v1/einsatz", None).await;
+    let home = ctx.with(jonas, "GET", "/api/v1/field", None).await;
     assert_eq!(home.status, StatusCode::OK, "{}", home.text());
 
     // Whoever held the firm's key could have made this one: it ends with it.
     ctx.post(&format!("/api/v1/firms/{FIRM}/link"), json!({}))
         .await;
-    let home = ctx.with(jonas, "GET", "/api/v1/einsatz", None).await;
+    let home = ctx.with(jonas, "GET", "/api/v1/field", None).await;
     assert_eq!(home.status, StatusCode::UNAUTHORIZED);
     let new = ctx.mailed_firm_key().await;
     let people = ctx

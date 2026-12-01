@@ -407,8 +407,8 @@ impl Ctx {
     /// of the link in the e-mail.
     pub async fn called_off_sample(&self) -> (String, String) {
         let result = self.import("liste.csv", &sample("liste.csv")).await;
-        let paket = result["pakete"][0]["id"].as_str().unwrap().to_owned();
-        self.post(&format!("/api/v1/pakete/{paket}/call-off"), json!({}))
+        let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
+        self.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
             .await;
         (paket, self.offer_key().await)
     }
@@ -443,7 +443,7 @@ impl Ctx {
 
     /// Calls a Paket off and takes it as its firm.
     pub async fn take(&self, paket: &str) {
-        self.post(&format!("/api/v1/pakete/{paket}/call-off"), json!({}))
+        self.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
             .await;
         let key = self.offer_key().await;
         let taken = self
@@ -461,7 +461,7 @@ impl Ctx {
     /// `elektro-meier`. The Paket's id.
     pub async fn taken_sample(&self) -> String {
         let result = self.import("liste.csv", &sample("liste.csv")).await;
-        let paket = result["pakete"][0]["id"].as_str().unwrap().to_owned();
+        let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
         self.take(&paket).await;
         paket
     }
@@ -502,7 +502,7 @@ impl Ctx {
 
     /// Begins a visit with a Monteur's key; the visit's id.
     pub async fn start(&self, key: &str, job: Uuid) -> Uuid {
-        let path = format!("/api/v1/einsatz/jobs/{job}/visit");
+        let path = format!("/api/v1/field/jobs/{job}/visit");
         let answer = self.with(key, "POST", &path, Some(json!({}))).await;
         assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text());
         answer.json()["id"].as_str().unwrap().parse().unwrap()
@@ -512,7 +512,7 @@ impl Ctx {
     pub async fn put_photo(&self, key: &str, visit: Uuid, capture: &str, bytes: Vec<u8>) -> Answer {
         let request = Request::builder()
             .method("PUT")
-            .uri(format!("/api/v1/einsatz/visits/{visit}/photos/{capture}"))
+            .uri(format!("/api/v1/field/visits/{visit}/photos/{capture}"))
             .header("authorization", format!("Bearer {key}"))
             .header(header::CONTENT_TYPE, "image/jpeg")
             .body(Body::from(bytes))
@@ -622,7 +622,7 @@ impl Ctx {
                 .collect();
             body["captures"][capture]["values"] = Value::Object(values);
         }
-        let path = format!("/api/v1/einsatz/visits/{visit}/submit");
+        let path = format!("/api/v1/field/visits/{visit}/submit");
         let answer = self.with(key, "POST", &path, Some(body)).await;
         assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
         visit
@@ -637,7 +637,7 @@ impl Ctx {
             let digest = self.stored_photo(key, visit, "outcome", "tuer.jpg").await;
             outcome["photo"] = json!(digest);
         }
-        let path = format!("/api/v1/einsatz/visits/{visit}/outcome");
+        let path = format!("/api/v1/field/visits/{visit}/outcome");
         let answer = self.with(key, "POST", &path, Some(outcome)).await;
         assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
         visit
@@ -717,6 +717,7 @@ impl Ctx {
             "offer_link" => "SELECT COUNT(*) FROM offer_link",
             "arrival" => "SELECT COUNT(*) FROM arrival",
             "idempotency_key" => "SELECT COUNT(*) FROM idempotency_key",
+            "erasure" => "SELECT COUNT(*) FROM erasure",
             other => panic!("no count for {other}"),
         };
         sqlx::query_scalar(query)

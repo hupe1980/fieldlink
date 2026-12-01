@@ -84,7 +84,7 @@ async fn three_documents_one_invalid_as_a_dry_run_and_for_real() {
     );
     assert_eq!(dry["rows"].as_array().unwrap().len(), 1);
     assert_eq!(dry["rows"][0]["faults"][0]["field"], "/site/postcode");
-    assert!(dry.get("arrival_id").is_none() && dry.get("pakete").is_none());
+    assert!(dry.get("arrival_id").is_none() && dry.get("packages").is_none());
     assert_eq!(ctx.count("job").await, 0);
     assert_eq!(ctx.count("arrival").await, 0);
 
@@ -96,7 +96,7 @@ async fn three_documents_one_invalid_as_a_dry_run_and_for_real() {
     assert_eq!(first.status, StatusCode::OK, "{}", first.text());
     assert!(first.headers.get("idempotent-replayed").is_none());
     assert_eq!(first.json()["summary"]["created"], 2);
-    assert_eq!(first.json()["pakete"][0]["count"], 2);
+    assert_eq!(first.json()["packages"][0]["count"], 2);
     let second = ctx
         .request("POST", "/api/v1/jobs", &headers, Some(body.clone()))
         .await;
@@ -408,7 +408,7 @@ async fn a_client_system_sends_and_reads_jobs_and_nothing_more() {
     };
     let system = [bearer(SYSTEM)];
     for (method, path) in fieldlinkd::route_table() {
-        let coordinator_only = ["/api/v1/pakete", "/api/v1/inbox", "/api/v1/arrivals"]
+        let coordinator_only = ["/api/v1/packages", "/api/v1/inbox", "/api/v1/arrivals"]
             .iter()
             .any(|prefix| path.starts_with(prefix));
         if !coordinator_only {
@@ -567,7 +567,7 @@ async fn a_cancelled_job_leaves_its_paket_and_events_come_in_order() {
     let result = ctx
         .post("/api/v1/jobs", json!({ "documents": documents }))
         .await;
-    let paket = result["pakete"][0]["id"].as_str().unwrap().to_owned();
+    let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
     let id = ctx.get("/api/v1/jobs?q=PM-2").await["items"][0]["id"]
         .as_str()
         .unwrap()
@@ -596,7 +596,7 @@ async fn a_cancelled_job_leaves_its_paket_and_events_come_in_order() {
     );
     assert_eq!(job["history"][1]["cause"], "cancelled");
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{paket}")).await["count"],
+        ctx.get(&format!("/api/v1/packages/{paket}")).await["count"],
         2
     );
     let (status, again) = ctx
@@ -907,7 +907,7 @@ async fn a_cancellation_never_fails_for_what_else_is_in_the_paket() {
     let result = ctx
         .post("/api/v1/jobs", json!({ "documents": documents }))
         .await;
-    let paket = result["pakete"][0]["id"].as_str().unwrap().to_owned();
+    let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
     // Another job of the Paket no longer fits the catalogue.
     sqlx::query("UPDATE job SET document = document - 'site' WHERE reference = 'PM-3'")
         .execute(&ctx.pool)
@@ -916,7 +916,7 @@ async fn a_cancellation_never_fails_for_what_else_is_in_the_paket() {
     let (status, refused) = ctx
         .call(
             "POST",
-            &format!("/api/v1/pakete/{paket}/call-off"),
+            &format!("/api/v1/packages/{paket}/call-off"),
             Some(json!({})),
         )
         .await;
@@ -936,7 +936,7 @@ async fn a_cancellation_never_fails_for_what_else_is_in_the_paket() {
         .await;
     assert_eq!(job["state"], "cancelled");
     assert_eq!(
-        ctx.get(&format!("/api/v1/pakete/{paket}")).await["count"],
+        ctx.get(&format!("/api/v1/packages/{paket}")).await["count"],
         2
     );
     ctx.close().await;
@@ -948,8 +948,8 @@ async fn a_paket_whose_jobs_are_all_cancelled_is_gone_from_every_list_and_its_li
     let result = ctx
         .post("/api/v1/jobs", json!({ "documents": [document("PM-1")] }))
         .await;
-    let paket = result["pakete"][0]["id"].as_str().unwrap().to_owned();
-    ctx.post(&format!("/api/v1/pakete/{paket}/call-off"), json!({}))
+    let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
+    ctx.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
         .await;
     let key = ctx.offer_key().await;
     assert_eq!(
@@ -982,7 +982,7 @@ async fn a_paket_whose_jobs_are_all_cancelled_is_gone_from_every_list_and_its_li
         )
         .await;
     assert_eq!(take.status, StatusCode::NOT_FOUND);
-    assert_eq!(ctx.get("/api/v1/pakete").await["items"], json!([]));
+    assert_eq!(ctx.get("/api/v1/packages").await["items"], json!([]));
     assert_eq!(ctx.get("/api/v1/inbox").await["items"], json!([]));
     let jobs = ctx.get(&format!("/api/v1/jobs?paket={paket}")).await;
     assert_eq!(jobs["items"][0]["state"], "cancelled");
@@ -1092,7 +1092,7 @@ async fn a_monteurs_day_among_50000_jobs_answers_within_its_budget() {
     let mut worst = std::time::Duration::ZERO;
     for round in 0..10 {
         let started = std::time::Instant::now();
-        let day = ctx.with(&key, "GET", "/api/v1/einsatz/jobs", None).await;
+        let day = ctx.with(&key, "GET", "/api/v1/field/jobs", None).await;
         let took = started.elapsed();
         assert_eq!(day.status, StatusCode::OK, "{}", day.text());
         let jobs: usize = day.json()["buildings"]

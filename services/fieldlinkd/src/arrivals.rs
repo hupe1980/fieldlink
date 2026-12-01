@@ -261,7 +261,7 @@ impl Arrival {
                 .as_ref()
                 .filter(|_| self.committed)
                 .map(|kept| kept.summary.clone()),
-            pakete,
+            packages: pakete,
         })
     }
 }
@@ -540,7 +540,7 @@ pub async fn commit(
             rows: Vec::new(),
             truncated: None,
             uncovered: kept.uncovered,
-            pakete: Some(pakete::select(&mut tx, &state, Some(id), None).await?),
+            packages: Some(pakete::select(&mut tx, &state, Some(id), None).await?),
         }));
     }
     let mapping = arrival.usable_mapping(&state)?;

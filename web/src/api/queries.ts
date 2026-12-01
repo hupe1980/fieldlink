@@ -8,10 +8,10 @@ export const sessionQuery = queryOptions({ queryKey: ["session"], queryFn: openS
 
 export const inboxQuery = queryOptions({ queryKey: ["inbox"], queryFn: () => call(api.GET("/api/v1/inbox")) });
 
-export const paketeQuery = queryOptions({ queryKey: ["pakete"], queryFn: () => call(api.GET("/api/v1/pakete")) });
+export const paketeQuery = queryOptions({ queryKey: ["pakete"], queryFn: () => call(api.GET("/api/v1/packages")) });
 
 export const paketQuery = (id: string) =>
-  queryOptions({ queryKey: ["pakete", id], queryFn: () => call(api.GET("/api/v1/pakete/{id}", { params: { path: { id } } })) });
+  queryOptions({ queryKey: ["pakete", id], queryFn: () => call(api.GET("/api/v1/packages/{id}", { params: { path: { id } } })) });
 
 /** A Paket's events, oldest first, read by its subject page after page. */
 export const paketEventsQuery = (id: string) =>

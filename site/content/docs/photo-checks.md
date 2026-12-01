@@ -15,7 +15,7 @@ service after the upload, as the verdict.
 
 ## The upload
 
-`PUT /api/v1/einsatz/visits/{id}/photos/{capture}` takes the bytes of one JPEG
+`PUT /api/v1/field/visits/{id}/photos/{capture}` takes the bytes of one JPEG
 for a photo capture of the job type, or for `outcome`.
 
 | Rule | Refusal |

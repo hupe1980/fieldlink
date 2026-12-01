@@ -31,7 +31,7 @@ export function Download({ jobId, reference }: { jobId: string; reference: strin
   const t = useT();
   const fetchBundle = useMutation({
     mutationFn: async () => {
-      const { data, error, response } = await api.GET("/api/v1/jobs/{id}/akte/bundle", { params: { path: { id: jobId } }, parseAs: "blob" });
+      const { data, error, response } = await api.GET("/api/v1/jobs/{id}/record/bundle", { params: { path: { id: jobId } }, parseAs: "blob" });
       if (!response.ok || !data) throw ApiProblem.from(response.status, error);
       return { blob: data, name: fileName(response.headers.get("content-disposition"), `akte-${reference}.zip`) };
     },

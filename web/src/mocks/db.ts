@@ -298,6 +298,7 @@ function checkRows(found: Arrival): Checked[] {
     const existing = db.jobs.some((job) => job.reference === reference);
     const job: Job = {
       id: "",
+      erased_at: null,
       reference,
       job_type: JOB_TYPE.id,
       job_type_name: JOB_TYPE.name,
@@ -451,7 +452,7 @@ export function commit(arrivalId: string): Schemas["ArrivalResult"] {
   found.committed = true;
   found.view = { ...found.view, state: "committed" };
   save();
-  return { arrival_id: arrivalId, dry_run: false, summary: summarise(checked), rows: attention(checked), uncovered: uncoveredPostcodes(checked), pakete };
+  return { arrival_id: arrivalId, dry_run: false, summary: summarise(checked), rows: attention(checked), uncovered: uncoveredPostcodes(checked), packages: pakete };
 }
 
 export function errorsCsv(arrivalId: string): string {
@@ -810,7 +811,7 @@ export const mail = (mailId: string): Mail => {
 export function seedOffer(origin = location.origin): { key: string; paketId: string } {
   const view = upload("liste.csv");
   const result = commit(view.id);
-  const paketId = result.pakete?.[0]?.id ?? "";
+  const paketId = result.packages?.[0]?.id ?? "";
   callOff(paketId, origin);
   const key = Object.keys(db.offers).find((candidate) => db.offers[candidate] === paketId) ?? "";
   return { key, paketId };

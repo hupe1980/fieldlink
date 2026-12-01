@@ -53,7 +53,7 @@ async fn road(ctx: &Ctx, count: usize) -> Road {
     let made = ctx
         .post("/api/v1/jobs", json!({ "documents": documents }))
         .await;
-    ctx.take(made["pakete"][0]["id"].as_str().unwrap()).await;
+    ctx.take(made["packages"][0]["id"].as_str().unwrap()).await;
     let (key, monteur, link) = ctx.monteur_key(FIRM, "jonas-keller").await;
     let jobs: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM job ORDER BY reference")
         .fetch_all(&ctx.pool)
@@ -86,12 +86,12 @@ async fn sharp_photos(ctx: &Ctx, key: &str, visit: Uuid) -> (String, String) {
 }
 
 async fn submit(ctx: &Ctx, key: &str, visit: Uuid, body: &Value) -> common::Answer {
-    let path = format!("/api/v1/einsatz/visits/{visit}/submit");
+    let path = format!("/api/v1/field/visits/{visit}/submit");
     ctx.with(key, "POST", &path, Some(body.clone())).await
 }
 
 async fn outcome(ctx: &Ctx, key: &str, visit: Uuid, body: Value) -> common::Answer {
-    let path = format!("/api/v1/einsatz/visits/{visit}/outcome");
+    let path = format!("/api/v1/field/visits/{visit}/outcome");
     ctx.with(key, "POST", &path, Some(body)).await
 }
 
@@ -946,7 +946,7 @@ async fn the_last_attempt_fails_the_job_with_a_result_two_events_and_a_flag() {
     ctx.with(
         key,
         "POST",
-        &format!("/api/v1/einsatz/visits/{back}/abandon"),
+        &format!("/api/v1/field/visits/{back}/abandon"),
         Some(json!({})),
     )
     .await;
@@ -1059,13 +1059,13 @@ async fn the_last_attempt_fails_the_job_with_a_result_two_events_and_a_flag() {
         .with(
             key,
             "POST",
-            &format!("/api/v1/einsatz/jobs/{job}/visit"),
+            &format!("/api/v1/field/jobs/{job}/visit"),
             Some(json!({})),
         )
         .await;
     assert_eq!(again.status, StatusCode::NOT_FOUND);
     let day = ctx
-        .with(key, "GET", "/api/v1/einsatz/jobs", None)
+        .with(key, "GET", "/api/v1/field/jobs", None)
         .await
         .json();
     assert_eq!(day["buildings"][0]["jobs"][0]["state"], "failed");
@@ -1093,7 +1093,7 @@ async fn a_cancel_and_a_start_at_the_same_moment_have_exactly_one_winner() {
             &address,
             Some(json!({ "reason": "Kunde zieht um" })),
         );
-        let path = format!("/api/v1/einsatz/jobs/{job}/visit");
+        let path = format!("/api/v1/field/jobs/{job}/visit");
         let start = ctx.with(key, "POST", &path, Some(json!({})));
         let ((cancel, refusal), start) = tokio::join!(cancel, start);
         let (job_state, visits) = states(&ctx, *job).await;
@@ -1129,7 +1129,7 @@ async fn a_cancel_during_a_visit_names_the_instant_and_a_cancelled_job_leaves_ei
         .with(
             key,
             "GET",
-            &format!("/api/v1/einsatz/jobs/{}", road.jobs[0]),
+            &format!("/api/v1/field/jobs/{}", road.jobs[0]),
             None,
         )
         .await
@@ -1162,7 +1162,7 @@ async fn a_cancel_during_a_visit_names_the_instant_and_a_cancelled_job_leaves_ei
     ctx.with(
         key,
         "POST",
-        &format!("/api/v1/einsatz/visits/{visit}/abandon"),
+        &format!("/api/v1/field/visits/{visit}/abandon"),
         Some(json!({})),
     )
     .await;
@@ -1176,7 +1176,7 @@ async fn a_cancel_during_a_visit_names_the_instant_and_a_cancelled_job_leaves_ei
         .unwrap();
     assert_eq!(assigned, 0);
     let day = ctx
-        .with(key, "GET", "/api/v1/einsatz/jobs", None)
+        .with(key, "GET", "/api/v1/field/jobs", None)
         .await
         .json();
     assert_eq!(day["buildings"], json!([]));
@@ -1184,7 +1184,7 @@ async fn a_cancel_during_a_visit_names_the_instant_and_a_cancelled_job_leaves_ei
         .with(
             key,
             "GET",
-            &format!("/api/v1/einsatz/jobs/{}", road.jobs[1]),
+            &format!("/api/v1/field/jobs/{}", road.jobs[1]),
             None,
         )
         .await;
@@ -1202,7 +1202,7 @@ async fn a_visit_does_not_begin_before_the_jobs_earliest_day() {
             json!({ "documents": [document("REF-EARLY")] }),
         )
         .await;
-    ctx.take(made["pakete"][0]["id"].as_str().unwrap()).await;
+    ctx.take(made["packages"][0]["id"].as_str().unwrap()).await;
     let (key, monteur, _) = ctx.monteur_key(FIRM, "jonas-keller").await;
     let job: Uuid = sqlx::query_scalar("SELECT id FROM job WHERE reference = 'REF-EARLY'")
         .fetch_one(&ctx.pool)
@@ -1211,7 +1211,7 @@ async fn a_visit_does_not_begin_before_the_jobs_earliest_day() {
     // Whatever day it is assigned for: the job's own day holds on site.
     for day in [TODAY, "2026-12-01"] {
         ctx.assign(monteur, &[job], day).await;
-        let path = format!("/api/v1/einsatz/jobs/{job}/visit");
+        let path = format!("/api/v1/field/jobs/{job}/visit");
         let early = ctx.with(&key, "POST", &path, Some(json!({}))).await;
         assert_eq!(
             early.status,
@@ -1227,7 +1227,7 @@ async fn a_visit_does_not_begin_before_the_jobs_earliest_day() {
         assert_eq!(early.json()["faults"][0]["field"], "/day");
         assert_eq!(early.json()["faults"][0]["code"], "before-not-before");
         let shown = ctx
-            .with(&key, "GET", &format!("/api/v1/einsatz/jobs/{job}"), None)
+            .with(&key, "GET", &format!("/api/v1/field/jobs/{job}"), None)
             .await
             .json();
         assert_eq!(shown["not_before"], "2026-12-01");
@@ -1293,7 +1293,7 @@ async fn another_monteurs_visit_is_as_unknown_as_one_that_does_not_exist() {
         ("POST", "outcome", Some(nobody)),
         ("POST", "abandon", Some(json!({}))),
     ] {
-        let at = |id: Uuid| format!("/api/v1/einsatz/visits/{id}/{action}");
+        let at = |id: Uuid| format!("/api/v1/field/visits/{id}/{action}");
         let his = ctx.with(&kemal, method, &at(visit), body.clone()).await;
         let none = ctx.with(&kemal, method, &at(unknown), body).await;
         assert_eq!(his.status, StatusCode::NOT_FOUND, "{action}");

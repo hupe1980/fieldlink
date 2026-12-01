@@ -146,7 +146,7 @@ What it does not do yet:
 ## The routes
 
 The workspace and Einsatz use the routes under `/api/v1/firm` and
-`/api/v1/einsatz` of the [interface](@/docs/api.md). Every one of them takes the
+`/api/v1/field` of the [interface](@/docs/api.md). Every one of them takes the
 firm or the Monteur from the credential, never from the address or the body.
 
 In [development mode](@/docs/running.md#development-mode)

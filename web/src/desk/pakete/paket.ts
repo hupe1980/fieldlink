@@ -34,7 +34,7 @@ export function paketStanding(t: T, paket: Paket, offeredAt?: string): string | 
 export function useCallOff() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => call(api.POST("/api/v1/pakete/{id}/call-off", { params: { path: { id }, header: idempotencyKey() } })),
+    mutationFn: (id: string) => call(api.POST("/api/v1/packages/{id}/call-off", { params: { path: { id }, header: idempotencyKey() } })),
     onSuccess: (paket) => {
       queryClient.setQueryData(["pakete", paket.id], paket);
       return queryClient.invalidateQueries();

@@ -222,7 +222,7 @@ async fn the_budgets_hold_with_50000_jobs_stored() {
     let bundle = ctx
         .request(
             "GET",
-            &format!("/api/v1/jobs/{job}/akte/bundle"),
+            &format!("/api/v1/jobs/{job}/record/bundle"),
             &[bearer(COORDINATOR)],
             None,
         )

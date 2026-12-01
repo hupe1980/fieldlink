@@ -22,7 +22,7 @@ test("the start page plays to the Akte, which downloads by keyboard", async ({ p
   await startOver(page);
   const submitted = await play(page, "submitted");
   const coordinator = await token(page, "coordinator");
-  const jobs = (await (await page.request.get("/api/v1/pakete", { headers: { authorization: `Bearer ${coordinator}` } })).json()) as { items: { id: string }[] };
+  const jobs = (await (await page.request.get("/api/v1/packages", { headers: { authorization: `Bearer ${coordinator}` } })).json()) as { items: { id: string }[] };
   // The start page remembers the road per tab; the first ten steps are done by the play route.
   const road = {
     arrival: "played",

@@ -40,9 +40,9 @@ test("assigned repair, commissioning and inspection work reaches each immutable 
   expect(dry.summary.ready, JSON.stringify(dry.rows)).toBe(3);
   const imported = await body<Schemas["ArrivalResult"]>(await request.post("/api/v1/jobs", { headers: desk, data }));
   expect(imported.summary.created).toBe(3);
-  expect(imported.pakete).toHaveLength(3);
-  for (const paket of imported.pakete ?? []) {
-    await expect(await request.post(`/api/v1/pakete/${paket.id}/call-off`, { headers: desk })).toBeOK();
+  expect(imported.packages).toHaveLength(3);
+  for (const paket of imported.packages ?? []) {
+    await expect(await request.post(`/api/v1/packages/${paket.id}/call-off`, { headers: desk })).toBeOK();
     const mail = await body<Schemas["MailList"]>(await request.get("/api/v1/dev/mail"));
     const message = await body<Schemas["Mail"]>(await request.get(`/api/v1/dev/mail/${mail.items[0]?.id}`));
     const key = new URL(message.links[0] ?? "").pathname.split("/").at(-1);
@@ -148,7 +148,7 @@ test("assigned repair, commissioning and inspection work reaches each immutable 
         { capture: "inspection-reference", kind: "text", value: "Record-07" },
       ] });
       expect(JSON.stringify(result)).not.toContain("internal-inspection-marker");
-      const exported = await request.get(`/api/v1/jobs/${job.id}/akte/bundle`, { headers: desk });
+      const exported = await request.get(`/api/v1/jobs/${job.id}/record/bundle`, { headers: desk });
       await expect(exported).toBeOK();
       // The signed Akte format stores each entry verbatim in the ZIP.
       const archive = await exported.body();

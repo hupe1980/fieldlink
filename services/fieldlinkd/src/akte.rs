@@ -47,6 +47,7 @@ async fn input(
     if firm.is_some() && firm != job_firm.as_deref() {
         return Ok(None);
     }
+    crate::erasures::refuse_erased(&mut *conn, id).await?;
     let has: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM notice WHERE job_id = $1)
              OR EXISTS (SELECT 1 FROM visit WHERE job_id = $1 AND state = 'failed')",
@@ -228,7 +229,7 @@ fn json_response(akte: &akte::Akte) -> ApiResult<Response> {
 
 /// Reads a job's Akte: the three answers with their evidence and the marks.
 #[utoipa::path(
-    get, path = "/api/v1/jobs/{id}/akte", operation_id = "job_akte", tag = "akte",
+    get, path = "/api/v1/jobs/{id}/record", operation_id = "job_record", tag = "record",
     params(("id" = Uuid, Path, description = "The job.")),
     responses(
         (status = 200, description = "The Akte. A job with neither a submission nor a failed visit: `not-found` with „Für diesen Auftrag gibt es noch keine Akte.\"", body = api::Akte),
@@ -236,7 +237,7 @@ fn json_response(akte: &akte::Akte) -> ApiResult<Response> {
     ),
     security(("bearer" = []))
 )]
-pub async fn job_akte(
+pub async fn job_record(
     State(state): State<AppState>,
     _: CoordinatorOrSystem,
     ApiId(id): ApiId,
@@ -250,7 +251,7 @@ pub async fn job_akte(
 
 /// Reads the Akte of one of the firm's jobs, without the marks.
 #[utoipa::path(
-    get, path = "/api/v1/firm/jobs/{id}/akte", operation_id = "firm_job_akte", tag = "firm",
+    get, path = "/api/v1/firm/jobs/{id}/record", operation_id = "firm_job_record", tag = "firm",
     params(("id" = Uuid, Path, description = "The job.")),
     responses(
         (status = 200, description = "The Akte without marks; another firm's job answers as unknown.", body = api::Akte),
@@ -258,7 +259,7 @@ pub async fn job_akte(
     ),
     security(("bearer" = []))
 )]
-pub async fn firm_job_akte(
+pub async fn firm_job_record(
     State(state): State<AppState>,
     office: FirmOffice,
     ApiId(id): ApiId,
@@ -334,7 +335,7 @@ fn file_part(reference: &str) -> String {
 
 /// Downloads a job's Akte as one signed file.
 #[utoipa::path(
-    get, path = "/api/v1/jobs/{id}/akte/bundle", operation_id = "job_akte_bundle", tag = "akte",
+    get, path = "/api/v1/jobs/{id}/record/bundle", operation_id = "job_record_bundle", tag = "record",
     params(("id" = Uuid, Path, description = "The job.")),
     responses(
         (status = 200, description = "A ZIP of stored entries: the manifest, its Ed25519 signature, the Akte as data and as a page, the results, the photos of the latest submission and of failed visits, and the statement line. Made on request and never stored; `Cache-Control: no-store`. `limit` above 64 MB; `unavailable` with `Retry-After: 5` beyond two exports at a time of one credential or of one credential kind.", body = Vec<u8>, content_type = "application/zip"),
@@ -342,7 +343,7 @@ fn file_part(reference: &str) -> String {
     ),
     security(("bearer" = []))
 )]
-pub async fn job_akte_bundle(
+pub async fn job_record_bundle(
     State(state): State<AppState>,
     CoordinatorOrSystem(role): CoordinatorOrSystem,
     Credential(credential): Credential,

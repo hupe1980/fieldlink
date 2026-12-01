@@ -115,17 +115,17 @@ test("markup in a scan, a note and a subscription's name is text on the Desk and
 
   // The firm's office gives Jonas Hauptstraße; he exchanges the meter with two registers.
   const monteur = await assignHauptstrasse(page);
-  const day = await ask<{ buildings: { jobs: { id: string; serial: string | null }[] }[] }>("/api/v1/einsatz/jobs", { token: monteur });
+  const day = await ask<{ buildings: { jobs: { id: string; serial: string | null }[] }[] }>("/api/v1/field/jobs", { token: monteur });
   const jobs = day.buildings.flatMap((building) => building.jobs);
   let job = jobs[0];
   for (const candidate of jobs) {
-    const detail = await ask<{ registers: unknown[] }>(`/api/v1/einsatz/jobs/${candidate.id}`, { token: monteur });
+    const detail = await ask<{ registers: unknown[] }>(`/api/v1/field/jobs/${candidate.id}`, { token: monteur });
     if (detail.registers.length === 2) job = candidate;
   }
   if (!job) throw new Error("no job assigned");
-  const visit = await ask<{ id: string }>(`/api/v1/einsatz/jobs/${job.id}/visit`, { method: "POST", token: monteur, json: {} });
+  const visit = await ask<{ id: string }>(`/api/v1/field/jobs/${job.id}/visit`, { method: "POST", token: monteur, json: {} });
   const upload = (capture: string, photo: string, retake = 0) =>
-    ask<{ digest: string; may_keep: boolean; sharp: boolean }>(`/api/v1/einsatz/visits/${visit.id}/photos/${capture}`, { method: "PUT", token: monteur, photo, retake });
+    ask<{ digest: string; may_keep: boolean; sharp: boolean }>(`/api/v1/field/visits/${visit.id}/photos/${capture}`, { method: "PUT", token: monteur, photo, retake });
   const old = await upload("old-photo", "alt-zaehler.jpg");
   // The same file again is no retake; the third different picture may be kept.
   const first = await upload("new-photo", "neu-zaehler-unscharf.jpg");
@@ -133,7 +133,7 @@ test("markup in a scan, a note and a subscription's name is text on the Desk and
   await upload("new-photo", "neu-zaehler-unscharf.jpg", 1);
   const kept = await upload("new-photo", "neu-zaehler-unscharf.jpg", 2);
   expect([first.sharp, kept.sharp, kept.may_keep]).toEqual([false, false, true]);
-  await ask(`/api/v1/einsatz/visits/${visit.id}/submit`, {
+  await ask(`/api/v1/field/visits/${visit.id}/submit`, {
     method: "POST",
     token: monteur,
     json: {

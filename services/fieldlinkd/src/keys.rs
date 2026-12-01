@@ -42,7 +42,7 @@ pub fn document(state: &AppState) -> api::KeysDocument {
 
 /// Publishes the keys bundles and statements are signed with.
 #[utoipa::path(
-    get, path = "/.well-known/fieldlink-keys.json", operation_id = "keys", tag = "akte",
+    get, path = "/.well-known/fieldlink-keys.json", operation_id = "keys", tag = "record",
     responses(
         (status = 200, description = "The current key first, then retired keys, newest first; days are Berlin days. No credential.", body = api::KeysDocument),
     )

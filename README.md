@@ -8,7 +8,7 @@ allowed to do it, how we know it was done, and what is owed for it.**
 [crates.io](https://crates.io/crates/fieldlink) ·
 [API reference](https://docs.rs/fieldlink-core)
 
-> **Experimental.** Not released yet, pre-1.0. APIs can change. Test with your counterparties before production use.
+> **Experimental**, pre-1.0. APIs can change. Test with your counterparties before production use.
 
 ## Status
 
@@ -69,6 +69,9 @@ for a receiving system and exports its Akte for verification.
   reference; an agreed day, a visit done or failed and a cancel are published as
   the Open Utility Stack's role contract `appointment@1`, so a receiver reads any
   field-service system the same way.
+- Erasure on the client's word: an `erasure@1` takes a household's name, address,
+  notes, captures and photos from its jobs, keeps the Gutschriften the law
+  requires, and answers with the stack's Confirmation.
 - An MCP surface for an operator's assistant: read tools only, each the twin of a
   `GET` operation, behind the coordinator's credential.
 - One container image (`Dockerfile`) with the service and its screens.
@@ -218,7 +221,7 @@ goes on from here on both paths.
 | [`catalog/example-field-work`](catalog/example-field-work) · [mixed deployment](examples/field-work) | Four field jobs, their receiver contracts, scoped site grant and sample orders. |
 | [`catalog/example-msb`](catalog/example-msb) | The sample catalogue with its golden tests and sample records. |
 | [`examples/musterstadt`](examples/musterstadt) | The sample data directory: an Auftraggeber, a firm with three people, its framework, a list of 40 jobs and drawn sample photos. |
-| [`schemas/events/v1`](schemas/events/v1) · [`schemas/contracts`](schemas/contracts) · [samples](tests/contracts) | One closed JSON Schema per event type; the vendored `appointment@1` it publishes visit facts as, and one sample per status. |
+| [`schemas/events/v1`](schemas/events/v1) · [`schemas/contracts`](schemas/contracts) · [samples](tests/contracts) | One closed JSON Schema per event type; the vendored `appointment@1` it publishes visit facts as and `erasure@1` it answers, and a sample of each. |
 | [Job schema](schemas/jobs/job.v1.json) · [result schemas](schemas/results) | The single-order input contract and the receiver contract for each result shape. |
 | [`site`](site) | The documentation, the playground and the verifier page. |
 

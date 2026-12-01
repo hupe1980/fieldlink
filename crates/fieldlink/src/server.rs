@@ -182,7 +182,7 @@ fn print_result(result: &Value, dry_run: bool) -> bool {
             counted(count, "Auftrag", "Aufträge")
         );
     }
-    for paket in result["pakete"].as_array().into_iter().flatten() {
+    for paket in result["packages"].as_array().into_iter().flatten() {
         let count = usize::try_from(paket["count"].as_u64().unwrap_or(0)).unwrap_or(0);
         let title = explain::paket_title(
             count,

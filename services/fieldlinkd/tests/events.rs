@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 /// references, and fieldlink's own schema of every type.
 struct Schemas {
     appointment: jsonschema::Validator,
+    confirmation: jsonschema::Validator,
     own: BTreeMap<String, jsonschema::Validator>,
 }
 
@@ -28,7 +29,11 @@ fn read(path: &Path) -> Value {
 fn schemas() -> Schemas {
     let contracts = common::repo().join("schemas/contracts");
     let mut registry = jsonschema::Registry::new();
-    for common in ["common/time.schema.json", "common/reference.schema.json"] {
+    for common in [
+        "common/time.schema.json",
+        "common/reference.schema.json",
+        "profiles/erasure@1.schema.json",
+    ] {
         let schema = read(&contracts.join(common));
         let id = schema["$id"].as_str().unwrap().to_owned();
         registry = registry.add(id, schema).unwrap();
@@ -42,6 +47,7 @@ fn schemas() -> Schemas {
             .unwrap()
     };
     let appointment = build(&read(&contracts.join("profiles/appointment@1.schema.json")));
+    let confirmation = build(&json!({ "$ref": catalog::ERASURE_CONFIRMATION }));
     let own = catalog::all()
         .into_iter()
         .map(|kind| {
@@ -49,7 +55,11 @@ fn schemas() -> Schemas {
             (kind.to_owned(), build(&read(&path)))
         })
         .collect();
-    Schemas { appointment, own }
+    Schemas {
+        appointment,
+        confirmation,
+        own,
+    }
 }
 
 impl Schemas {
@@ -68,6 +78,9 @@ impl Schemas {
         if event["dataschema"] == catalog::APPOINTMENT {
             fault(&self.appointment, data);
             fault(own, &data["extensions"]["de.fieldlink"]);
+        } else if event["dataschema"] == catalog::ERASURE_CONFIRMATION {
+            // The Confirmation is closed: fieldlink adds no detail.
+            fault(&self.confirmation, data);
         } else {
             assert_eq!(event["dataschema"], events::own_schema(kind), "{kind}");
             fault(own, data);
@@ -163,7 +176,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         Some(declined),
     )
     .await;
-    ctx.post(&format!("/api/v1/pakete/{paket}/call-off"), json!({}))
+    ctx.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
         .await;
     ctx.state
         .clock
@@ -171,7 +184,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         .await
         .unwrap();
     fieldlinkd::passes::run(&ctx.state).await;
-    ctx.post(&format!("/api/v1/pakete/{paket}/call-off"), json!({}))
+    ctx.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
         .await;
     let key = ctx.offer_key().await;
     let taken = ctx
@@ -223,7 +236,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
     }
     let mut body = common::submission("1ESY1160131375", &old, &blurred);
     body["captures"]["new-photo"]["kept"] = json!({ "reason": "glare", "note": null });
-    let path = format!("/api/v1/einsatz/visits/{visit}/submit");
+    let path = format!("/api/v1/field/visits/{visit}/submit");
     let submitted = ctx.with(&monteur, "POST", &path, Some(body)).await;
     assert_eq!(submitted.status, 200, "{}", submitted.text());
     let visit = ctx.start(&monteur, street[0]).await;
@@ -231,7 +244,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         .stored_photo(&monteur, visit, "outcome", "schrank.jpg")
         .await;
     let finding = json!({ "outcome": "finding", "reason": "wrong-device", "note": "Typ passt nicht", "photo": photo });
-    let path = format!("/api/v1/einsatz/visits/{visit}/outcome");
+    let path = format!("/api/v1/field/visits/{visit}/outcome");
     let failed = ctx.with(&monteur, "POST", &path, Some(finding)).await;
     assert_eq!(failed.status, 200, "{}", failed.text());
 
@@ -304,6 +317,20 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         )
         .await;
     assert_eq!(paid.status, 200, "{}", paid.text());
+    let erased = ctx
+        .request(
+            "POST",
+            "/api/v1/erasures",
+            &[common::bearer(common::SYSTEM)],
+            Some(json!({
+                "specversion": "1.0", "id": "erasure-1", "source": "urn:esales:test",
+                "type": "de.esales.party.erased", "dataschema": catalog::ERASURE,
+                "data": { "profile": "erasure@1", "subject": { "kind": "party", "id": "P-1" },
+                          "basis": "request", "erased_at": "2026-11-19T07:00:00Z" }
+            })),
+        )
+        .await;
+    assert_eq!(erased.status, 200, "{}", erased.text());
 
     let schemas = schemas();
     let mut samples = BTreeMap::new();

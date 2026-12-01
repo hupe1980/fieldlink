@@ -245,7 +245,7 @@ pub async fn dev_play(
         let paket = paket.ok_or_else(Problem::not_found)?;
         road.json(
             "POST",
-            &format!("/api/v1/pakete/{paket}/call-off"),
+            &format!("/api/v1/packages/{paket}/call-off"),
             Some(&coordinator),
             &json!({}),
         )
@@ -315,7 +315,7 @@ pub async fn dev_play(
         let visit = road
             .json(
                 "POST",
-                &format!("/api/v1/einsatz/jobs/{job}/visit"),
+                &format!("/api/v1/field/jobs/{job}/visit"),
                 Some(&monteur_key),
                 &json!({}),
             )
@@ -332,7 +332,7 @@ pub async fn dev_play(
             let (status, answer) = road
                 .send(
                     "PUT",
-                    &format!("/api/v1/einsatz/visits/{visit}/photos/{capture}"),
+                    &format!("/api/v1/field/visits/{visit}/photos/{capture}"),
                     Some(&monteur_key),
                     &[("content-type", "image/jpeg".to_owned())],
                     Body::from(bytes),
@@ -361,7 +361,7 @@ pub async fn dev_play(
         });
         road.json(
             "POST",
-            &format!("/api/v1/einsatz/visits/{visit}/submit"),
+            &format!("/api/v1/field/visits/{visit}/submit"),
             Some(&monteur_key),
             &body,
         )
@@ -509,7 +509,7 @@ async fn finish(road: &Road, until: api::PlayUntil) -> ApiResult<Json<api::PlayR
         .unwrap_or_default();
     Ok(Json(api::PlayReport {
         steps: road.steps.clone(),
-        akte_href: job
+        record_href: job
             .as_ref()
             .map(|(id, _, _)| format!("/desk/auftraege/{id}/akte")),
         job_id: job.as_ref().map(|(id, _, _)| *id),

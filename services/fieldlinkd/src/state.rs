@@ -68,6 +68,8 @@ pub struct Inner {
     /// The published schema of the result shape, which every result is held to
     /// before it is stored.
     pub result_schemas: BTreeMap<&'static str, jsonschema::Validator>,
+    /// The vendored `erasure@1` profile every erasure is held to.
+    pub erasure_schema: jsonschema::Validator,
     /// The Auftraggeber, the firms and the frameworks.
     pub directory: Directory,
     /// The tokens of development mode.

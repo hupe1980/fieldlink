@@ -20,7 +20,7 @@ use crate::state::{ApiResult, AppState, berlin_day, rfc3339};
 /// photos, failed jobs, workspace links that were not sent and subscriptions that
 /// stopped.
 #[utoipa::path(
-    get, path = "/api/v1/inbox", operation_id = "inbox", tag = "pakete",
+    get, path = "/api/v1/inbox", operation_id = "inbox", tag = "packages",
     responses(
         (status = 200, description = "What needs a person; empty when there is nothing to do.", body = api::Inbox),
         (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),

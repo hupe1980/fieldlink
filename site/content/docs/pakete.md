@@ -57,7 +57,7 @@ offer link leads nowhere.
 
 ## The call-off
 
-`POST /api/v1/pakete/{id}/call-off` offers a `proposed` or `unplaced` Paket to its
+`POST /api/v1/packages/{id}/call-off` offers a `proposed` or `unplaced` Paket to its
 firm. In one transaction it
 
 1. decides [„Darf er?“](@/docs/eligibility.md) for the firm, **on the last day a
@@ -91,7 +91,7 @@ entry in the Installateurverzeichnis runs out:
 }
 ```
 
-`GET /api/v1/pakete/{id}` shows the same answer beforehand as `eligibility`, with
+`GET /api/v1/packages/{id}` shows the same answer beforehand as `eligibility`, with
 the Paket's `history`. The Paket records the versions of the catalogue and of the
 framework it was called off under.
 

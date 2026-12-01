@@ -77,7 +77,7 @@ it (`just openapi`), committed, and compared with the service by
 - Every route but `/health/*` needs `Authorization: Bearer <token>`: the
   coordinator's token, a client system's access token from the operator's
   identity provider (verified against `machines.jwks_file`), or the key of a firm's or a Monteur's link, which reaches only the
-  routes under `/api/v1/firm` or `/api/v1/einsatz` and only that firm's or that
+  routes under `/api/v1/firm` or `/api/v1/field` and only that firm's or that
   Monteur's jobs. The routes under `/api/v1/offers/{key}` take the key of the
   e-mailed offer instead.
 - Every refusal is `application/problem+json` with a stable `code` and a German
@@ -95,6 +95,9 @@ it (`just openapi`), committed, and compared with the service by
   type's schema is in [`schemas/events/v1`](../../schemas/events/v1). No event
   carries an address, a name, a serial, a reading, who did the work, or any text
   a person entered.
+- `POST /api/v1/erasures` takes an `erasure@1` from a client system, erases the
+  household's data from the jobs it names and answers with the Confirmation,
+  which also goes to the subscriptions as `de.fieldlink.erasure.confirmed`.
 - `POST /mcp` is the agent surface: MCP read tools, each the twin of a `GET`
   operation with its level in `x-mcp`, behind the coordinator's token; the service
   does not start when a tool's level is undeclared.
@@ -103,7 +106,7 @@ it (`just openapi`), committed, and compared with the service by
   to on its own, so a receiver that does not answer delays nobody else.
 - Acceptance, statements and the Akte: `POST /api/v1/jobs/{id}/acceptance`,
   `GET|POST /api/v1/acceptances`, `/api/v1/statements` with lines, CSV, the paid
-  date and answers to objections, `GET /api/v1/jobs/{id}/akte` and its `bundle`;
+  date and answers to objections, `GET /api/v1/jobs/{id}/record` and its `bundle`;
   the firm reads its own under `/api/v1/firm`. `GET
   /.well-known/fieldlink-keys.json` publishes the signing keys without a
   credential.

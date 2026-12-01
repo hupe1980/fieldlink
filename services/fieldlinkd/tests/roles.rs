@@ -12,7 +12,7 @@ use uuid::Uuid;
 const KINDS: [&str; 5] = ["C", "S", "U", "F", "M"];
 
 /// Every protected route with the kinds that may use it.
-const TABLE: [(&str, &str, &str); 72] = [
+const TABLE: [(&str, &str, &str); 73] = [
     ("GET", "/api/v1/me", "CSU"),
     ("GET", "/api/v1/events", "CSU"),
     ("POST", "/api/v1/jobs", "CS"),
@@ -20,13 +20,14 @@ const TABLE: [(&str, &str, &str); 72] = [
     ("GET", "/api/v1/jobs/{id}", "CS"),
     ("GET", "/api/v1/jobs/{id}/why", "CS"),
     ("POST", "/api/v1/jobs/{id}/cancel", "CS"),
+    ("POST", "/api/v1/erasures", "CS"),
     ("GET", "/api/v1/jobs/{id}/result", "CS"),
     ("GET", "/api/v1/jobs/{id}/results/{visit_id}", "CS"),
     ("POST", "/api/v1/jobs/{id}/acceptance", "CS"),
     ("GET", "/api/v1/acceptances", "CS"),
     ("POST", "/api/v1/acceptances", "CS"),
-    ("GET", "/api/v1/jobs/{id}/akte", "CS"),
-    ("GET", "/api/v1/jobs/{id}/akte/bundle", "CS"),
+    ("GET", "/api/v1/jobs/{id}/record", "CS"),
+    ("GET", "/api/v1/jobs/{id}/record/bundle", "CS"),
     ("GET", "/api/v1/statements", "CS"),
     ("GET", "/api/v1/statements/{id}", "CS"),
     ("GET", "/api/v1/statements/{id}/lines", "CS"),
@@ -37,7 +38,7 @@ const TABLE: [(&str, &str, &str); 72] = [
         "/api/v1/statements/{id}/objections/{objection_id}/answer",
         "C",
     ),
-    ("GET", "/api/v1/firm/jobs/{id}/akte", "F"),
+    ("GET", "/api/v1/firm/jobs/{id}/record", "F"),
     ("GET", "/api/v1/firm/statements", "F"),
     ("GET", "/api/v1/firm/statements/{id}", "F"),
     ("GET", "/api/v1/firm/statements/{id}/lines", "F"),
@@ -50,9 +51,9 @@ const TABLE: [(&str, &str, &str); 72] = [
     ("POST", "/api/v1/arrivals/{id}/check", "C"),
     ("POST", "/api/v1/arrivals/{id}/commit", "C"),
     ("GET", "/api/v1/arrivals/{id}/errors.csv", "C"),
-    ("GET", "/api/v1/pakete", "C"),
-    ("GET", "/api/v1/pakete/{id}", "C"),
-    ("POST", "/api/v1/pakete/{id}/call-off", "C"),
+    ("GET", "/api/v1/packages", "C"),
+    ("GET", "/api/v1/packages/{id}", "C"),
+    ("POST", "/api/v1/packages/{id}/call-off", "C"),
     ("GET", "/api/v1/inbox", "C"),
     ("POST", "/api/v1/firms/{firm}/link", "C"),
     ("GET", "/api/v1/subscriptions", "C"),
@@ -86,17 +87,17 @@ const TABLE: [(&str, &str, &str); 72] = [
     ("DELETE", "/api/v1/firm/people/{person}/link", "F"),
     ("POST", "/api/v1/firm/assignments", "F"),
     ("POST", "/api/v1/firm/assignments/remove", "F"),
-    ("GET", "/api/v1/einsatz", "M"),
-    ("GET", "/api/v1/einsatz/jobs", "M"),
-    ("GET", "/api/v1/einsatz/serials", "M"),
-    ("GET", "/api/v1/einsatz/jobs/{id}", "M"),
-    ("GET", "/api/v1/einsatz/catalogs/{version}", "M"),
-    ("POST", "/api/v1/einsatz/jobs/{id}/visit", "M"),
-    ("PUT", "/api/v1/einsatz/visits/{id}/photos/{photo}", "M"),
-    ("GET", "/api/v1/einsatz/visits/{id}/photos/{photo}", "M"),
-    ("POST", "/api/v1/einsatz/visits/{id}/submit", "M"),
-    ("POST", "/api/v1/einsatz/visits/{id}/outcome", "M"),
-    ("POST", "/api/v1/einsatz/visits/{id}/abandon", "M"),
+    ("GET", "/api/v1/field", "M"),
+    ("GET", "/api/v1/field/jobs", "M"),
+    ("GET", "/api/v1/field/serials", "M"),
+    ("GET", "/api/v1/field/jobs/{id}", "M"),
+    ("GET", "/api/v1/field/catalogs/{version}", "M"),
+    ("POST", "/api/v1/field/jobs/{id}/visit", "M"),
+    ("PUT", "/api/v1/field/visits/{id}/photos/{photo}", "M"),
+    ("GET", "/api/v1/field/visits/{id}/photos/{photo}", "M"),
+    ("POST", "/api/v1/field/visits/{id}/submit", "M"),
+    ("POST", "/api/v1/field/visits/{id}/outcome", "M"),
+    ("POST", "/api/v1/field/visits/{id}/abandon", "M"),
 ];
 
 /// Routes that take no credential: the probes, the offers, whose key is the
@@ -214,7 +215,7 @@ async fn a_link_that_ended_or_ran_out_is_answered_like_no_token_at_all() {
         StatusCode::UNAUTHORIZED
     );
     assert_ne!(
-        get("/api/v1/einsatz", monteur.clone()).await.status,
+        get("/api/v1/field", monteur.clone()).await.status,
         StatusCode::UNAUTHORIZED
     );
 
@@ -236,7 +237,7 @@ async fn a_link_that_ended_or_ran_out_is_answered_like_no_token_at_all() {
         .execute(&ctx.pool)
         .await
         .unwrap();
-    let ended = get("/api/v1/einsatz", monteur.clone()).await;
+    let ended = get("/api/v1/field", monteur.clone()).await;
     assert_eq!(ended.status, StatusCode::UNAUTHORIZED);
     assert_eq!(ended.bytes, nobody.bytes);
     assert_eq!(get("/api/v1/me", monteur).await.bytes, nobody.bytes);
@@ -323,8 +324,8 @@ async fn no_answer_to_the_auftraggeber_tells_who_does_an_assigned_job() {
         format!("/api/v1/jobs/{}", jobs[0]),
         format!("/api/v1/jobs/{}", jobs[1]),
         format!("/api/v1/jobs/{}/why", jobs[0]),
-        format!("/api/v1/pakete/{paket}"),
-        "/api/v1/pakete".to_owned(),
+        format!("/api/v1/packages/{paket}"),
+        "/api/v1/packages".to_owned(),
         "/api/v1/inbox".to_owned(),
     ];
     let told = |text: &str| {
@@ -387,8 +388,8 @@ async fn money_is_read_by_the_client_system_and_by_no_subscriber_or_firm_on_its_
     for path in [
         statement.to_owned(),
         format!("{statement}/lines"),
-        format!("/api/v1/jobs/{}/akte", road.job),
-        format!("/api/v1/jobs/{}/akte/bundle", road.job),
+        format!("/api/v1/jobs/{}/record", road.job),
+        format!("/api/v1/jobs/{}/record/bundle", road.job),
     ] {
         let answer = ctx.request("GET", &path, &[bearer(SUBSCRIBER)], None).await;
         assert_eq!(answer.status, StatusCode::FORBIDDEN, "{path}");

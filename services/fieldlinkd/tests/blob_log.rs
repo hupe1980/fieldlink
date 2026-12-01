@@ -51,7 +51,7 @@ async fn a_file_that_no_longer_matches_its_digest_is_logged_with_the_digest() {
     let digest = ctx
         .stored_photo(&key, visit, "old-photo", "alt-zaehler.jpg")
         .await;
-    let path = format!("/api/v1/einsatz/visits/{visit}/photos/{digest}");
+    let path = format!("/api/v1/field/visits/{visit}/photos/{digest}");
     assert_eq!(
         ctx.with(&key, "GET", &path, None).await.status,
         StatusCode::OK

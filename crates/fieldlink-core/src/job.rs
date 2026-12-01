@@ -578,11 +578,13 @@ pub enum HistoryCause {
     LineObjected,
     /// The firm agreed the day of a visit with the customer.
     Agreed,
+    /// An `erasure@1` of the Auftraggeber took the household's data.
+    Erased,
 }
 
 impl HistoryCause {
     /// Every cause.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Arrived,
         Self::CalledOff,
         Self::Taken,
@@ -600,6 +602,7 @@ impl HistoryCause {
         Self::Settled,
         Self::LineObjected,
         Self::Agreed,
+        Self::Erased,
     ];
 
     /// The wire value.
@@ -622,6 +625,7 @@ impl HistoryCause {
             Self::Settled => "settled",
             Self::LineObjected => "line-objected",
             Self::Agreed => "agreed",
+            Self::Erased => "erased",
         }
     }
 

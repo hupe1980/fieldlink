@@ -37,7 +37,7 @@ pub const TOOLS: [(&str, &str, &str); 6] = [
     ("job", "read", "job_read"),
     ("why", "read", "job_why"),
     ("inbox", "read", "inbox"),
-    ("pakete", "read", "pakete_list"),
+    ("packages", "read", "packages_list"),
     ("statements", "read", "statements_list"),
 ];
 
@@ -186,9 +186,9 @@ impl Tools {
     #[tool(
         description = "The Pakete, newest first, with firm, job type, count and state.",
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
-        meta = meta("pakete")
+        meta = meta("packages")
     )]
-    async fn pakete(&self, Parameters(input): Parameters<Pakete>) -> CallToolResult {
+    async fn packages(&self, Parameters(input): Parameters<Pakete>) -> CallToolResult {
         match query::<api::PaketQuery>(json!({ "state": input.state })) {
             Ok(query) => {
                 answer(crate::pakete::list(State(self.state.clone()), Coordinator, query).await)

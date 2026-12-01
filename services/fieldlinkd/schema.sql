@@ -110,7 +110,7 @@ CREATE TABLE job (
         (postcode IS NOT NULL AND street IS NOT NULL AND house_number IS NOT NULL
             AND town IS NOT NULL AND NOT (document ? 'site_ref'))
         OR (postcode IS NULL AND street IS NULL AND house_number IS NULL
-            AND town IS NULL AND document ? 'site_ref')
+            AND town IS NULL AND (document ? 'site_ref' OR erased_at IS NOT NULL))
     ),
     CHECK ((location_label IS NULL) = (site_authority IS NULL)),
     CHECK (site_authority IS NULL OR document ? 'site_ref'),
@@ -138,6 +138,9 @@ CREATE TABLE job (
     agreed_until    time,
     agreed_at       timestamptz,
     agreed_by       text,
+    -- When an `erasure@1` took the household's data: name, address, notes, captures,
+    -- result documents and photos are gone; the job and its money stay.
+    erased_at       timestamptz,
     CHECK ((agreed_on IS NULL) = (agreed_at IS NULL) AND (agreed_at IS NULL) = (agreed_by IS NULL)),
     CHECK ((agreed_from IS NULL) = (agreed_until IS NULL)),
     CHECK (agreed_from IS NULL OR (agreed_on IS NOT NULL AND agreed_from < agreed_until)),
@@ -218,6 +221,20 @@ CREATE TABLE mail (
     error      text
 );
 CREATE INDEX mail_unsent ON mail (created_at) WHERE sent_at IS NULL AND error IS NULL;
+
+-- An erasure an Auftraggeber's system sent, by its CloudEvent `source` and `id`: the
+-- same pair answers the same Confirmation; from another caller or with another body,
+-- a conflict.
+CREATE TABLE erasure (
+    source       text        NOT NULL,
+    event_id     text        NOT NULL,
+    credential   text        NOT NULL,
+    body_digest  text        NOT NULL,
+    jobs         integer     NOT NULL CHECK (jobs >= 0),
+    confirmation jsonb       NOT NULL,
+    received_at  timestamptz NOT NULL,
+    PRIMARY KEY (source, event_id)
+);
 
 CREATE TABLE idempotency_key (
     key            text        NOT NULL,
@@ -548,8 +565,33 @@ BEGIN
     RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
 END
 $$;
+-- Whether this transaction is `erase_job` at work on `target`, an erased job. The
+-- runtime role holds no UPDATE on the append-only tables, so only that function can
+-- use the exception.
+CREATE FUNCTION erasing(target uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT target IS NOT NULL
+       AND current_setting('fieldlink.erasing', true) = target::text
+       AND EXISTS (SELECT 1 FROM job WHERE id = target AND erased_at IS NOT NULL)
+$$;
+CREATE FUNCTION refuse_change_but_erasure() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    target uuid;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF TG_TABLE_NAME = 'objection_answer' THEN
+            SELECT job_id INTO target FROM line_objection WHERE id = OLD.objection_id;
+        ELSE
+            target := OLD.job_id;
+        END IF;
+        IF erasing(target) THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
+END
+$$;
 CREATE TRIGGER job_history_append_only BEFORE UPDATE OR DELETE ON job_history
-    FOR EACH ROW EXECUTE FUNCTION refuse_change();
+    FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
 CREATE TRIGGER event_append_only BEFORE UPDATE OR DELETE ON event
     FOR EACH ROW EXECUTE FUNCTION refuse_change();
 
@@ -558,7 +600,7 @@ CREATE TRIGGER catalog_version_append_only BEFORE UPDATE OR DELETE ON catalog_ve
 CREATE TRIGGER result_contract_append_only BEFORE UPDATE OR DELETE ON result_contract
     FOR EACH ROW EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER result_append_only BEFORE UPDATE OR DELETE ON result
-    FOR EACH ROW EXECUTE FUNCTION refuse_change();
+    FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
 
 -- Money and acceptance are insert-only for every role: the runtime role holds no
 -- right to change them, and the trigger refuses the owner too. An operator who must
@@ -571,7 +613,7 @@ CREATE TRIGGER notice_insert_only BEFORE UPDATE OR DELETE ON notice
 CREATE TRIGGER acceptance_insert_only BEFORE UPDATE OR DELETE ON acceptance
     FOR EACH ROW EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER objection_insert_only BEFORE UPDATE OR DELETE ON objection
-    FOR EACH ROW EXECUTE FUNCTION refuse_change();
+    FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
 CREATE TRIGGER statement_insert_only BEFORE UPDATE OR DELETE ON statement
     FOR EACH ROW EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER statement_line_insert_only BEFORE UPDATE OR DELETE ON statement_line
@@ -579,14 +621,14 @@ CREATE TRIGGER statement_line_insert_only BEFORE UPDATE OR DELETE ON statement_l
 CREATE TRIGGER statement_payment_insert_only BEFORE UPDATE OR DELETE ON statement_payment
     FOR EACH ROW EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER line_objection_insert_only BEFORE UPDATE OR DELETE ON line_objection
-    FOR EACH ROW EXECUTE FUNCTION refuse_change();
+    FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
 CREATE TRIGGER objection_answer_insert_only BEFORE UPDATE OR DELETE ON objection_answer
-    FOR EACH ROW EXECUTE FUNCTION refuse_change();
+    FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
 
 -- A visit changes only while it is open, and is never removed.
 CREATE FUNCTION visit_closed_is_final() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'UPDATE' AND OLD.state = 'open' THEN
+    IF TG_OP = 'UPDATE' AND (OLD.state = 'open' OR erasing(OLD.job_id)) THEN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'a closed visit is final' USING ERRCODE = 'restrict_violation';
@@ -606,7 +648,7 @@ BEGIN
         RAISE EXCEPTION 'a photo never changes' USING ERRCODE = 'restrict_violation';
     END IF;
     SELECT * INTO v FROM visit WHERE id = OLD.visit_id;
-    IF v.state <> 'open' AND (
+    IF v.state <> 'open' AND NOT erasing(v.job_id) AND (
         v.outcome_photo = OLD.digest
         OR EXISTS (
             SELECT 1 FROM jsonb_each(COALESCE(v.captures, '{}'::jsonb)) AS c
@@ -664,6 +706,47 @@ BEGIN
     RETURN removed;
 END
 $$;
+-- Erases a household's data from a job for `erasure@1`. The name, the address, the
+-- notes, the captures, the result documents and the photos go; the job, its history,
+-- its digests and its money stay. Answers the digests of the removed photos, whose
+-- files the caller removes after its commit.
+CREATE FUNCTION erase_job(target uuid, at timestamptz) RETURNS SETOF text
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+    gone text[];
+BEGIN
+    UPDATE job SET erased_at = COALESCE(erased_at, at),
+        document = document - 'site' - 'customer',
+        postcode = NULL, street = NULL, house_number = NULL, addition = NULL, town = NULL,
+        customer_name = NULL
+    WHERE id = target;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'no job %', target USING ERRCODE = 'no_data_found';
+    END IF;
+    PERFORM set_config('fieldlink.erasing', target::text, true);
+    UPDATE job_history SET detail = detail - 'reason' - 'note'
+    WHERE job_id = target AND (detail ? 'reason' OR detail ? 'note');
+    UPDATE result SET document = '' WHERE job_id = target AND document <> '';
+    UPDATE objection SET note = NULL WHERE job_id = target AND note IS NOT NULL;
+    UPDATE objection_answer SET text = '' WHERE text <> ''
+        AND objection_id IN (SELECT id FROM line_objection WHERE job_id = target);
+    UPDATE line_objection SET note = NULL WHERE job_id = target AND note IS NOT NULL;
+    UPDATE visit SET note = NULL, outcome_photo = NULL,
+        captures = CASE WHEN captures IS NULL THEN NULL ELSE '{}'::jsonb END
+    WHERE job_id = target;
+    WITH removed AS (
+        DELETE FROM photo p USING visit v
+        WHERE p.visit_id = v.id AND v.job_id = target
+        RETURNING p.digest
+    )
+    SELECT array_agg(DISTINCT digest) INTO gone FROM removed;
+    PERFORM set_config('fieldlink.erasing', '', true);
+    RETURN QUERY SELECT unnest(COALESCE(gone, '{}'::text[]));
+END
+$$;
+REVOKE ALL ON FUNCTION erase_job(uuid, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION erase_job(uuid, timestamptz) TO fieldlink_app;
+
 REVOKE ALL ON FUNCTION purge_deliveries(timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION purge_deliveries(timestamptz) TO fieldlink_app;
 
@@ -671,7 +754,7 @@ GRANT SELECT ON meta TO fieldlink_app;
 GRANT SELECT, INSERT, UPDATE ON clock, mapping, paket, job, mail TO fieldlink_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON arrival, idempotency_key TO fieldlink_app;
 GRANT SELECT, INSERT, DELETE ON offer_link TO fieldlink_app;
-GRANT SELECT, INSERT ON job_history, event, catalog_version, result_contract, result, delivery_attempt TO fieldlink_app;
+GRANT SELECT, INSERT ON erasure, job_history, event, catalog_version, result_contract, result, delivery_attempt TO fieldlink_app;
 GRANT SELECT, INSERT ON framework_version, notice, acceptance, objection, statement,
     statement_line, statement_payment, line_objection, objection_answer TO fieldlink_app;
 -- A link ends and a visit closes by an update; neither is ever deleted.

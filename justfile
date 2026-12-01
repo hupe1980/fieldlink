@@ -146,19 +146,20 @@ catalog:
 receiver-check:
     cargo run -q -p fieldlink -- posting check examples/field-work/receiver-conformance --expect
 
-# 📜 The appointment@1 samples the service writes pass the stack's checker, and the
-#    vendored profile is the stack's; skipped without a sibling checkout
+# 📜 The appointment@1 and erasure@1 samples the service writes pass the stack's
+#    checker, and the vendored profiles are the stack's; skipped without a sibling checkout
 contracts umbrella="../open-utility-stack":
     #!/usr/bin/env bash
     set -euo pipefail
     if [ ! -f "{{umbrella}}/contracts/check.py" ]; then echo "📜 contracts: no {{umbrella}}, skipped"; exit 0; fi
-    for file in profiles/appointment@1.schema.json common/time.schema.json common/reference.schema.json; do
+    for file in profiles/appointment@1.schema.json profiles/erasure@1.schema.json common/time.schema.json common/reference.schema.json; do
         cmp -s "schemas/contracts/$file" "{{umbrella}}/contracts/$file" \
             || { echo "📜 schemas/contracts/$file differs from the stack's copy"; exit 1; }
     done
     for sample in tests/contracts/appointment@1.*.json; do
         uv run -q "{{umbrella}}/contracts/check.py" appointment@1 "$sample"
     done
+    uv run -q "{{umbrella}}/contracts/check.py" 'urn:open-utility-stack:erasure:1#/$defs/Confirmation' tests/contracts/erasure@1.confirmation.json
 
 # 🛡️ Repository guards (pointers, citations, the service's SQL, event types, what
 #    an event may carry, the form of address, the committed OpenAPI document) with

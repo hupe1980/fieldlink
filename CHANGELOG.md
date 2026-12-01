@@ -4,6 +4,28 @@ All notable changes to fieldlink. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0 a minor version may break.
 
+## [0.2.0] — 2026-12-01
+
+### Added
+
+- Erasure: `POST /api/v1/erasures` takes the Open Utility Stack's `erasure@1` from
+  a client system. It finds the household's jobs by reference, serial or asset id,
+  cancels the open ones, and removes the name, the address, notes, captures,
+  photos and result documents. The Gutschriften stay. The answer is the
+  stack's Confirmation (`none-held`, `anonymised` or `retained` with the
+  Gutschriften kept eight years), also sent as `de.fieldlink.erasure.confirmed`.
+  An erased job shows `erased_at`, and its Akte and results answer `410 erased`.
+- `job.cancelled` carries `cancelled_at` and `cancelled_by` of `appointment@1`.
+- The subscription pattern `de.fieldlink.erasure.*`.
+
+### Changed
+
+- English API identifiers, a hard cut: `/api/v1/pakete` → `/api/v1/packages`,
+  `/api/v1/jobs/{id}/akte` → `/api/v1/jobs/{id}/record`, `/api/v1/einsatz` →
+  `/api/v1/field`; the operation ids, tags and the MCP tool `packages` follow,
+  and so do the fields `packages` (an import's result), `noticed` (a job
+  filter) and `record_href`. Screen text and screen addresses stay German.
+
 ## [0.1.0] — 2026-11-30
 
 The first release: from a spreadsheet row or an API request to a sealed weekly
@@ -49,4 +71,5 @@ statement and an Akte anyone can verify offline.
   Einsatz, German first with an English translation.
 - The docs site with the playground and the offline Akte verifier.
 
+[0.2.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.2.0
 [0.1.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.1.0

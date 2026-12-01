@@ -224,7 +224,7 @@ async fn an_objection_returns_the_job_for_rework_and_its_resubmission_has_a_new_
         .with(
             &road.key,
             "GET",
-            &format!("/api/v1/einsatz/jobs/{}", road.job),
+            &format!("/api/v1/field/jobs/{}", road.job),
             None,
         )
         .await
@@ -418,7 +418,7 @@ async fn a_kept_photo_comes_first_and_still_lapses_at_its_date() {
     }
     let mut body = common::submission("1ESY1160131375", &old, &blurred);
     body["captures"]["new-photo"]["kept"] = json!({ "reason": "glare", "note": null });
-    let path = format!("/api/v1/einsatz/visits/{visit}/submit");
+    let path = format!("/api/v1/field/visits/{visit}/submit");
     assert_eq!(
         ctx.with(&road.key, "POST", &path, Some(body)).await.status,
         StatusCode::OK

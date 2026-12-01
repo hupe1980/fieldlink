@@ -377,75 +377,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/einsatz": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Says whose Einsatz this is and how a visit can end. */
-        get: operations["einsatz_home"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/einsatz/catalogs/{version}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Reads the files of a catalogue version one of his jobs is decided under. */
-        get: operations["einsatz_catalog"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/einsatz/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Lists his jobs of a day by building. */
-        get: operations["einsatz_day"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/einsatz/jobs/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Reads one of his jobs with its steps. */
-        get: operations["einsatz_job"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/einsatz/jobs/{id}/visit": {
+    "/api/v1/erasures": {
         parameters: {
             query?: never;
             header?: never;
@@ -454,98 +386,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Begins a visit of one of his jobs. */
-        post: operations["einsatz_visit_start"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/einsatz/serials": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Lists the serials of his open assigned jobs, for matching a scan. */
-        get: operations["einsatz_serials"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/einsatz/visits/{id}/abandon": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Takes a begun visit back; it counts nothing. */
-        post: operations["einsatz_abandon"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/einsatz/visits/{id}/outcome": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ends a visit without the work, with an outcome. */
-        post: operations["einsatz_outcome"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/einsatz/visits/{id}/photos/{photo}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Reads a photo of his open visit. */
-        get: operations["einsatz_photo"];
-        /**
-         * Takes a photo in: checks, strips and measures it, and says whether it is sharp.
-         * @description The body is the JPEG. Its metadata is removed before it is stored; the digest in the
-         *     answer is that of the stored bytes.
-         */
-        put: operations["einsatz_photo_upload"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/einsatz/visits/{id}/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Submits a visit's evidence. The service decides again whether it is complete. */
-        post: operations["einsatz_submit"];
+        /** Receives an `erasure@1` and erases the household's data from the jobs it names. */
+        post: operations["erasure_receive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -563,6 +405,181 @@ export interface paths {
         get: operations["events"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Says whose Einsatz this is and how a visit can end. */
+        get: operations["field_home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field/catalogs/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reads the files of a catalogue version one of his jobs is decided under. */
+        get: operations["field_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists his jobs of a day by building. */
+        get: operations["field_day"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reads one of his jobs with its steps. */
+        get: operations["field_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field/jobs/{id}/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begins a visit of one of his jobs. */
+        post: operations["field_visit_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field/serials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the serials of his open assigned jobs, for matching a scan. */
+        get: operations["field_serials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field/visits/{id}/abandon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes a begun visit back; it counts nothing. */
+        post: operations["field_abandon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field/visits/{id}/outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ends a visit without the work, with an outcome. */
+        post: operations["field_outcome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field/visits/{id}/photos/{photo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reads a photo of his open visit. */
+        get: operations["field_photo"];
+        /**
+         * Takes a photo in: checks, strips and measures it, and says whether it is sharp.
+         * @description The body is the JPEG. Its metadata is removed before it is stored; the digest in the
+         *     answer is that of the stored bytes.
+         */
+        put: operations["field_photo_upload"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/field/visits/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submits a visit's evidence. The service decides again whether it is complete. */
+        post: operations["field_submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -654,23 +671,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/firm/jobs/{id}/akte": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Reads the Akte of one of the firm's jobs, without the marks. */
-        get: operations["firm_job_akte"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/firm/jobs/{id}/photos/{digest}": {
         parameters: {
             query?: never;
@@ -680,6 +680,23 @@ export interface paths {
         };
         /** Reads a photo of a visit to one of the firm's jobs. */
         get: operations["firm_job_photo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/firm/jobs/{id}/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reads the Akte of one of the firm's jobs, without the marks. */
+        get: operations["firm_job_record"];
         put?: never;
         post?: never;
         delete?: never;
@@ -901,40 +918,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/jobs/{id}/akte": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Reads a job's Akte: the three answers with their evidence and the marks. */
-        get: operations["job_akte"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/jobs/{id}/akte/bundle": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Downloads a job's Akte as one signed file. */
-        get: operations["job_akte_bundle"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/jobs/{id}/cancel": {
         parameters: {
             query?: never;
@@ -978,6 +961,40 @@ export interface paths {
         };
         /** Reads a photo of a job's visits. */
         get: operations["job_photo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{id}/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reads a job's Akte: the three answers with their evidence and the marks. */
+        get: operations["job_record"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{id}/record/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Downloads a job's Akte as one signed file. */
+        get: operations["job_record_bundle"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1105,7 +1122,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/pakete": {
+    "/api/v1/packages": {
         parameters: {
             query?: never;
             header?: never;
@@ -1113,7 +1130,7 @@ export interface paths {
             cookie?: never;
         };
         /** Lists Pakete. */
-        get: operations["pakete_list"];
+        get: operations["packages_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1122,7 +1139,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/pakete/{id}": {
+    "/api/v1/packages/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1130,7 +1147,7 @@ export interface paths {
             cookie?: never;
         };
         /** Reads a Paket with „Darf die Firma?" for its last due day and with its history. */
-        get: operations["paket_read"];
+        get: operations["package_read"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1139,7 +1156,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/pakete/{id}/call-off": {
+    "/api/v1/packages/{id}/call-off": {
         parameters: {
             query?: never;
             header?: never;
@@ -1152,7 +1169,7 @@ export interface paths {
          * Calls a Paket off to its firm: decides eligibility, sets the answer deadline,
          *     makes the answer link and writes the offer e-mail, all or nothing.
          */
-        post: operations["paket_call_off"];
+        post: operations["package_call_off"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1836,7 +1853,7 @@ export interface components {
             /** @description Whether nothing was stored. */
             dry_run: boolean;
             /** @description The Pakete a commit proposed. */
-            pakete?: components["schemas"]["Paket"][];
+            packages?: components["schemas"]["Paket"][];
             /** @description Only what is not ready or created, at most 500. */
             rows: components["schemas"]["RowResult"][];
             /** @description The counts. */
@@ -1896,7 +1913,7 @@ export interface components {
             /** @description The fields that still need a column. */
             missing_required: components["schemas"]["Field"][];
             /** @description The Pakete of the import as they are now, once committed. */
-            pakete?: components["schemas"]["Paket"][];
+            packages?: components["schemas"]["Paket"][];
             /** @description The rows below the header. */
             rows: number;
             /** @description Where it came from. */
@@ -2321,7 +2338,7 @@ export interface components {
             attempts_allowed: number;
             /**
              * @description The catalogue version the job is decided under; `GET
-             *     /api/v1/einsatz/catalogs/{version}` gives its files.
+             *     /api/v1/field/catalogs/{version}` gives its files.
              */
             catalog_version: string;
             /** @description The customer's name. */
@@ -2479,6 +2496,47 @@ export interface components {
          * @enum {string}
          */
         Entered: "scanned" | "typed";
+        /** @description `erasure@1#/$defs/Confirmation`: what fieldlink did with the household's data. */
+        ErasureConfirmation: {
+            /** @description `fieldlink`. */
+            consumer: string;
+            /** @description When, RFC 3339 in UTC. */
+            done_at: string;
+            /** @description The erasure's `CloudEvent` `id`. */
+            erasure: string;
+            /** @description `none-held`, `anonymised` or `retained`. */
+            outcome: string;
+            /** @description `erasure@1`. */
+            profile: string;
+            /** @description With `retained`: the Gutschriften kept. */
+            retained?: components["schemas"]["ErasureRetained"][];
+            /** @description The erasure's `subject`, as sent. */
+            subject: unknown;
+        };
+        /** @description An `erasure@1` `CloudEvent` in structured mode; other attributes are allowed. */
+        ErasureEvent: {
+            /** @description The `erasure@1` document. */
+            data: unknown;
+            /** @description `urn:open-utility-stack:erasure:1`. */
+            dataschema: string;
+            /** @description The event's id; with `source`, it names the erasure in the Confirmation. */
+            id: string;
+            /** @description The sending deployment. */
+            source: string;
+            /** @description `1.0`. */
+            specversion: string;
+            /** @description The sender's type; not read. */
+            type: string;
+        };
+        /** @description What was kept, by which norm, until when. */
+        ErasureRetained: {
+            /** @description The norm. */
+            basis: string;
+            /** @description `invoices`: the Gutschriften with the job's reference. */
+            category: string;
+            /** @description The last day, `YYYY-MM-DD`. */
+            until: string;
+        };
         /**
          * @description A recorded change as a CloudEvents 1.0 envelope in structured-mode JSON. Route on
          *     `dataschema`; correlate on `data.client_reference`.
@@ -3010,6 +3068,11 @@ export interface components {
             customer_name: string | null;
             /** @description The moment by which the work must be done, as the document states it. */
             due: string;
+            /**
+             * @description When an `erasure@1` took the household's data: name and address are then
+             *     empty, and the Akte and the result documents answer `erased`.
+             */
+            erased_at: string | null;
             /**
              * Format: int32
              * @description How many visits ended with an outcome instead of the work.
@@ -3754,8 +3817,6 @@ export interface components {
         };
         /** @description What `play` did. */
         PlayReport: {
-            /** @description The address of its Akte. */
-            akte_href: string | null;
             /**
              * Format: uuid
              * @description The job of the road.
@@ -3763,6 +3824,8 @@ export interface components {
             job_id: string | null;
             /** @description The state reached. */
             reached: string;
+            /** @description The address of its Akte. */
+            record_href: string | null;
             /** @description Its reference. */
             reference: string | null;
             /** @description Its statement. */
@@ -5261,7 +5324,77 @@ export interface operations {
             };
         };
     };
-    einsatz_home: {
+    erasure_receive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The CloudEvent, structured mode, at most 64 KiB, with `dataschema` `urn:open-utility-stack:erasure:1`. */
+        requestBody: {
+            content: {
+                "application/cloudevents+json": components["schemas"]["ErasureEvent"];
+            };
+        };
+        responses: {
+            /** @description The Confirmation: `none-held`, `anonymised`, or `retained` with the Gutschriften kept. The same `source` and `id` again answers the same. `invalid-input` for an event the profile refuses; `limit` beyond 64 KiB or 100 references; `conflict` for a used `source` and `id` with another body or from another caller. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureConfirmation"];
+                };
+            };
+            /** @description A refusal. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    events: {
+        parameters: {
+            query?: {
+                /** @description Only events after this position: the `next` of the page before; 0 or absent reads from the start. */
+                after?: number;
+                /** @description Entries per page: 100 unless stated, at most 500. */
+                limit?: number;
+                /** @description Only the events of this subject, matched exactly: a job's or a Paket's id. */
+                subject?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of CloudEvents envelopes in the order they were recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventList"];
+                };
+            };
+            /** @description A refusal. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    field_home: {
         parameters: {
             query?: never;
             header?: never;
@@ -5290,7 +5423,7 @@ export interface operations {
             };
         };
     };
-    einsatz_catalog: {
+    field_catalog: {
         parameters: {
             query?: never;
             header?: never;
@@ -5322,7 +5455,7 @@ export interface operations {
             };
         };
     };
-    einsatz_day: {
+    field_day: {
         parameters: {
             query?: {
                 /** @description The day, `YYYY-MM-DD`; today in Europe/Berlin unless stated. */
@@ -5354,7 +5487,7 @@ export interface operations {
             };
         };
     };
-    einsatz_job: {
+    field_job: {
         parameters: {
             query?: never;
             header?: never;
@@ -5386,7 +5519,7 @@ export interface operations {
             };
         };
     };
-    einsatz_visit_start: {
+    field_visit_start: {
         parameters: {
             query?: never;
             header?: never;
@@ -5431,7 +5564,7 @@ export interface operations {
             };
         };
     };
-    einsatz_serials: {
+    field_serials: {
         parameters: {
             query?: never;
             header?: never;
@@ -5460,7 +5593,7 @@ export interface operations {
             };
         };
     };
-    einsatz_abandon: {
+    field_abandon: {
         parameters: {
             query?: never;
             header?: never;
@@ -5496,7 +5629,7 @@ export interface operations {
             };
         };
     };
-    einsatz_outcome: {
+    field_outcome: {
         parameters: {
             query?: never;
             header?: never;
@@ -5532,7 +5665,7 @@ export interface operations {
             };
         };
     };
-    einsatz_photo: {
+    field_photo: {
         parameters: {
             query?: {
                 /**
@@ -5572,7 +5705,7 @@ export interface operations {
             };
         };
     };
-    einsatz_photo_upload: {
+    field_photo_upload: {
         parameters: {
             query?: never;
             header?: never;
@@ -5611,7 +5744,7 @@ export interface operations {
             };
         };
     };
-    einsatz_submit: {
+    field_submit: {
         parameters: {
             query?: never;
             header?: never;
@@ -5634,42 +5767,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitEnded"];
-                };
-            };
-            /** @description A refusal. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    events: {
-        parameters: {
-            query?: {
-                /** @description Only events after this position: the `next` of the page before; 0 or absent reads from the start. */
-                after?: number;
-                /** @description Entries per page: 100 unless stated, at most 500. */
-                limit?: number;
-                /** @description Only the events of this subject, matched exactly: a job's or a Paket's id. */
-                subject?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description A page of CloudEvents envelopes in the order they were recorded. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventList"];
                 };
             };
             /** @description A refusal. */
@@ -5856,38 +5953,6 @@ export interface operations {
             };
         };
     };
-    firm_job_akte: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The job. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The Akte without marks; another firm's job answers as unknown. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Akte"];
-                };
-            };
-            /** @description A refusal. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     firm_job_photo: {
         parameters: {
             query?: {
@@ -5915,6 +5980,38 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": components["schemas"]["Jpeg"];
+                };
+            };
+            /** @description A refusal. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    firm_job_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Akte without marks; another firm's job answers as unknown. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Akte"];
                 };
             };
             /** @description A refusal. */
@@ -6273,7 +6370,7 @@ export interface operations {
                 /** @description Only the job of this reference, matched exactly. */
                 reference?: string;
                 /** @description `true`: only jobs with a notice, ordered by their latest notice, newest first. */
-                akte?: boolean;
+                noticed?: boolean;
                 /** @description The `next_cursor` of the page before. */
                 cursor?: string;
                 /** @description Entries per page: 100 unless stated, at most 500. */
@@ -6412,70 +6509,6 @@ export interface operations {
             };
         };
     };
-    job_akte: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The job. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The Akte. A job with neither a submission nor a failed visit: `not-found` with „Für diesen Auftrag gibt es noch keine Akte." */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Akte"];
-                };
-            };
-            /** @description A refusal. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    job_akte_bundle: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The job. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description A ZIP of stored entries: the manifest, its Ed25519 signature, the Akte as data and as a page, the results, the photos of the latest submission and of failed visits, and the statement line. Made on request and never stored; `Cache-Control: no-store`. `limit` above 64 MB; `unavailable` with `Retry-After: 5` beyond two exports at a time of one credential or of one credential kind. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/zip": number[];
-                };
-            };
-            /** @description A refusal. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     job_cancel: {
         parameters: {
             query?: never;
@@ -6583,6 +6616,70 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": components["schemas"]["Jpeg"];
+                };
+            };
+            /** @description A refusal. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    job_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Akte. A job with neither a submission nor a failed visit: `not-found` with „Für diesen Auftrag gibt es noch keine Akte." */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Akte"];
+                };
+            };
+            /** @description A refusal. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    job_record_bundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A ZIP of stored entries: the manifest, its Ed25519 signature, the Akte as data and as a page, the results, the photos of the latest submission and of failed visits, and the statement line. Made on request and never stored; `Cache-Control: no-store`. `limit` above 64 MB; `unavailable` with `Retry-After: 5` beyond two exports at a time of one credential or of one credential kind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
                 };
             };
             /** @description A refusal. */
@@ -6854,7 +6951,7 @@ export interface operations {
             };
         };
     };
-    pakete_list: {
+    packages_list: {
         parameters: {
             query?: {
                 /** @description Only Pakete in this state. */
@@ -6886,7 +6983,7 @@ export interface operations {
             };
         };
     };
-    paket_read: {
+    package_read: {
         parameters: {
             query?: never;
             header?: never;
@@ -6918,7 +7015,7 @@ export interface operations {
             };
         };
     };
-    paket_call_off: {
+    package_call_off: {
         parameters: {
             query?: never;
             header?: {

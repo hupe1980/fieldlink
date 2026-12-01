@@ -35,6 +35,8 @@ pub enum ProblemCode {
     AlreadyStarted,
     /// A subscription's address that is not allowed; `faults` say why.
     AddressRefused,
+    /// The household's data was erased.
+    Erased,
     /// The service cannot answer yet.
     Unavailable,
     /// A fault of the service.
@@ -43,7 +45,7 @@ pub enum ProblemCode {
 
 impl ProblemCode {
     /// Every code.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Unauthorised,
         Self::Forbidden,
         Self::NotFound,
@@ -57,6 +59,7 @@ impl ProblemCode {
         Self::NotComplete,
         Self::AlreadyStarted,
         Self::AddressRefused,
+        Self::Erased,
         Self::Unavailable,
         Self::Internal,
     ];
@@ -77,6 +80,7 @@ impl ProblemCode {
             Self::NotComplete => "not-complete",
             Self::AlreadyStarted => "already-started",
             Self::AddressRefused => "address-refused",
+            Self::Erased => "erased",
             Self::Unavailable => "unavailable",
             Self::Internal => "internal",
         }
@@ -97,6 +101,7 @@ impl ProblemCode {
                 StatusCode::CONFLICT
             }
             Self::UnsupportedFile => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::Erased => StatusCode::GONE,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -118,6 +123,7 @@ impl ProblemCode {
             Self::NotComplete => "Noch nicht fertig",
             Self::AlreadyStarted => "Besuch läuft",
             Self::AddressRefused => "Adresse nicht erlaubt",
+            Self::Erased => "Gelöscht",
             Self::Unavailable => "Nicht bereit",
             Self::Internal => "Interner Fehler",
         }

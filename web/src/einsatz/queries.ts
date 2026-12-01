@@ -30,39 +30,39 @@ function useRead<T>(key: string | null, load: () => Promise<T>): Resource<T> {
 export const useHome = () =>
   useRead(
     "einsatz:home",
-    useCallback(() => answered(call(api.GET("/api/v1/einsatz"))), []),
+    useCallback(() => answered(call(api.GET("/api/v1/field"))), []),
   );
 
 export const useDay = (day: string | null) =>
   useRead(
     day ? `einsatz:day:${day}` : null,
-    useCallback(() => answered(call(api.GET("/api/v1/einsatz/jobs", { params: { query: day ? { day } : {} } })).then((read) => read as Day)), [day]),
+    useCallback(() => answered(call(api.GET("/api/v1/field/jobs", { params: { query: day ? { day } : {} } })).then((read) => read as Day)), [day]),
   );
 
 export const useSerials = (wanted: boolean) =>
   useRead(
     wanted ? "einsatz:serials" : null,
-    useCallback(() => answered(call(api.GET("/api/v1/einsatz/serials"))), []),
+    useCallback(() => answered(call(api.GET("/api/v1/field/serials"))), []),
   );
 
 export const useJob = (id: string) =>
   useRead(
     jobKey(id),
-    useCallback(() => answered(call(api.GET("/api/v1/einsatz/jobs/{id}", { params: { path: { id } } })).then((read) => read as JobDetail)), [id]),
+    useCallback(() => answered(call(api.GET("/api/v1/field/jobs/{id}", { params: { path: { id } } })).then((read) => read as JobDetail)), [id]),
   );
 
 /** The catalogue sources of a version. A version never changes, so it is read once. */
 export const useCatalog = (version: string | null) =>
   useRead(
     version ? `catalog:${version}` : null,
-    useCallback(() => answered(call(api.GET("/api/v1/einsatz/catalogs/{version}", { params: { path: { version: version ?? "" } } }))), [version]),
+    useCallback(() => answered(call(api.GET("/api/v1/field/catalogs/{version}", { params: { path: { version: version ?? "" } } }))), [version]),
   );
 
 /** Everything that lists jobs is outdated: a visit began or ended. */
 const jobsChanged = () => invalidate("einsatz:");
 
 export async function startVisit(job: string): Promise<Schemas["Visit"]> {
-  const visit = await answered(call(api.POST("/api/v1/einsatz/jobs/{id}/visit", { params: { path: { id: job } }, body: {} })));
+  const visit = await answered(call(api.POST("/api/v1/field/jobs/{id}/visit", { params: { path: { id: job } }, body: {} })));
   jobsChanged();
   return visit;
 }
@@ -71,7 +71,7 @@ export async function startVisit(job: string): Promise<Schemas["Visit"]> {
 export async function uploadPhoto(job: string, visit: string, capture: string, picture: Blob): Promise<Photo> {
   const photo = await answered(
     call(
-      api.PUT("/api/v1/einsatz/visits/{id}/photos/{photo}", {
+      api.PUT("/api/v1/field/visits/{id}/photos/{photo}", {
         params: { path: { id: visit, photo: capture } },
         // The generated client types a binary body as text; the bytes go out as they are.
         body: picture as unknown as string,
@@ -87,7 +87,7 @@ export async function uploadPhoto(job: string, visit: string, capture: string, p
 
 /** A photo of the open visit, fetched with the link's key; `small` asks for the service's 480-pixel picture. */
 export const photoBytes = (visit: string, digest: string, small = false): Promise<Blob> =>
-  call(api.GET("/api/v1/einsatz/visits/{id}/photos/{photo}", { params: { path: { id: visit, photo: digest }, query: small ? { w: 480 } : {} }, parseAs: "blob" })) as unknown as Promise<Blob>;
+  call(api.GET("/api/v1/field/visits/{id}/photos/{photo}", { params: { path: { id: visit, photo: digest }, query: small ? { w: 480 } : {} }, parseAs: "blob" })) as unknown as Promise<Blob>;
 
 const ENDED = "fieldlink.ended.";
 /** What the service said when a visit ended, kept for this tab: the finished screen survives a reload. */
@@ -109,18 +109,18 @@ function remember(job: string, ended: Ended) {
 }
 
 export async function submitVisit(job: string, visit: string, body: Schemas["SubmitVisit"]): Promise<Ended> {
-  const ended = await answered(call(api.POST("/api/v1/einsatz/visits/{id}/submit", { params: { path: { id: visit } }, body })));
+  const ended = await answered(call(api.POST("/api/v1/field/visits/{id}/submit", { params: { path: { id: visit } }, body })));
   remember(job, ended);
   return ended;
 }
 
 export async function endVisit(job: string, visit: string, body: Schemas["OutcomeInput"]): Promise<Ended> {
-  const ended = await answered(call(api.POST("/api/v1/einsatz/visits/{id}/outcome", { params: { path: { id: visit } }, body })));
+  const ended = await answered(call(api.POST("/api/v1/field/visits/{id}/outcome", { params: { path: { id: visit } }, body })));
   remember(job, ended);
   return ended;
 }
 
 export async function abandonVisit(visit: string): Promise<void> {
-  await answered(call(api.POST("/api/v1/einsatz/visits/{id}/abandon", { params: { path: { id: visit } }, body: {} })));
+  await answered(call(api.POST("/api/v1/field/visits/{id}/abandon", { params: { path: { id: visit } }, body: {} })));
   jobsChanged();
 }

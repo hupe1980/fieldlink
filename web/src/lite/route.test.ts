@@ -24,7 +24,7 @@ describe("the path matcher", () => {
 describe("the light client", () => {
   it("fills the path and leaves absent query parameters out", () => {
     expect(address("/api/v1/jobs/{id}/photos/{digest}", { path: { id: "a b", digest: "sha256:ff" } })).toBe("/api/v1/jobs/a%20b/photos/sha256%3Aff");
-    expect(address("/api/v1/einsatz/jobs", { query: { day: "2026-11-24", cursor: undefined, limit: null } })).toBe("/api/v1/einsatz/jobs?day=2026-11-24");
+    expect(address("/api/v1/field/jobs", { query: { day: "2026-11-24", cursor: undefined, limit: null } })).toBe("/api/v1/field/jobs?day=2026-11-24");
   });
   it("sends the credential as a bearer token, never in the address, and reports a 401", async () => {
     const seen: Request[] = [];

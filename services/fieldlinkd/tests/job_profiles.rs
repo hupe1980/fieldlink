@@ -24,7 +24,7 @@ async fn submit(ctx: &Ctx, key: &str, visit: Uuid, captures: Value) -> common::A
     ctx.with(
         key,
         "POST",
-        &format!("/api/v1/einsatz/visits/{visit}/submit"),
+        &format!("/api/v1/field/visits/{visit}/submit"),
         Some(json!({"captures": captures})),
     )
     .await
@@ -69,7 +69,7 @@ async fn check_receipt(
         .with(
             common::COORDINATOR,
             "GET",
-            &format!("/api/v1/jobs/{job}/akte/bundle"),
+            &format!("/api/v1/jobs/{job}/record/bundle"),
             None,
         )
         .await;
@@ -150,7 +150,7 @@ async fn mixed_jobs_pin_their_fields_and_replay_each_visit() {
             json!({"documents":[meter,repair,commissioning,failed_repair,failed_commissioning]}),
         )
         .await;
-    for paket in intake["pakete"].as_array().unwrap() {
+    for paket in intake["packages"].as_array().unwrap() {
         ctx.take(paket["id"].as_str().unwrap()).await;
     }
     let repair = ctx.job_of("W-001").await;
@@ -278,7 +278,7 @@ async fn mixed_jobs_pin_their_fields_and_replay_each_visit() {
     );
     for (job, shape) in [(rf, "repair.v1"), (hf, "commissioning.v1")] {
         let visit = ctx.start(&key, job).await;
-        let path = format!("/api/v1/einsatz/visits/{visit}/outcome");
+        let path = format!("/api/v1/field/visits/{visit}/outcome");
         let invalid = ctx
             .with(
                 &key,
@@ -349,7 +349,8 @@ async fn a_catalogue_authored_inspection_releases_only_selected_observations() {
             json!({"documents":[fixture("site-inspection.json")]}),
         )
         .await;
-    ctx.take(intake["pakete"][0]["id"].as_str().unwrap()).await;
+    ctx.take(intake["packages"][0]["id"].as_str().unwrap())
+        .await;
     let job = ctx.job_of("I-001").await;
     let (key, monteur, _) = ctx.monteur_key(FIRM, "jonas-keller").await;
     ctx.assign(monteur, &[job], FIELD_DAY).await;

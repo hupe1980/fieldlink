@@ -15,7 +15,7 @@ mistake and is taken back.
 
 ## Starting
 
-`POST /api/v1/einsatz/jobs/{id}/visit` begins a visit of a job that is placed and
+`POST /api/v1/field/jobs/{id}/visit` begins a visit of a job that is placed and
 assigned to the Monteur. The service checks „Darf er?“ for the firm and the
 person **today**, under the catalogue version the job was created with, and
 refuses with `not-eligible` and the
@@ -33,7 +33,7 @@ firm's entry no longer holds has no key any more.
 
 ## A visit that is done
 
-`POST /api/v1/einsatz/visits/{id}/submit` sends what was recorded, by capture:
+`POST /api/v1/field/visits/{id}/submit` sends what was recorded, by capture:
 a scan as it was read, the reading of each register as a decimal string with a
 dot, a photo by the digest its upload answered with, a choice by its option.
 
@@ -61,7 +61,7 @@ retakes, are deleted.
 
 ## A visit that cannot be done
 
-`POST /api/v1/einsatz/visits/{id}/outcome` ends the visit with an **outcome** and,
+`POST /api/v1/field/visits/{id}/outcome` ends the visit with an **outcome** and,
 where the outcome has reasons, one of them. The reason decides who is
 **responsible**; the Monteur cannot choose that.
 
@@ -78,7 +78,7 @@ A note of at most 500 characters is optional and required for `other`. The photo
 is one uploaded to this visit under the name `outcome`. Faults name `/outcome`,
 `/reason`, `/note` or `/photo`.
 
-`GET /api/v1/einsatz` returns this table with its German labels, so a screen
+`GET /api/v1/field` returns this table with its German labels, so a screen
 never carries a copy of it.
 
 ## Attempts
@@ -102,7 +102,7 @@ and what happens next is a person's decision.
 
 ## Taking a visit back
 
-`POST /api/v1/einsatz/visits/{id}/abandon` („Doch nicht begonnen“) closes a visit
+`POST /api/v1/field/visits/{id}/abandon` („Doch nicht begonnen“) closes a visit
 that was begun by mistake. It counts nothing: the job is as it was, the visit's
 photos are deleted, and the job's history notes it.
 
