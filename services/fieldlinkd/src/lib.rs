@@ -1,7 +1,7 @@
 //! # fieldlinkd
 //!
 //! The fieldlink daemon. Jobs arrive by REST or as a spreadsheet, fall into lots,
-//! form Pakete, are called off to a firm by e-mail and taken from a link.
+//! form packages, are called off to a firm by e-mail and taken from a link.
 //!
 //! [`start`] reads the directories and the database and gives the [`AppState`];
 //! [`router`] is the whole interface; [`openapi`] is the document it is described by.
@@ -9,15 +9,15 @@
 #![forbid(unsafe_code)]
 
 pub mod acceptance;
-pub mod akte;
 pub mod api;
 pub mod appointment;
 pub mod arrivals;
 pub mod assets;
 pub mod delivery;
 pub mod dev;
-pub mod einsatz;
+pub mod disputes;
 pub mod erasures;
+pub mod field;
 pub mod firm;
 pub mod inbox;
 pub mod jobs;
@@ -26,10 +26,11 @@ pub mod load;
 pub mod mail;
 pub mod mcp;
 pub mod offers;
-pub mod pakete;
+pub mod packages;
 pub mod passes;
 pub mod photos;
 pub mod play;
+pub mod record;
 pub mod results;
 pub mod seed;
 mod site_authority;
@@ -49,9 +50,7 @@ use axum::{Json, Router};
 use fieldlink_core::limits::MAX_UPLOAD_BYTES;
 use fieldlink_service::auth::{AuthState, authenticate, digest, hex};
 use fieldlink_service::idempotency::{self, IdempotencyState};
-use fieldlink_service::{
-    Clock, Config, Problem, Role, blobs, db, health, outbound, signing, telemetry,
-};
+use fieldlink_service::{Clock, Config, Problem, Role, blobs, db, outbound, signing, telemetry};
 use sha2::Digest as _;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -279,7 +278,7 @@ fn keys(
     let development = config.is_development();
     let refused = |path: &std::path::Path, fault: signing::KeyFault| {
         StartError(format!(
-            "configuration: `akte.signing_key_file` {}: {}",
+            "configuration: `record.signing_key_file` {}: {}",
             path.display(),
             fault.reason()
         ))
@@ -296,7 +295,7 @@ fn keys(
         None if development => fieldlink_core::keys::Signing::development(),
         None => {
             return Err(StartError(
-                "configuration: `akte.signing_key_file` is missing".to_owned(),
+                "configuration: `record.signing_key_file` is missing".to_owned(),
             ));
         }
     };
@@ -306,7 +305,7 @@ fn keys(
         .or(development.then_some(fieldlink_core::keys::DEVELOPMENT_VALID_FROM))
         .and_then(|day| fieldlink_core::Date::parse(day).ok())
         .ok_or_else(|| {
-            StartError("configuration: `akte.signing_key_valid_from` is missing".to_owned())
+            StartError("configuration: `record.signing_key_valid_from` is missing".to_owned())
         })?;
     let samples = loaded
         .directory
@@ -330,34 +329,18 @@ fn keys(
     Ok((signer, valid_from, sample_key))
 }
 
-// ── The probes and the document ──────────────────────────────────────────────
+// ── The operations listener and the document ─────────────────────────────────
 
-/// Says that the process runs.
-#[utoipa::path(
-    get, path = "/health/live", operation_id = "health_live", tag = "service",
-    responses((status = 200, description = "The process runs.", body = api::Health))
-)]
-async fn live() -> Json<serde_json::Value> {
-    health::live()
-}
-
-/// Says that the process reaches its database.
-#[utoipa::path(
-    get, path = "/health/ready", operation_id = "health_ready", tag = "service",
-    responses(
-        (status = 200, description = "Ready.", body = api::Health),
-        (status = 503, description = "`unavailable`: the database cannot be reached.", body = api::Problem, content_type = "application/problem+json"),
-    )
-)]
-async fn ready(State(state): State<AppState>) -> Response {
-    health::ready(State(state.pool.clone())).await
+/// The operations listener: `/livez`, `/readyz`, `/metrics` with the delivery backlog.
+pub fn ops_router(state: &AppState) -> Router {
+    fieldlink_service::ops::router(state.pool.clone(), &[delivery::BACKLOG])
 }
 
 /// Serves this document.
 #[utoipa::path(
     get, path = "/openapi.json", operation_id = "openapi", tag = "service",
     responses(
-        (status = 200, description = "The OpenAPI 3.1 document of this interface. Outside development mode it needs a credential, as everything but the probes does.", body = Object),
+        (status = 200, description = "The OpenAPI 3.1 document of this interface. Outside development mode it needs a credential.", body = Object),
         (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
     ),
     security((), ("bearer" = []))
@@ -367,7 +350,7 @@ async fn document() -> Json<OpenApi> {
 }
 
 const DESCRIPTION: &str = "\
-The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form Pakete, \
+The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form packages, \
 are called off to a firm and answered from a link.
 
 **Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path \
@@ -378,8 +361,10 @@ for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteu
 the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended \
 token of any kind is answered with one and the same `401`; a valid token on a route of \
 another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. \
-The routes under `/api/v1/offers/{key}` need no token: the key of the link is the \
-capability. `/health/*` needs nothing.
+Where the operator configures `[operator] header`, a coordinator request also carries the \
+sign-in proxy's header naming the person, else it is refused with `401`; events name the \
+person by that id only. The routes under `/api/v1/offers/{key}` need no token: the key of \
+the link is the capability. Probes and metrics are on the operations listener, not on this port.
 
 **Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, \
 a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act \
@@ -422,6 +407,8 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(jobs::read))
         .routes(routes!(jobs::why))
         .routes(routes!(jobs::cancel))
+        .routes(routes!(disputes::dispute))
+        .routes(routes!(disputes::resolution))
         .routes(routes!(jobs::event_list))
         // The whole request, whatever its parts are called.
         .routes(
@@ -433,9 +420,9 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(arrivals::commit))
         .routes(routes!(arrivals::errors))
         .routes(routes!(erasures::receive))
-        .routes(routes!(pakete::list))
-        .routes(routes!(pakete::read))
-        .routes(routes!(pakete::call_off))
+        .routes(routes!(packages::list))
+        .routes(routes!(packages::read))
+        .routes(routes!(packages::call_off))
         .routes(routes!(inbox::inbox))
         .routes(routes!(results::job_result))
         .routes(routes!(results::job_result_of_visit))
@@ -454,9 +441,9 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(statements::firm_statement))
         .routes(routes!(statements::firm_statement_lines))
         .routes(routes!(statements::firm_statement_objection))
-        .routes(routes!(akte::job_record))
-        .routes(routes!(akte::job_record_bundle))
-        .routes(routes!(akte::firm_job_record))
+        .routes(routes!(record::job_record))
+        .routes(routes!(record::job_record_bundle))
+        .routes(routes!(record::firm_job_record))
         .routes(routes!(photos::job_photo))
         .routes(routes!(jobs::job_flag_seen))
         .routes(routes!(firm::firm_link_send))
@@ -489,11 +476,11 @@ fn protected() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(firm::firm_assign))
         .routes(routes!(firm::firm_unassign))
-        .routes(routes!(einsatz::field_home))
-        .routes(routes!(einsatz::field_day))
-        .routes(routes!(einsatz::field_serials))
-        .routes(routes!(einsatz::field_job))
-        .routes(routes!(einsatz::field_catalog))
+        .routes(routes!(field::field_home))
+        .routes(routes!(field::field_day))
+        .routes(routes!(field::field_serials))
+        .routes(routes!(field::field_job))
+        .routes(routes!(field::field_catalog))
         .routes(routes!(visits::field_visit_start))
         .routes(routes!(photos::field_photo_upload, photos::field_photo))
         .routes(routes!(visits::field_submit))
@@ -501,11 +488,9 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(visits::field_abandon))
 }
 
-/// The routes that need none: the probes, and the offers, whose key is the capability.
+/// The routes that need none: the offers, whose key is the capability.
 fn open() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(live))
-        .routes(routes!(ready))
         .routes(routes!(offers::read))
         .routes(routes!(offers::take))
         .routes(routes!(offers::decline))
@@ -641,6 +626,7 @@ pub fn router(state: AppState) -> Router {
         refuse_plain: !development_mode,
         links: Some(std::sync::Arc::new(state::Links(state.clone()))),
         machines: state.config.machines.clone(),
+        operator: state.config.operator.clone(),
     };
     let idempotent = IdempotencyState {
         pool: state.pool.clone(),

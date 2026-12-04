@@ -2,8 +2,13 @@
 //! transaction of the change they record, and the `CloudEvents` 1.0 envelope they
 //! are read back in.
 
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Row as _};
+
+use crate::auth::Actor;
+use crate::problem::Problem;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -38,6 +43,49 @@ pub const SPEC_VERSION: &str = "1.0";
 /// The content type of `data`.
 pub const DATA_CONTENT_TYPE: &str = "application/json";
 
+/// What caused a change: who, the chain it belongs to, and the event it answers.
+/// Every append and every history row takes one, so none goes unattributed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Command {
+    /// The chain: one id for every event one command caused.
+    pub correlation: Uuid,
+    /// The `id` of the received event that caused it.
+    pub causation: Option<String>,
+    /// Who acted.
+    pub actor: Actor,
+}
+
+impl Command {
+    /// A command of `actor`, the start of a chain.
+    pub fn new(actor: Actor) -> Self {
+        Self {
+            correlation: Uuid::now_v7(),
+            causation: None,
+            actor,
+        }
+    }
+
+    /// A command of the service's own clock.
+    pub fn pass() -> Self {
+        Self::new(Actor::Pass)
+    }
+
+    /// The same command, caused by the received event `id`.
+    #[must_use]
+    pub fn caused_by(mut self, id: &str) -> Self {
+        self.causation = Some(id.to_owned());
+        self
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Command {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Problem> {
+        Actor::from_request_parts(parts, state).await.map(Self::new)
+    }
+}
+
 /// An event to append.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewEvent {
@@ -66,6 +114,14 @@ pub struct StoredEvent {
     pub subject: String,
     /// When it happened.
     pub time: OffsetDateTime,
+    /// The chain it belongs to.
+    pub correlation: Uuid,
+    /// The received event that caused it.
+    pub causation: Option<String>,
+    /// `CloudEvents` `authtype`.
+    pub authtype: String,
+    /// `CloudEvents` `authid`.
+    pub authid: Option<String>,
     /// The job, for a job event.
     pub job_id: Option<Uuid>,
     /// The position among the job's events, from 1.
@@ -77,8 +133,8 @@ pub struct StoredEvent {
 impl StoredEvent {
     /// The event as `CloudEvents` 1.0 structured-mode JSON. The time is the stored
     /// one, which came from the service's clock; nothing here reads a clock. Schema
-    /// and classification come from the catalogue; an event about a job carries its
-    /// count as `sequence` (a string) and the client's reference as `partitionkey`.
+    /// and classification come from the catalogue; the attribution from the command
+    /// that appended it.
     pub fn envelope(&self) -> Value {
         let time = self.time.to_offset(time::UtcOffset::UTC);
         let time = time
@@ -104,9 +160,19 @@ impl StoredEvent {
             envelope["dataregulation"] = Value::from("GDPR");
             envelope["datacategory"] = Value::from("standard");
         }
+        // Every subject names the aggregate: a job's reference, a package, a statement.
+        envelope["partitionkey"] = Value::String(self.subject.clone());
         if let Some(sequence) = self.job_seq {
-            envelope["sequence"] = Value::String(sequence.to_string());
-            envelope["partitionkey"] = Value::String(self.subject.clone());
+            // Zero-padded, so that the string order is the count's order.
+            envelope["sequence"] = Value::String(format!("{sequence:010}"));
+        }
+        envelope["correlationid"] = Value::String(self.correlation.to_string());
+        if let Some(causation) = &self.causation {
+            envelope["causationid"] = Value::String(causation.clone());
+        }
+        envelope["authtype"] = Value::from(self.authtype.as_str());
+        if let Some(authid) = &self.authid {
+            envelope["authid"] = Value::String(authid.clone());
         }
         envelope
     }
@@ -127,6 +193,7 @@ pub async fn append(
     conn: &mut PgConnection,
     source: &str,
     at: OffsetDateTime,
+    by: &Command,
     events: &[NewEvent],
 ) -> Result<(), sqlx::Error> {
     if events.is_empty() {
@@ -160,13 +227,14 @@ pub async fn append(
         })
         .collect();
     sqlx::query(
-        "INSERT INTO event (id, source, job_id, job_seq, type, subject, at, data)
+        "INSERT INTO event (id, source, job_id, job_seq, type, subject, at, data,
+                            correlation_id, causation_id, authtype, authid)
          SELECT u.id, $1, u.job_id,
                 CASE WHEN u.job_id IS NULL THEN u.fixed
                      ELSE (SELECT COALESCE(MAX(e.job_seq), 0) FROM event e WHERE e.job_id = u.job_id)
                           + ROW_NUMBER() OVER (PARTITION BY u.job_id ORDER BY u.ord)
                 END,
-                u.type, u.subject, $2, u.data
+                u.type, u.subject, $2, u.data, $9, $10, $11, $12
          FROM UNNEST($3::uuid[], $4::uuid[], $5::text[], $6::text[], $7::jsonb[], $8::bigint[])
               WITH ORDINALITY AS u(id, job_id, type, subject, data, fixed, ord)
          ORDER BY u.ord",
@@ -179,6 +247,10 @@ pub async fn append(
     .bind(&subjects)
     .bind(&data)
     .bind(&fixed)
+    .bind(by.correlation)
+    .bind(&by.causation)
+    .bind(by.actor.authtype())
+    .bind(by.actor.authid())
     .execute(conn)
     .await?;
     Ok(())
@@ -202,7 +274,8 @@ fn with_reference(event: &NewEvent) -> Value {
 /// At most `limit` events after position `after`, in order.
 pub async fn page(pool: &PgPool, after: i64, limit: i64) -> Result<Vec<StoredEvent>, sqlx::Error> {
     let rows = sqlx::query(
-        "SELECT id, seq, source, type, subject, at, job_id, job_seq, data
+        "SELECT id, seq, source, type, subject, at, job_id, job_seq, data,
+                correlation_id, causation_id, authtype, authid
          FROM event WHERE seq > $1 ORDER BY seq LIMIT $2",
     )
     .bind(after)
@@ -220,7 +293,8 @@ pub async fn page_of_subject(
     limit: i64,
 ) -> Result<Vec<StoredEvent>, sqlx::Error> {
     let rows = sqlx::query(
-        "SELECT id, seq, source, type, subject, at, job_id, job_seq, data
+        "SELECT id, seq, source, type, subject, at, job_id, job_seq, data,
+                correlation_id, causation_id, authtype, authid
          FROM event WHERE subject = $1 AND seq > $2 ORDER BY seq LIMIT $3",
     )
     .bind(subject)
@@ -242,6 +316,10 @@ fn stored(row: &sqlx::postgres::PgRow) -> Result<StoredEvent, sqlx::Error> {
         job_id: row.try_get("job_id")?,
         job_seq: row.try_get("job_seq")?,
         data: row.try_get("data")?,
+        correlation: row.try_get("correlation_id")?,
+        causation: row.try_get("causation_id")?,
+        authtype: row.try_get("authtype")?,
+        authid: row.try_get("authid")?,
     })
 }
 
@@ -296,13 +374,13 @@ mod tests {
     #[test]
     fn a_pattern_covers_its_aggregate_and_a_type_itself() {
         use catalog::{
-            ALL_PATTERN, JOB_CREATED, JOB_PATTERN, JOB_SUBMITTED, PAKET_PATTERN, PAKET_TAKEN,
+            ALL_PATTERN, JOB_CREATED, JOB_PATTERN, JOB_SUBMITTED, PACKAGE_PATTERN, PACKAGE_TAKEN,
             TEST_PING, VISIT_FAILED, VISIT_PATTERN, is_subscribable, matches,
         };
         assert!(matches(JOB_PATTERN, JOB_CREATED) && matches(JOB_PATTERN, JOB_SUBMITTED));
-        assert!(!matches(JOB_PATTERN, VISIT_FAILED) && !matches(JOB_PATTERN, PAKET_TAKEN));
+        assert!(!matches(JOB_PATTERN, VISIT_FAILED) && !matches(JOB_PATTERN, PACKAGE_TAKEN));
         assert!(matches(VISIT_PATTERN, VISIT_FAILED) && !matches(VISIT_PATTERN, JOB_CREATED));
-        assert!(matches(PAKET_PATTERN, PAKET_TAKEN));
+        assert!(matches(PACKAGE_PATTERN, PACKAGE_TAKEN));
         for kind in catalog::all() {
             assert!(matches(ALL_PATTERN, kind), "{kind}");
             assert!(matches(kind, kind));
@@ -367,7 +445,7 @@ mod tests {
     }
 
     #[test]
-    fn an_envelope_is_structured_mode_json_with_the_sequence_as_a_string() {
+    fn an_envelope_carries_partition_sequence_chain_and_actor() {
         let stored = StoredEvent {
             id: Uuid::nil(),
             seq: 7,
@@ -378,6 +456,10 @@ mod tests {
             job_id: Some(Uuid::nil()),
             job_seq: Some(2),
             data: serde_json::json!({ "firm": "elektro-meier" }),
+            correlation: Uuid::nil(),
+            causation: None,
+            authtype: "app_user".to_owned(),
+            authid: Some("firm:elektro-meier".to_owned()),
         };
         assert_eq!(
             stored.envelope(),
@@ -393,19 +475,29 @@ mod tests {
                 "dataclassification": "confidential",
                 "dataregulation": "GDPR",
                 "datacategory": "standard",
-                "sequence": "2",
+                "sequence": "0000000002",
                 "partitionkey": "PM-4711",
+                "correlationid": "00000000-0000-0000-0000-000000000000",
+                "authtype": "app_user",
+                "authid": "firm:elektro-meier",
                 "data": { "firm": "elektro-meier" },
             })
         );
-        let paket = StoredEvent {
+        let package = StoredEvent {
             job_id: None,
             job_seq: None,
-            kind: catalog::PAKET_TAKEN.to_owned(),
+            kind: catalog::PACKAGE_TAKEN.to_owned(),
+            subject: "0193a5c2-package".to_owned(),
+            causation: Some("erasure-1".to_owned()),
+            authtype: "system".to_owned(),
+            authid: None,
             ..stored.clone()
         };
-        let envelope = paket.envelope();
-        assert!(envelope.get("sequence").is_none() && envelope.get("partitionkey").is_none());
+        let envelope = package.envelope();
+        assert!(envelope.get("sequence").is_none() && envelope.get("authid").is_none());
+        assert_eq!(envelope["partitionkey"], "0193a5c2-package");
+        assert_eq!(envelope["causationid"], "erasure-1");
+        assert_eq!(envelope["authtype"], "system");
         assert_eq!(envelope["dataclassification"], "confidential");
         assert!(envelope.get("dataregulation").is_none());
         let visit = StoredEvent {
@@ -421,7 +513,8 @@ mod tests {
             assert_eq!(catalog::find(entry.kind), Some(&entry));
             let personal = entry.classification == catalog::Classification::Personal;
             // Everything about a job or a statement names a household's order or a firm.
-            let about_people = !entry.kind.contains(".paket.") && entry.kind != catalog::TEST_PING;
+            let about_people =
+                !entry.kind.contains(".package.") && entry.kind != catalog::TEST_PING;
             assert_eq!(personal, about_people, "{}", entry.kind);
         }
         assert!(catalog::find(&catalog::JOB_CREATED.replace("created", "invented")).is_none());
@@ -432,12 +525,12 @@ mod tests {
             data: serde_json::json!({ "job_id": Uuid::nil(), "client_reference": "forged" }),
         };
         assert_eq!(with_reference(&event)["client_reference"], "PM-4711");
-        let paket = NewEvent {
+        let package = NewEvent {
             job_id: None,
-            kind: catalog::PAKET_TAKEN,
+            kind: catalog::PACKAGE_TAKEN,
             subject: "p".to_owned(),
             data: serde_json::json!({}),
         };
-        assert!(with_reference(&paket).get("client_reference").is_none());
+        assert!(with_reference(&package).get("client_reference").is_none());
     }
 }

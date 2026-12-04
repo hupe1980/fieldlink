@@ -18,7 +18,7 @@ compiled to WebAssembly, with the sample job type ready to edit.
 There are two paths from here. [The command line](#1-check-the-sample-catalogue)
 needs a Rust toolchain and no service: a catalogue of job types and the two
 questions about a job. [The service](#run-the-service-and-walk-the-first-job)
-needs Docker and Node as well: a list of jobs becomes a Paket that a firm takes.
+needs Docker and Node as well: a list of jobs becomes a package that a firm takes.
 
 For the command line you need a Rust toolchain. Clone the repository and install
 the `fieldlink` binary from it:
@@ -123,8 +123,8 @@ both answers follow.
 
 ## Run the service and walk the first job
 
-The service, `fieldlinkd`, stores jobs, groups them into Pakete for the
-contracted firms and offers each Paket to its firm. Besides the Rust toolchain
+The service, `fieldlinkd`, stores jobs, groups them into packages for the
+contracted firms and offers each package to its firm. Besides the Rust toolchain
 you need [`just`](https://just.systems), Docker and Node.
 
 ```sh
@@ -159,26 +159,26 @@ the same.
    stored: 37 rows are ready, three have a fault, each named with its row, column
    and value. [Importing a list](@/docs/import.md)
 2. **Importieren.** The 37 rows become jobs. 36 lie in the firm's postcodes and
-   form one proposed Paket; one lies outside every framework and waits in the
+   form one proposed package; one lies outside every framework and waits in the
    Eingang. [Firms and frameworks](@/docs/frameworks.md)
 3. **Paket abrufen.** The call-off decides whether the firm may do the work on
    the last due day, sets the answer deadline and writes the offer e-mail.
-   [Pakete and offers](@/docs/pakete.md#the-call-off)
+   [Packages and offers](@/docs/packages.md#the-call-off)
 4. **E-Mail lesen.** The outbox shows the e-mail as the firm reads it: the job
    type, the count, the streets, the prices and the deadline, and no address or
    name.
 5. **Als Firma annehmen.** The link of the e-mail opens the firm's offer page.
-   Taking the Paket places its jobs with the firm, and only now does the page
+   Taking the package places its jobs with the firm, and only now does the page
    show addresses and names.
-6. **Zurück zur Koordination.** The Paket is taken, 36 jobs are placed, and the
+6. **Zurück zur Koordination.** The package is taken, 36 jobs are placed, and the
    [events](@/docs/api.md#events) record each change.
 7. **Abo für den Testempfänger anlegen.** A subscription sends job and visit
    events to the service's own test receiver. Its secret is shown once, and a
    test event is delivered. [Webhooks](@/docs/webhooks.md)
 8. **Als Firma: Jonas einladen und die Hauptstraße zuteilen.** As the firm's
    office: a link for Jonas Keller, and the five jobs of Hauptstraße assigned to
-   him for today. [The firm's workspace and Einsatz](@/docs/einsatz.md)
-9. **Als Monteur: Zähler tauschen.** Einsatz opens as on a phone. Scan the old
+   him for today. [The firm's workspace and the field app](@/docs/field-app.md)
+9. **Als Monteur: Zähler tauschen.** The field app opens as on a phone. Scan the old
    meter, enter the readings, take the photos from the sample pictures, and
    submit. The blurred sample shows what a photo that is not sharp costs.
    [The visit](@/docs/visit.md), [Photo checks](@/docs/photo-checks.md)
@@ -215,7 +215,7 @@ http://127.0.0.1:8080` prints its [result document](@/docs/result-document.md).
 „Von vorn“ on the page empties everything, and the bar of the development pages
 moves the clock forward, which lets an answer deadline pass.
 
-## Play the road to a sealed statement and check the Akte
+## Play the road to a sealed statement and check the record
 
 `fieldlink play` walks the rest of the road in one command: the job is
 submitted, its acceptance date passes without an objection, and the week's
@@ -240,13 +240,13 @@ Uhr auf 11.12.2026, 00:05 gestellt.
 Abrechnung KW 49/2026 für Elektro Meier GmbH abgeschlossen: 1 Posten, 38,50 €, zahlbar bis 25.12.2026.
 ```
 
-Then download the job's [Akte](@/docs/akte.md) as a signed bundle and check it,
+Then download the job's [record](@/docs/record.md) as a signed bundle and check it,
 on the command line or by dropping it on the [verifier page](/pruefen/), which
 sends nothing anywhere:
 
 ```sh
-fieldlink akte export PM-4712 --server http://127.0.0.1:8080 --out akte.zip
-fieldlink akte verify akte.zip
+fieldlink record export PM-4712 --server http://127.0.0.1:8080 --out record.zip
+fieldlink record verify record.zip
 ```
 
 ```text

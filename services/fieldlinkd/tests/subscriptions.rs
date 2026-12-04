@@ -253,7 +253,9 @@ async fn the_secret_is_shown_when_made_and_when_renewed_and_nowhere_else() {
     let envelope = got.json();
     assert_eq!(envelope["type"], catalog::TEST_PING);
     assert_eq!(envelope["data"], json!({}));
-    assert!(envelope.get("subject").is_none() && envelope.get("sequence").is_none());
+    // The test event is about its subscription and counts in no sequence.
+    assert_eq!(envelope["subject"], envelope["partitionkey"]);
+    assert!(envelope.get("sequence").is_none());
     assert_eq!(got.header("webhook-id"), envelope["id"].as_str().unwrap());
     let verify = |got: &common::Got, secret: &str| {
         webhooks::verify(

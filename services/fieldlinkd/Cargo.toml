@@ -1,6 +1,6 @@
 [package]
 name         = "fieldlinkd"
-description  = "The fieldlink daemon: jobs arrive by REST or as a spreadsheet, fall into lots, form Pakete, are called off to a firm by e-mail and taken from a link. PostgreSQL, one clock, an OpenAPI document."
+description  = "The fieldlink daemon: jobs arrive by REST or as a spreadsheet, fall into lots, form packages, are called off to a firm by e-mail and taken from a link. PostgreSQL, one clock, an OpenAPI document."
 readme       = "README.md"
 publish      = false
 version.workspace      = true
@@ -48,13 +48,13 @@ zune-jpeg   = { workspace = true }
 jpeg-encoder = { workspace = true }
 jsonschema  = { workspace = true }
 rmcp        = { workspace = true }
+rustls      = { workspace = true }
 schemars    = { workspace = true }
 
 [dev-dependencies]
 tower          = { workspace = true }
 http-body-util = { workspace = true }
 tracing-subscriber = { workspace = true }
-rustls         = { workspace = true }
 
 [lints]
 workspace = true

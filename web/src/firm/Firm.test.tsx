@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import * as db from "../mocks/db";
 import { server } from "../mocks/node";
-import { seedAssigned, seedStarted, seedSubmitted, seedTaken } from "../mocks/seed";
+import { seedAssigned, seedFailedVisit, seedStarted, seedSubmitted, seedTaken } from "../mocks/seed";
 import * as visit from "../mocks/visit";
 import { renderAt } from "../test/render";
 
@@ -168,11 +168,18 @@ describe("Aufträge", () => {
     await user.tab();
     expect(within(sheet).getByRole("checkbox", { name: "Mit dem Kunden vereinbart" })).toHaveFocus();
     await user.keyboard(" ");
-    expect(within(sheet).getByText(/^Der Auftraggeber erfährt den Tag/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/^Der Auftraggeber erfährt den Termin/)).toBeInTheDocument();
+    const slots = within(sheet).getByRole("radiogroup", { name: "Wann am Tag?" });
+    expect(within(slots).getByRole("radio", { name: "Ganzer Tag" })).toBeChecked();
+    expect(within(sheet).queryByLabelText("von")).not.toBeInTheDocument();
+    // Arrow keys move through the choice, as in any radio group.
+    await user.tab();
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight} ");
+    expect(within(slots).getByRole("radio", { name: "Uhrzeit" })).toBeChecked();
     await user.type(within(sheet).getByLabelText("von"), "10:00");
     await user.type(within(sheet).getByLabelText("bis"), "08:00");
     await user.click(within(sheet).getByRole("button", { name: "Zuteilen" }));
-    expect(await within(sheet).findByText("Bitte beide Uhrzeiten angeben, „bis“ nach „von“, oder keine.")).toBeInTheDocument();
+    expect(await within(sheet).findByText("Bitte beide Uhrzeiten angeben, „bis“ nach „von“, oder einen halben oder ganzen Tag wählen.")).toBeInTheDocument();
     expect(Object.values(db.world.db.assignments)).toHaveLength(0);
 
     await user.clear(within(sheet).getByLabelText("von"));
@@ -181,10 +188,34 @@ describe("Aufträge", () => {
     expect(await screen.findByText("8 Aufträge für Jonas Keller, Fr, 20.11.2026. Der Auftraggeber kennt die Termine.", { selector: "#firm-result span" })).toBeInTheDocument();
     const agreed = db.world.db.jobs.filter((job) => job.agreed);
     expect(agreed).toHaveLength(8);
-    expect(agreed[0]?.agreed).toEqual({ on: "2026-11-20", from: "07:00", until: "08:00" });
+    expect(agreed[0]?.agreed).toEqual({ on: "2026-11-20", from: "07:00", until: "08:00", half_day: null });
     expect(db.world.db.events.filter((event) => event.type === "de.fieldlink.visit.scheduled")).toHaveLength(8);
     const table = await screen.findByRole("table", { name: "Aufträge in Hauptstraße" });
     await waitFor(() => expect(within(table).getAllByText(/vereinbart: Fr, 20\.11\.2026, 07:00–08:00$/)).toHaveLength(8));
+  });
+
+  it("records a half day agreed with the customer and sends no times with it", async () => {
+    const { firmKey } = seedTaken();
+    visit.createMonteurLink("jonas-keller", location.origin);
+    enter(firmKey);
+    const { user } = renderAt(`${STREET}?zuteilen=strasse`);
+    const sheet = await screen.findByRole("dialog", { name: "8 Aufträge zuteilen" });
+    await user.click(within(sheet).getByRole("button", { name: /Wer\?/ }));
+    await user.click(await screen.findByRole("option", { name: "Jonas Keller · darf" }));
+    await user.click(within(sheet).getByRole("checkbox", { name: "Mit dem Kunden vereinbart" }));
+    await user.click(within(sheet).getByRole("radio", { name: "Uhrzeit" }));
+    await user.type(within(sheet).getByLabelText("von"), "10:00");
+    // The half day replaces the window: its half-typed times are not sent.
+    await user.click(within(sheet).getByRole("radio", { name: "Nachmittag" }));
+    expect(within(sheet).queryByLabelText("von")).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Zuteilen" }));
+    expect(await screen.findByText("8 Aufträge für Jonas Keller, Fr, 20.11.2026. Der Auftraggeber kennt die Termine.", { selector: "#firm-result span" })).toBeInTheDocument();
+    expect(db.world.db.jobs.find((job) => job.agreed)?.agreed).toEqual({ on: "2026-11-20", from: null, until: null, half_day: "afternoon" });
+    const scheduled = db.world.db.events.filter((event) => event.type === "de.fieldlink.visit.scheduled");
+    expect(scheduled[0]?.data).toMatchObject({ half_day: "afternoon" });
+    expect(scheduled[0]?.data).not.toHaveProperty("from");
+    const table = await screen.findByRole("table", { name: "Aufträge in Hauptstraße" });
+    await waitFor(() => expect(within(table).getAllByText(/vereinbart: Fr, 20\.11\.2026, nachmittags$/)).toHaveLength(8));
   });
 
   it("shows the reason of a refused assignment and assigns nothing", async () => {
@@ -265,6 +296,16 @@ describe("Aufträge", () => {
     expect(within(panel).getByText(/Schärfe 31 \(mindestens 100\) · mit Begründung behalten: Zu dunkel im Raum/)).toBeInTheDocument();
     expect(within(panel).getAllByRole("img")).toHaveLength(2);
     expect(router.state.location.search).toMatchObject({ auftrag: job.id });
+  });
+
+  it("shows a disputed visit in the job's panel as being resolved, without the customer's words", async () => {
+    const { firmKey, job, visit: failed } = seedFailedVisit();
+    visit.dispute(failed.id, { note: "Ich war zu Hause." });
+    enter(firmKey);
+    renderAt(`${STREET}?auftrag=${job.id}`);
+    const panel = await screen.findByRole("dialog", { name: "Hauptstraße 12" });
+    expect(await within(panel).findByText("Strittig – wird geklärt")).toBeInTheDocument();
+    expect(panel.textContent).not.toMatch(/Ich war zu Hause/);
   });
 });
 

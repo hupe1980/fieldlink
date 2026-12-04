@@ -76,10 +76,13 @@ export function formatWeekday(moment: string): string {
   return p ? `${p.weekday}, ${p.day}.${p.month}.${p.year}` : moment;
 }
 
-/** `Di, 01.12.2026, 08:00–10:00`, or the day alone: the precision that was agreed. */
-export function formatAgreed(agreed: { on: string; from: string | null; until: string | null }): string {
+const HALF_DAY = { morning: "vormittags", afternoon: "nachmittags" } as const;
+
+/** `Di, 01.12.2026, 08:00–10:00`, `Di, 01.12.2026, vormittags`, or the day alone: the precision that was agreed. */
+export function formatAgreed(agreed: { on: string; from: string | null; until: string | null; half_day?: keyof typeof HALF_DAY | null }): string {
   const day = formatWeekday(agreed.on);
-  return agreed.from && agreed.until ? `${day}, ${agreed.from}–${agreed.until}` : day;
+  if (agreed.from && agreed.until) return `${day}, ${agreed.from}–${agreed.until}`;
+  return agreed.half_day ? `${day}, ${HALF_DAY[agreed.half_day]}` : day;
 }
 
 /** `Do, 19.11.2026 08:00` */

@@ -49,7 +49,7 @@ rustc-ice-*.txt
 # from schemas/.
 /site/static/schemas/
 # The verifier as one file and the sample bundles, built from the module and the
-# sample road (`just verifier-file`, `just sample-akte`).
+# sample road (`just verifier-file`, `just sample-record`).
 /site/static/pruefen/fieldlink-pruefen.html
 /site/static/pruefen/beispiel-akte*.zip
 # The same module where the screens load it from (`just wasm`).

@@ -19,7 +19,7 @@ use fieldlink_core::settle::{self, ExpectContext, Line, Placement, Sealing, Sett
 use fieldlink_core::week::Week;
 use fieldlink_core::{Date, FlagKind, HistoryCause, Id, JobState, Party, explain};
 use fieldlink_service::auth::{Coordinator, CoordinatorOrSystem, Credential, FirmOffice, Role};
-use fieldlink_service::events::{self, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent, catalog};
 use fieldlink_service::{Fault, Problem, ProblemCode, tx};
 use serde_json::{Value, json};
 use sqlx::postgres::PgRow;
@@ -55,8 +55,12 @@ async fn job_books(
         .map(|row| row.try_get::<Uuid, _>("id"))
         .collect::<Result<_, _>>()?;
     let visits = sqlx::query(
-        "SELECT job_id, id, attempt, ended_at, party, round FROM visit
-         WHERE job_id = ANY($1) AND state = 'failed' ORDER BY job_id, attempt",
+        "SELECT job_id, id, attempt, ended_at, party, round FROM (
+             SELECT job_id, id, attempt, ended_at, settled_party(id, party) AS party, round
+             FROM visit WHERE job_id = ANY($1) AND state = 'failed'
+         ) failed
+         -- An open dispute owes nothing until it is resolved.
+         WHERE party IS NOT NULL ORDER BY job_id, attempt",
     )
     .bind(&ids)
     .fetch_all(&mut *conn)
@@ -141,7 +145,7 @@ pub async fn job_book(
     let rows = sqlx::query(
         "SELECT j.id, j.reference, j.job_type, j.catalog_version, j.firm, j.state,
                 p.framework_version, a.accepted_on, a.how
-         FROM job j JOIN paket p ON p.id = j.paket_id
+         FROM job j JOIN package p ON p.id = j.package_id
          LEFT JOIN acceptance a ON a.job_id = j.id
          WHERE j.id = $1 AND j.firm IS NOT NULL AND p.state = 'taken'",
     )
@@ -312,16 +316,16 @@ async fn drafts(
              UNION
              SELECT v.job_id FROM visit v
              JOIN job j ON j.id = v.job_id AND j.firm = $1
-             JOIN paket p ON p.id = j.paket_id
+             JOIN package p ON p.id = j.package_id
              WHERE v.state = 'failed' AND v.round = 0
-               AND v.party IN (SELECT jsonb_array_elements_text(fv.terms -> 'paid_failed_visits')
+               AND settled_party(v.id, v.party) IN (SELECT jsonb_array_elements_text(fv.terms -> 'paid_failed_visits')
                                FROM framework_version fv
                                WHERE fv.version = p.framework_version)
                AND NOT EXISTS (SELECT 1 FROM statement_line l WHERE l.visit_id = v.id)
          )
          SELECT j.id, j.reference, j.job_type, j.catalog_version, j.firm, j.state,
                 p.framework_version, a.accepted_on, a.how
-         FROM owing o JOIN job j ON j.id = o.id JOIN paket p ON p.id = j.paket_id
+         FROM owing o JOIN job j ON j.id = o.id JOIN package p ON p.id = j.package_id
          LEFT JOIN acceptance a ON a.job_id = j.id
          ORDER BY j.id",
     )
@@ -1204,6 +1208,7 @@ pub async fn statement_paid(
     State(state): State<AppState>,
     CoordinatorOrSystem(role): CoordinatorOrSystem,
     Credential(credential): Credential,
+    by: Command,
     axum::extract::Path(id): axum::extract::Path<String>,
     ApiJson(request): ApiJson<api::PaidInput>,
 ) -> ApiResult<Json<api::Statement>> {
@@ -1256,14 +1261,17 @@ pub async fn statement_paid(
         }
         let now = state.clock.now();
         sqlx::query(
-            "INSERT INTO statement_payment (statement_id, paid_on, actor, credential, recorded_at)
-             VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO statement_payment (statement_id, paid_on, actor, credential, recorded_at,
+                                            operator_id, operator_name)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(&id)
         .bind(sql_date(paid_on))
         .bind(role_actor(role))
         .bind(&credential)
         .bind(now)
+        .bind(by.actor.operator().map(|operator| &operator.id))
+        .bind(by.actor.operator().map(|operator| &operator.name))
         .execute(&mut *tx)
         .await?;
         let event = NewEvent {
@@ -1272,7 +1280,7 @@ pub async fn statement_paid(
             subject: id.clone(),
             data: json!({ "statement_id": id, "firm": firm, "paid_on": paid_on.iso() }),
         };
-        events::append(&mut tx, &state.source(), now, &[event]).await?;
+        events::append(&mut tx, &state.source(), now, &by, &[event]).await?;
     }
     tx.commit().await?;
     crate::delivery::wake(&state);
@@ -1298,6 +1306,7 @@ pub async fn statement_objection_answer(
     State(state): State<AppState>,
     _: Coordinator,
     Credential(credential): Credential,
+    by: Command,
     axum::extract::Path((id, objection)): axum::extract::Path<(String, String)>,
     ApiJson(request): ApiJson<api::AnswerInput>,
 ) -> ApiResult<Json<api::LineObjection>> {
@@ -1342,13 +1351,16 @@ pub async fn statement_objection_answer(
         ));
     }
     sqlx::query(
-        "INSERT INTO objection_answer (objection_id, text, actor, credential, created_at)
-         VALUES ($1, $2, 'coordinator', $3, $4)",
+        "INSERT INTO objection_answer (objection_id, text, actor, credential, created_at,
+                                       operator_id, operator_name)
+         VALUES ($1, $2, 'coordinator', $3, $4, $5, $6)",
     )
     .bind(objection)
     .bind(text)
     .bind(&credential)
     .bind(state.clock.now())
+    .bind(by.actor.operator().map(|operator| &operator.id))
+    .bind(by.actor.operator().map(|operator| &operator.name))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -1476,6 +1488,7 @@ fn statement_lock(what: &str, id: &str) -> i64 {
 pub async fn firm_statement_objection(
     State(state): State<AppState>,
     office: FirmOffice,
+    by: Command,
     axum::extract::Path(id): axum::extract::Path<String>,
     ApiJson(request): ApiJson<api::LineObjectionInput>,
 ) -> ApiResult<(StatusCode, Json<api::LineObjection>)> {
@@ -1596,6 +1609,7 @@ pub async fn firm_statement_objection(
             job_state,
             HistoryCause::LineObjected,
             &json!({ "statement_id": id, "reason": reason }),
+            &by,
         )
         .await?;
     }
@@ -1803,10 +1817,12 @@ async fn seal_week(
         })
         .collect::<ApiResult<Vec<_>>>()?;
     let detail = json!({ "statement_id": statement.id });
+    let pass = Command::pass();
     let change = Change {
         to: JobState::Settled,
         cause: HistoryCause::Settled,
         detail: &detail,
+        by: &pass,
     };
     move_jobs(conn, state, now, &moving, &change, None).await?;
     let event = NewEvent {
@@ -1825,7 +1841,7 @@ async fn seal_week(
             "development": state.signer.is_development(),
         }),
     };
-    events::append(conn, &state.source(), now, &[event]).await?;
+    events::append(conn, &state.source(), now, &pass, &[event]).await?;
     tracing::info!(statement_id = %statement.id, lines = statement.count, "statement sealed");
     Ok(true)
 }
@@ -1880,13 +1896,13 @@ pub async fn seal(state: &AppState) -> ApiResult<u64> {
     Ok(sealed)
 }
 
-/// The statement holding a job's accepted line, for its Akte: its id, week, state,
+/// The statement holding a job's accepted line, for its record: its id, week, state,
 /// sealing, digest, key and days. A sealed one is checked against its digest.
-pub async fn akte_statement(
+pub async fn record_statement(
     state: &AppState,
     conn: &mut PgConnection,
     line: &settle::MoneyLine,
-) -> ApiResult<Option<fieldlink_core::akte::StatementRef>> {
+) -> ApiResult<Option<fieldlink_core::record::StatementRef>> {
     let Some(id) = &line.statement_id else {
         return Ok(None);
     };
@@ -1896,10 +1912,10 @@ pub async fn akte_statement(
     };
     let code = statement_state(state, &book);
     let code_text = state_code(code);
-    Ok(Some(fieldlink_core::akte::StatementRef {
+    Ok(Some(fieldlink_core::record::StatementRef {
         id: book.id.clone(),
         week: book.week,
-        state: fieldlink_core::akte::Coded::new(code_text, explain::statement_state(code_text)),
+        state: fieldlink_core::record::Coded::new(code_text, explain::statement_state(code_text)),
         sealed_at: book.sealed.as_ref().map(|sealed| rfc3339(sealed.at)),
         digest: book.sealed.as_ref().map(|sealed| sealed.digest.clone()),
         kid: book.sealed.as_ref().map(|sealed| sealed.kid.clone()),

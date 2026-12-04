@@ -117,19 +117,19 @@ async fn site_routing_requires_one_live_grant_and_never_invents_a_customer() {
     let report = ctx.post("/api/v1/jobs", body).await;
     assert_eq!(report["summary"]["created"], 1);
     assert_eq!(report["summary"]["uncovered"], 0);
-    let paket = report["packages"][0]["id"].as_str().unwrap();
+    let package = report["packages"][0]["id"].as_str().unwrap();
     let id = ctx.job_of("W-002").await;
     let detail = ctx.get(&format!("/api/v1/jobs/{id}")).await;
     assert_eq!(detail["location_label"], "Technikraum West", "{detail}");
     assert!(detail["postcode"].is_null() && detail["customer_name"].is_null());
     set(&json!([]));
-    let call = format!("/api/v1/packages/{paket}/call-off");
+    let call = format!("/api/v1/packages/{package}/call-off");
     assert_eq!(
         ctx.call("POST", &call, Some(json!({}))).await.0,
         StatusCode::CONFLICT
     );
     set(&grants);
-    ctx.take(paket).await;
+    ctx.take(package).await;
     let firm = ctx.mailed_firm_key().await;
     let list = ctx
         .with(&firm, "GET", "/api/v1/firm/jobs?site_only=true", None)

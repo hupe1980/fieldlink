@@ -37,6 +37,10 @@ pub struct Config {
     pub environment: Environment,
     /// The address the service listens on.
     pub listen: SocketAddr,
+    /// The address of the operations listener: probes and metrics.
+    pub ops_listen: SocketAddr,
+    /// The headers the operator's proxy names the signed-in person with.
+    pub operator: Option<crate::auth::OperatorHeaders>,
     /// The address in links, without a trailing slash.
     pub public_url: String,
     /// The runtime role's database address.
@@ -130,6 +134,9 @@ impl std::error::Error for ConfigError {}
 struct File {
     environment: Option<String>,
     listen: Option<String>,
+    ops_listen: Option<String>,
+    #[serde(default)]
+    operator: FileOperator,
     public_url: Option<String>,
     database_url: Option<String>,
     migration_url: Option<String>,
@@ -147,14 +154,21 @@ struct File {
     #[serde(default)]
     webhooks: FileWebhooks,
     #[serde(default)]
-    akte: FileAkte,
+    record: FileRecord,
     #[serde(default)]
     acceptance: FileAcceptance,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FileAkte {
+struct FileOperator {
+    header: Option<String>,
+    name_header: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileRecord {
     signing_key_file: Option<String>,
     signing_key_valid_from: Option<String>,
     #[serde(default)]
@@ -279,6 +293,50 @@ impl Config {
                     .to_owned(),
             );
         }
+
+        let ops_listen =
+            var("OPS_LISTEN", file.ops_listen).unwrap_or_else(|| "127.0.0.1:8081".to_owned());
+        let ops_listen = ops_listen.parse::<SocketAddr>().unwrap_or_else(|_| {
+            faults.push("`ops_listen` is an address like 127.0.0.1:8081".to_owned());
+            SocketAddr::from(([127, 0, 0, 1], 8081))
+        });
+        if ops_listen == listen {
+            faults.push(
+                "`ops_listen` is another address than `listen`: probes and metrics stay off \
+                 the public port"
+                    .to_owned(),
+            );
+        }
+
+        let header =
+            |name: &str, key: &str, from_file: Option<String>, faults: &mut Vec<String>| {
+                var(name, from_file).and_then(|text| {
+                    let parsed = axum::http::HeaderName::from_bytes(text.trim().as_bytes()).ok();
+                    if parsed.is_none() {
+                        faults.push(format!("`{key}` is a header name like X-Forwarded-User"));
+                    }
+                    parsed
+                })
+            };
+        let operator_id = header(
+            "OPERATOR_HEADER",
+            "operator.header",
+            file.operator.header,
+            &mut faults,
+        );
+        let operator_name = header(
+            "OPERATOR_NAME_HEADER",
+            "operator.name_header",
+            file.operator.name_header,
+            &mut faults,
+        );
+        if operator_name.is_some() && operator_id.is_none() {
+            faults.push("`operator.name_header` needs `operator.header`".to_owned());
+        }
+        let operator = operator_id.map(|id| crate::auth::OperatorHeaders {
+            id,
+            name: operator_name,
+        });
 
         let public_url = var("PUBLIC_URL", file.public_url)
             .or_else(|| development.then(|| format!("http://{listen}")));
@@ -411,36 +469,37 @@ impl Config {
         }
 
         let signing_key_file =
-            var("AKTE_SIGNING_KEY_FILE", file.akte.signing_key_file).map(PathBuf::from);
+            var("RECORD_SIGNING_KEY_FILE", file.record.signing_key_file).map(PathBuf::from);
         if signing_key_file.is_none() && !development {
             faults.push(
-                "`akte.signing_key_file` is missing: outside development mode bundles and \
-                 statements are signed with the deployment's own key; `fieldlink akte keygen` \
+                "`record.signing_key_file` is missing: outside development mode bundles and \
+                 statements are signed with the deployment's own key; `fieldlink record keygen` \
                  makes one"
                     .to_owned(),
             );
         }
         let signing_key_valid_from = var(
-            "AKTE_SIGNING_KEY_VALID_FROM",
-            file.akte.signing_key_valid_from,
+            "RECORD_SIGNING_KEY_VALID_FROM",
+            file.record.signing_key_valid_from,
         );
         match &signing_key_valid_from {
             Some(day) if !is_day(day) => {
-                faults.push("`akte.signing_key_valid_from` is a day like 2027-01-01".to_owned());
+                faults.push("`record.signing_key_valid_from` is a day like 2027-01-01".to_owned());
             }
             None if !development => faults.push(
-                "`akte.signing_key_valid_from` is missing: the first day the key signs".to_owned(),
+                "`record.signing_key_valid_from` is missing: the first day the key signs"
+                    .to_owned(),
             ),
             _ => {}
         }
-        for key in &file.akte.retired_keys {
+        for key in &file.record.retired_keys {
             if !is_public_key(&key.public_key)
                 || !is_day(&key.valid_from)
                 || !is_day(&key.valid_until)
                 || key.valid_until < key.valid_from
             {
                 faults.push(
-                    "`akte.retired_keys` lists { public_key = base64url of 32 bytes, \
+                    "`record.retired_keys` lists { public_key = base64url of 32 bytes, \
                      valid_from = YYYY-MM-DD, valid_until = YYYY-MM-DD }"
                         .to_owned(),
                 );
@@ -463,6 +522,8 @@ impl Config {
         Ok(Self {
             environment,
             listen,
+            ops_listen,
+            operator,
             public_url,
             database_url,
             migration_url,
@@ -477,7 +538,7 @@ impl Config {
             webhook_allow_hosts,
             signing_key_file,
             signing_key_valid_from,
-            retired_keys: file.akte.retired_keys,
+            retired_keys: file.record.retired_keys,
             sample_key,
         })
     }
@@ -596,8 +657,8 @@ mod tests {
             ("TOKENS_COORDINATOR", DIGEST),
             ("SMTP_URL", "smtps://mail.example"),
             ("BLOB_DIR", "/var/lib/fieldlink/blobs"),
-            ("AKTE_SIGNING_KEY_FILE", "/etc/fieldlink/signing.key"),
-            ("AKTE_SIGNING_KEY_VALID_FROM", "2027-01-01"),
+            ("RECORD_SIGNING_KEY_FILE", "/etc/fieldlink/signing.key"),
+            ("RECORD_SIGNING_KEY_VALID_FROM", "2027-01-01"),
         ]
     }
 
@@ -605,21 +666,21 @@ mod tests {
     fn production_names_the_signing_key_and_its_first_day() {
         let without: Vec<(&str, &str)> = production()
             .into_iter()
-            .filter(|(key, _)| !key.starts_with("AKTE_"))
+            .filter(|(key, _)| !key.starts_with("RECORD_"))
             .collect();
         let found = faults(&without);
         assert!(
-            found.iter().any(|f| f.contains("akte.signing_key_file")),
+            found.iter().any(|f| f.contains("record.signing_key_file")),
             "{found:?}"
         );
         assert!(
             found
                 .iter()
-                .any(|f| f.contains("akte.signing_key_valid_from")),
+                .any(|f| f.contains("record.signing_key_valid_from")),
             "{found:?}"
         );
         let mut bad = production();
-        bad.push(("AKTE_SIGNING_KEY_VALID_FROM", "01.01.2027"));
+        bad.push(("RECORD_SIGNING_KEY_VALID_FROM", "01.01.2027"));
         bad.push(("ACCEPTANCE_SAMPLE_KEY", "zz"));
         let found = faults(&bad);
         assert!(found.iter().any(|f| f.contains("2027-01-01")), "{found:?}");
@@ -648,7 +709,7 @@ mod tests {
         let mut pairs = production();
         pairs.push(("ACCEPTANCE_SAMPLE_KEY", &key));
         let config = Config::from_parts(
-            Some("[akte]\nretired_keys = [{ public_key = \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\", valid_from = \"2026-01-01\", valid_until = \"2026-12-31\" }]\n"),
+            Some("[record]\nretired_keys = [{ public_key = \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\", valid_from = \"2026-01-01\", valid_until = \"2026-12-31\" }]\n"),
             &env(&pairs),
         )
         .unwrap();
@@ -800,7 +861,7 @@ mod tests {
              coordinator = \"{DIGEST}\"\n\
              [smtp]\nurl = \"smtp://mail.example\"\n[webhooks]\n\
              allow_hosts = [\"Adapter.internal:8443\", \"127.0.0.1:9000\"]\n\
-             [akte]\nsigning_key_file = \"signing.key\"\nsigning_key_valid_from = \"2027-01-01\"\n"
+             [record]\nsigning_key_file = \"signing.key\"\nsigning_key_valid_from = \"2027-01-01\"\n"
         );
         let config =
             Config::from_parts(Some(&file), &env(&[("DATABASE_URL", "postgres://env")])).unwrap();

@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { paketQuery } from "../../../api/queries";
-import { PaketPage } from "../../../desk/pakete/PaketPage";
+import { packageQuery } from "../../../api/queries";
+import { PackagePage } from "../../../desk/packages/PackagePage";
 
 export const Route = createFileRoute("/desk/pakete/$id")({
-  loader: ({ context, params }) => (context.me ? context.queryClient.ensureQueryData(paketQuery(params.id)) : null),
-  component: PaketPage,
+  loader: ({ context, params }) => (context.me ? context.queryClient.ensureQueryData(packageQuery(params.id)) : null),
+  component: PackagePage,
 });

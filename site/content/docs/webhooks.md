@@ -31,7 +31,7 @@ The address here is the [test receiver](#the-test-event-and-the-log) of
 development mode; the secret is cut short.
 
 `patterns` holds 1 to 10 entries: an event type, or `de.fieldlink.job.*`,
-`de.fieldlink.visit.*`, `de.fieldlink.paket.*`, `de.fieldlink.statement.*`,
+`de.fieldlink.visit.*`, `de.fieldlink.package.*`, `de.fieldlink.statement.*`,
 `de.fieldlink.erasure.*`, `de.fieldlink.*`. The answer
 holds the **secret**, `whsec_` and 32 random bytes in base64. It is shown by this
 answer and by a renewal and by nothing else. After a renewal
@@ -51,7 +51,7 @@ webhook-id: 01a1f71f-dc6e-75a6-b1e7-fa5041888871
 webhook-timestamp: 1795071637
 webhook-signature: v1,fjtut1H8R1JQg6TtrVhPB/2sVIKqclYIQKzMVtropOI=
 
-{"specversion":"1.0","id":"01a1f71f-dc6e-75a6-b1e7-fa5041888871","source":"urn:fieldlink:fieldlinkd:tenant:stadtwerke-musterstadt","type":"de.fieldlink.job.submitted","time":"2026-11-19T07:00:37.828088Z","subject":"PM-4712","datacontenttype":"application/json","dataschema":"urn:open-utility-stack:appointment:1","dataclassification":"confidential","dataregulation":"GDPR","datacategory":"standard","sequence":"3","partitionkey":"PM-4712","data":{"profile":"appointment@1","client_reference":"PM-4712","appointment":{"id":"01a1f71f-98ab-77e9-b0da-4b0e021c8beb"},"status":"completed","on":{"date":"2026-11-19","zone":"Europe/Berlin"},"performer":"Elektro Meier GmbH","extensions":{"de.fieldlink":{"attempt":1,"ended_at":"2026-11-19T07:00:37Z","firm":"elektro-meier","held":false,"job_id":"01a1f71f-49cd-7412-8837-863437dfed00","marks":[],"result":{"digest":"sha256:15cdd337c1e8bc72ce8112372a480ea164094865d1797a79f055f36acca8ab87","href":"http://127.0.0.1:8080/api/v1/jobs/01a1f71f-49cd-7412-8837-863437dfed00/results/01a1f71f-98ab-77e9-b0da-4b0e021c8beb","shape":"device-change.v1"},"started_at":"2026-11-19T07:00:20Z","visit_id":"01a1f71f-98ab-77e9-b0da-4b0e021c8beb"}}}}
+{"specversion":"1.0","id":"01a1f71f-dc6e-75a6-b1e7-fa5041888871","source":"urn:fieldlink:fieldlinkd:tenant:stadtwerke-musterstadt","type":"de.fieldlink.job.submitted","time":"2026-11-19T07:00:37.828088Z","subject":"PM-4712","datacontenttype":"application/json","dataschema":"urn:open-utility-stack:appointment:1","dataclassification":"confidential","dataregulation":"GDPR","datacategory":"standard","sequence":"0000000003","partitionkey":"PM-4712","correlationid":"01a1f71f-dc60-7a3b-9e21-5f0c8d4b7a16","authtype":"app_user","authid":"firm:elektro-meier","data":{"profile":"appointment@1","client_reference":"PM-4712","appointment":{"id":"01a1f71f-98ab-77e9-b0da-4b0e021c8beb"},"status":"completed","on":{"date":"2026-11-19","zone":"Europe/Berlin"},"performer":"Elektro Meier GmbH","extensions":{"de.fieldlink":{"attempt":1,"ended_at":"2026-11-19T07:00:37Z","firm":"elektro-meier","held":false,"job_id":"01a1f71f-49cd-7412-8837-863437dfed00","marks":[],"result":{"digest":"sha256:15cdd337c1e8bc72ce8112372a480ea164094865d1797a79f055f36acca8ab87","href":"http://127.0.0.1:8080/api/v1/jobs/01a1f71f-49cd-7412-8837-863437dfed00/results/01a1f71f-98ab-77e9-b0da-4b0e021c8beb","shape":"device-change.v1"},"started_at":"2026-11-19T07:00:20Z","visit_id":"01a1f71f-98ab-77e9-b0da-4b0e021c8beb"}}}}
 ```
 
 | Header | Value |
@@ -113,8 +113,8 @@ Then:
 - Treat `webhook-id` as the idempotency key. An id seen before is acknowledged
   and ignored.
 - Answer `2xx` within 15 seconds and do the work afterwards.
-- For a job, order by `sequence`, compared as a number. When in doubt, read the
-  job.
+- For a job or a statement, order by `sequence`: ten digits padded with zeros,
+  so a plain string comparison is the right one. When in doubt, read the job.
 
 ## Answers
 
@@ -125,7 +125,7 @@ Then:
 | `429` or `503` with `retry-after` (seconds or a date) | Wait. | The next attempt is no earlier than that, at most 24 hours on. |
 | Any other status, `3xx` included | A failed attempt. | The next step of the schedule. |
 | No answer in 15 s, no connection in 5 s, a certificate that does not verify | A failed attempt. | The next step of the schedule. |
-| The address no longer passes [the rule](#the-address) | A failed attempt, and no request is sent. | The next step of the schedule. |
+| The address fails [the rule](#the-address) at the attempt | A failed attempt, and no request is sent. | The next step of the schedule. |
 
 Nothing of an answer is kept but the status. Its body is read only when the
 answer declares a length of at most 1,024 bytes; otherwise the connection is
@@ -192,7 +192,8 @@ of a listed name is held to the rule above.
 ## The test event and the log
 
 `POST /api/v1/subscriptions/{id}/ping` („Test senden“) sends one
-`de.fieldlink.test.ping` with `data: {}`, signed like any other, once, and
+`de.fieldlink.test.ping` with `data: {}` and the subscription's id as `subject`,
+signed like any other, once, and
 answers with status and duration. It never counts against the subscription and
 is sent to a paused one too. It is in the delivery log and never in the event
 log.

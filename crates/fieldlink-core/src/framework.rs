@@ -81,7 +81,7 @@ impl<'de> Deserialize<'de> for Price {
 }
 
 /// What a framework version says about money and acceptance: stored per version, so a
-/// job is priced as its Paket said even after the file changed.
+/// job is priced as its package said even after the file changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrameworkTerms {
     /// The framework's version.

@@ -1,6 +1,6 @@
 [package]
 name         = "fieldlink-service"
-description  = "The kit a fieldlink daemon is built from: configuration, the clock, bearer tokens and access tokens, problems, the event catalogue, idempotency, probes and logging. No domain."
+description  = "The kit a fieldlink daemon is built from: configuration, the clock, bearer tokens and access tokens, problems, the event catalogue, idempotency, the operations listener with probes and metrics, logs and traces. No domain."
 readme       = "README.md"
 publish      = false
 version.workspace      = true
@@ -22,13 +22,17 @@ time        = { workspace = true, features = ["parsing", "formatting", "macros"]
 toml        = { workspace = true, features = ["serde"] }
 uuid        = { workspace = true }
 tracing     = { workspace = true }
-tracing-subscriber = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["registry"] }
 getrandom   = { workspace = true }
 base64      = { workspace = true }
 hmac        = { workspace = true }
 reqwest     = { workspace = true }
 rustls      = { workspace = true }
 jsonwebtoken = { workspace = true }
+opentelemetry      = { workspace = true }
+opentelemetry_sdk  = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+tracing-opentelemetry = { workspace = true }
 
 [dev-dependencies]
 # The tests sign tokens from a PEM key.

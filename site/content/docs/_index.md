@@ -1,6 +1,6 @@
 +++
 title = "Documentation"
-description = "How to try fieldlink, write and test a job type, run the service and call it from your own system: the catalogue, both questions, jobs, Pakete, the visit and its result, webhooks, the HTTP interface and the command line."
+description = "How to try fieldlink, write and test a job type, run the service and call it from your own system: the catalogue, both questions, jobs, packages, the visit and its result, webhooks, the HTTP interface and the command line."
 sort_by = "weight"
 template = "docs/section.html"
 page_template = "docs/page.html"
@@ -21,7 +21,7 @@ pages = ["catalogue", "eligibility", "completeness", "golden-tests"]
 
 [[extra.groups]]
 name = "The service"
-pages = ["frameworks", "job-document", "import", "pakete", "einsatz", "visit", "photo-checks", "result-document", "acceptance", "statements", "akte"]
+pages = ["frameworks", "job-document", "import", "packages", "field-app", "visit", "photo-checks", "result-document", "acceptance", "statements", "record"]
 
 [[extra.groups]]
 name = "Reference"
@@ -33,8 +33,8 @@ fieldlink answers two questions about a contracted job, each with its reasons:
 this day) and <span lang="de">„Ist es fertig?“</span> (is the evidence of the
 visit complete). Both read a catalogue of job types that its author tests like
 code. The service, `fieldlinkd`, takes jobs as documents or as a spreadsheet,
-groups them into Pakete for the contracted firms and offers each Paket to its
-firm. The firm assigns the jobs to its Monteure, a Monteur does the visit with
+groups them into packages for the contracted firms and offers each package to
+its firm. The firm assigns the jobs to its Monteure, a Monteur does the visit with
 his phone, and the result leaves for the client's system as a signed event.
 
 ## Start from what you want to do
@@ -67,17 +67,17 @@ his phone, and the result leaves for the client's system as a signed event.
   price.
 - [Importing a list](@/docs/import.md): a spreadsheet becomes jobs, with a check
   that stores nothing and one sentence for every row that is not ready.
-- [Pakete and offers](@/docs/pakete.md): the call-off, the e-mail and the page
+- [Packages and offers](@/docs/packages.md): the call-off, the e-mail and the page
   the firm answers from, the deadline.
-- [The firm's workspace and Einsatz](@/docs/einsatz.md): the links a firm and
-  its Monteure work with, assigning jobs by street and day, and what the
+- [The firm's workspace and the field app](@/docs/field-app.md): the links a
+  firm and its Monteure work with, assigning jobs by street and day, and what the
   Monteur's page needs of a phone.
 - [The visit](@/docs/visit.md): its start, its submission, the outcomes when the
-  work cannot be done, attempts and cancel.
+  work cannot be done, a customer's dispute, attempts and cancel.
 - [Photo checks](@/docs/photo-checks.md): what a photo must be, how sharpness is
   measured and why the threshold is provisional.
-- [Running the service](@/docs/running.md): configuration, development mode,
-  PostgreSQL.
+- [Running the service](@/docs/running.md): configuration, the sign-in proxy,
+  development mode, PostgreSQL, probes and metrics.
 
 ### I want to check a catalogue in CI
 
@@ -118,11 +118,13 @@ The pages keep these terms.
 | Nachweis | A dated proof that a firm or a person holds a qualification, such as an entry in the Handwerksrolle. |
 | Rahmenvertrag | A framework agreement with a firm: its job types, its postcodes and its prices. |
 | Los | A lot: a set of postcodes one firm works in. |
-| Paket | A batch of jobs of one type, offered to one firm as a whole. |
-| Abruf | The call-off: offering a Paket to its firm under the framework. |
+| Paket | A package: a batch of jobs of one type, offered to one firm as a whole. |
+| Abruf | The call-off: offering a package to its firm under the framework. |
 | Fehlfahrt | A wasted trip: the Monteur came and could not work. |
 | Eingang | The coordinator's inbox: what needs a person. |
-| Einsatz | The Monteur's page on his phone: his day and the visit. |
+| Einsatz | The field app: the Monteur's page on his phone, his day and the visit. |
+| Akte | The record of a job: allowed, done and owed, with the evidence. |
+| Widerspruch | An objection: the firm's to a statement's line, or the customer's dispute of a failed visit. |
 | Besuch | A visit: one Monteur at one job on site. |
 | Abo | A subscription: events sent to another system's address. |
 | Monteur | The fitter who does the job on site. |

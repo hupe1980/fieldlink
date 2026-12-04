@@ -168,7 +168,7 @@ for (const { name, width, height, at } of pictures) {
 // Twenty bundles, valid and invalid: the verdict natively, through `fl_call` and
 // through `fl_verify` must be the same bytes.
 const bundles = mkdtempSync(join(tmpdir(), "fieldlink-parity-bundles-"));
-const made = spawnSync("cargo", ["run", "-q", "-p", "xtask", "--", "sample-akte", "--parity", bundles], {
+const made = spawnSync("cargo", ["run", "-q", "-p", "xtask", "--", "sample-record", "--parity", bundles], {
   cwd: root,
   stdio: ["ignore", "ignore", "inherit"],
 });

@@ -32,11 +32,11 @@ export type LineObjectionInput = S["LineObjectionInput"];
 /** The reasons a firm objects to a line for; the wire carries them as text. */
 export type LineObjectionReason = "price-wrong" | "party-wrong" | "missing-line" | "other";
 export type Answer = S["Answer"];
-export type AkteNachweis = S["AkteNachweis"];
-export type Akte = S["Akte"];
+export type RecordNachweis = S["RecordNachweis"];
+export type JobRecord = S["JobRecord"];
 export type InboxKind = S["InboxKind"];
 export type InboxItem = S["InboxItem"];
-export type EinsatzJob = S["EinsatzJob"];
+export type FieldJob = S["FieldJob"];
 export type PlayStep = S["PlayUntil"];
 export type PlayReport = S["PlayReport"];
 

@@ -13,7 +13,7 @@ type VisitView = Schemas["VisitView"];
 type Photo = Schemas["Photo"];
 type CaptureInput = Schemas["CaptureInput"];
 type FirmJob = C.FirmJob;
-type EinsatzJob = C.EinsatzJob;
+type FieldJob = C.FieldJob;
 type Eligibility = Schemas["Eligibility"];
 
 export const CATALOG_VERSION = "2026.11.1";
@@ -37,6 +37,8 @@ type VisitRow = {
   end: Schemas["OutcomeInput"] | null;
   /** The ending request and its answer, so that the same request again gets the same answer. */
   replay: { body: string; answer: Schemas["VisitEnded"] } | null;
+  /** The customer's dispute of a failed visit. */
+  dispute?: { opened_at: string; note: string | null; resolved_at: string | null; party: Schemas["PartyCode"] | null } | null;
 };
 type PhotoRow = Photo & { visit_id: string; name: string };
 export type FlagRow = Omit<Schemas["Flag"], "kind"> & {
@@ -144,7 +146,7 @@ const notEligible = (id: string, on: string, detail: string) => {
 // ── The firm link ────────────────────────────────────────────────────────────
 
 /** Give the firm a workspace link and write its e-mail, unless it has a live one. */
-export function sendFirmLink(origin: string, paket: Schemas["Paket"], renew = false) {
+export function sendFirmLink(origin: string, pkg: Schemas["Package"], renew = false) {
   if (db().firmLink && !renew) return;
   const key = linkKey("flf_");
   const expires = world.iso(db().now + 90 * DAY);
@@ -154,7 +156,7 @@ export function sendFirmLink(origin: string, paket: Schemas["Paket"], renew = fa
   const text = [
     "Hallo,",
     "",
-    `ihr habt das Paket „${paket.count} ${paket.job_type_name}, ${paket.postcodes[0]}–${paket.postcodes.at(-1)}“ angenommen.`,
+    `ihr habt das Paket „${pkg.count} ${pkg.job_type_name}, ${pkg.postcodes[0]}–${pkg.postcodes.at(-1)}“ angenommen.`,
     "In eurem Arbeitsbereich seht ihr die Aufträge nach Straßen, gebt euren Monteuren",
     "einen Link und teilt ihnen Aufträge zu:",
     "",
@@ -171,7 +173,7 @@ export function sendFirmLink(origin: string, paket: Schemas["Paket"], renew = fa
     subject: `Euer Arbeitsbereich bei ${AUFTRAGGEBER.name}`,
     created_at: world.iso(db().now),
     text,
-    html: `<!doctype html><html lang="de"><body><div style="max-width:600px;margin:0 auto;font-family:system-ui,sans-serif;line-height:1.5"><p>Hallo,</p><p>ihr habt das Paket „${paket.count} ${paket.job_type_name}“ angenommen. In eurem Arbeitsbereich seht ihr die Aufträge nach Straßen, gebt euren Monteuren einen Link und teilt ihnen Aufträge zu.</p><p><a href="${link}" style="display:inline-block;padding:14px 24px;background:#3d4bc7;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:600">Arbeitsbereich öffnen</a></p><p>Der Link gilt bis ${formatDate(expires)} und ist nur für euer Büro. Wer ihn hat, sieht die Adressen.</p><p>${AUFTRAGGEBER.name}</p></div></body></html>`,
+    html: `<!doctype html><html lang="de"><body><div style="max-width:600px;margin:0 auto;font-family:system-ui,sans-serif;line-height:1.5"><p>Hallo,</p><p>ihr habt das Paket „${pkg.count} ${pkg.job_type_name}“ angenommen. In eurem Arbeitsbereich seht ihr die Aufträge nach Straßen, gebt euren Monteuren einen Link und teilt ihnen Aufträge zu.</p><p><a href="${link}" style="display:inline-block;padding:14px 24px;background:#3d4bc7;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:600">Arbeitsbereich öffnen</a></p><p>Der Link gilt bis ${formatDate(expires)} und ist nur für euer Büro. Wer ihn hat, sieht die Adressen.</p><p>${AUFTRAGGEBER.name}</p></div></body></html>`,
     links: [link],
   });
 }
@@ -179,11 +181,11 @@ export function sendFirmLink(origin: string, paket: Schemas["Paket"], renew = fa
 /** The coordinator has a new link sent: the old one ends. */
 export function renewFirmLink(firm: string, origin: string): Schemas["FirmLinkSent"] {
   if (firm !== FIRM.id) throw world.notFound();
-  const paket = db().pakete.find((candidate) => candidate.state === "taken");
-  if (!paket || !db().jobs.some((job) => job.firm === firm && job.state === "placed")) {
+  const pkg = db().packages.find((candidate) => candidate.state === "taken");
+  if (!pkg || !db().jobs.some((job) => job.firm === firm && job.state === "placed")) {
     throw new Refusal(409, "wrong-state", "Bei dieser Firma liegt gerade kein Auftrag.");
   }
-  sendFirmLink(origin, paket, true);
+  sendFirmLink(origin, pkg, true);
   // A new link for the office ends every link the office gave out.
   for (const [id, link] of Object.entries(db().people)) if (link.state === "active") db().people[id] = { ...link, key: null, state: "revoked" };
   world.save();
@@ -369,9 +371,11 @@ export function assign(input: Schemas["AssignmentInput"]): Schemas["AssignmentRe
   }
   const faults: Schemas["Fault"][] = [];
   if (input.day < today()) faults.push({ field: "/day", code: "in-the-past", sentence: "Der Tag liegt in der Vergangenheit." });
-  const window = input.agreed ? { from: input.agreed.from ?? null, until: input.agreed.until ?? null } : null;
-  if (window && !((!window.from && !window.until) || (window.from && window.until && window.from < window.until))) {
-    faults.push({ field: "/agreed", code: "window", sentence: "Bitte beide Uhrzeiten als SS:MM angeben, „bis“ nach „von“, oder keine." });
+  const window = input.agreed ? { from: input.agreed.from ?? null, until: input.agreed.until ?? null, half_day: input.agreed.half_day ?? null } : null;
+  const fits = (slot: NonNullable<typeof window>) =>
+    slot.half_day ? !slot.from && !slot.until : (!slot.from && !slot.until) || Boolean(slot.from && slot.until && slot.from < slot.until);
+  if (window && !fits(window)) {
+    faults.push({ field: "/agreed", code: "window", sentence: "Bitte beide Uhrzeiten als SS:MM angeben, „bis“ nach „von“, oder einen halben Tag, oder nichts davon." });
   }
   targets.forEach((job, index) => {
     if (job.state !== "placed" || openVisit(job.id)) faults.push({ field: `/jobs/${index}`, code: "not-open", sentence: "Dieser Auftrag ist schon begonnen oder nicht mehr offen." });
@@ -386,10 +390,10 @@ export function assign(input: Schemas["AssignmentInput"]): Schemas["AssignmentRe
   for (const job of targets) {
     db().assignments[job.id] = { person: input.person, day: input.day };
     const stored = db().jobs.find((row) => row.id === job.id);
-    const next = window ? { on: input.day, from: window.from || null, until: window.until || null } : null;
+    const next = window ? { on: input.day, from: window.from || null, until: window.until || null, half_day: window.half_day } : null;
     if (stored && next && JSON.stringify(stored.agreed) !== JSON.stringify(next)) {
       stored.agreed = next;
-      const slot = next.from && next.until ? { from: next.from, until: next.until } : {};
+      const slot = next.from && next.until ? { from: next.from, until: next.until } : next.half_day ? { half_day: next.half_day } : {};
       world.event(
         "visit.scheduled",
         stored.reference,
@@ -460,20 +464,20 @@ const OUTCOMES: Schemas["OutcomeDef"][] = [
     ],
   },
 ];
-const KEEP: Schemas["EinsatzHome"]["keep_reasons"] = [
+const KEEP: Schemas["FieldHome"]["keep_reasons"] = [
   { code: "too-dark", label: "Zu dunkel im Raum", needs_note: false },
   { code: "no-space", label: "Kein Platz für Abstand", needs_note: false },
   { code: "glare", label: "Anzeige spiegelt", needs_note: false },
   { code: "other", label: "Anderes", needs_note: true },
 ];
 
-const EINSATZ_LABEL: Record<EinsatzJob["state"], string> = { open: "offen", started: "begonnen", done: "erledigt", failed: "gescheitert" };
+const FIELD_LABEL: Record<FieldJob["state"], string> = { open: "offen", started: "begonnen", done: "erledigt", failed: "gescheitert" };
 const lastVisit = (jobId: string) => db().visits.filter((row) => row.job_id === jobId && row.state !== "abandoned" && row.state !== "open").at(-1);
 
-function einsatzJob(job: Job, person: string): EinsatzJob {
+function fieldJob(job: Job, person: string): FieldJob {
   const visit = openVisit(job.id);
   const mine = visit?.person === person ? visit : undefined;
-  const state: EinsatzJob["state"] = job.state === "submitted" || job.state === "accepted" || job.state === "settled" ? "done" : job.state === "failed" ? "failed" : mine ? "started" : "open";
+  const state: FieldJob["state"] = job.state === "submitted" || job.state === "accepted" || job.state === "settled" ? "done" : job.state === "failed" ? "failed" : mine ? "started" : "open";
   return {
     id: job.id,
     job_type: job.job_type,
@@ -485,7 +489,7 @@ function einsatzJob(job: Job, person: string): EinsatzJob {
     due: job.due,
     day: db().assignments[job.id]?.day ?? berlinDay(Date.parse(lastVisit(job.id)?.ended_at ?? world.iso(db().now))),
     state,
-    state_label: state === "failed" ? (OUTCOMES.find((outcome) => outcome.code === lastVisit(job.id)?.end?.outcome)?.label ?? EINSATZ_LABEL.failed) : EINSATZ_LABEL[state],
+    state_label: state === "failed" ? (OUTCOMES.find((outcome) => outcome.code === lastVisit(job.id)?.end?.outcome)?.label ?? FIELD_LABEL.failed) : FIELD_LABEL[state],
     failed_visits: job.failed_visits,
     attempts_allowed: job.attempts_allowed,
     visit: mine ? { id: mine.id, started_at: mine.started_at } : null,
@@ -504,7 +508,7 @@ function jobsOf(person: string, day?: string): Job[] {
   });
 }
 
-export function einsatzHome(person: string): Schemas["EinsatzHome"] {
+export function fieldHome(person: string): Schemas["FieldHome"] {
   const days = new Map<string, number>();
   for (const job of jobsOf(person)) if (job.state === "placed") days.set(db().assignments[job.id]?.day ?? "", (days.get(db().assignments[job.id]?.day ?? "") ?? 0) + 1);
   return {
@@ -522,21 +526,21 @@ export function einsatzHome(person: string): Schemas["EinsatzHome"] {
   };
 }
 
-export function einsatzDay(person: string, day: string | null): Schemas["EinsatzDay"] {
+export function fieldDay(person: string, day: string | null): Schemas["FieldDay"] {
   const on = day || today();
-  const buildings = new Map<string, Schemas["EinsatzBuilding"]>();
+  const buildings = new Map<string, Schemas["FieldBuilding"]>();
   const jobs = jobsOf(person, on).sort((a, b) => byNumber.compare(`${a.postcode} ${a.street} ${a.house_number}`, `${b.postcode} ${b.street} ${b.house_number}`));
   for (const job of jobs) {
     const { site } = job.document;
     const key = `${site.postcode} ${site.street} ${site.house_number} ${site.addition ?? ""}`;
     const building = buildings.get(key) ?? { location_label: job.location_label, street: site.street, house_number: site.house_number, addition: site.addition ?? null, postcode: site.postcode, town: site.town, jobs: [] };
-    building.jobs.push(einsatzJob(job, person));
+    building.jobs.push(fieldJob(job, person));
     buildings.set(key, building);
   }
   return { day: on, buildings: [...buildings.values()] };
 }
 
-export const einsatzSerials = (person: string): Schemas["EinsatzSerialList"] => ({
+export const fieldSerials = (person: string): Schemas["FieldSerialList"] => ({
   items: jobsOf(person)
     .filter((job) => job.state === "placed" && job.serial)
     .map((job) => ({ job_id: job.id, serial: job.serial ?? "", day: db().assignments[job.id]?.day ?? "" })),
@@ -550,12 +554,12 @@ const hisJob = (person: string, jobId: string): Job => {
   return job;
 };
 
-export function einsatzJobDetail(person: string, jobId: string): Schemas["EinsatzJobDetail"] {
+export function fieldJobDetail(person: string, jobId: string): Schemas["FieldJobDetail"] {
   const job = hisJob(person, jobId);
   const { site } = job.document;
   const visit = openVisit(jobId);
   return {
-    ...einsatzJob(job, person),
+    ...fieldJob(job, person),
     location_label: job.location_label,
     allowed_outcomes: OUTCOMES.map((outcome) => outcome.code),
     street: site.street,
@@ -651,7 +655,7 @@ export const photoBytes = (photoDigest: string, within: (photo: PhotoRow) => boo
   if (!photo) throw world.notFound();
   return samplePhoto(photo.name) ?? samplePhoto("alt-zaehler.jpg") ?? new Uint8Array();
 };
-export const einsatzPhoto = (person: string, visitId: string, photoDigest: string) => {
+export const fieldPhoto = (person: string, visitId: string, photoDigest: string) => {
   stillOpen(hisVisit(person, visitId));
   return photoBytes(photoDigest, (photo) => photo.visit_id === visitId);
 };
@@ -744,6 +748,15 @@ function captureViews(job: Job, captures: Record<string, CaptureInput>): Schemas
   );
 }
 
+const PARTY: Record<Schemas["PartyCode"], string> = { customer: "Kunde", firm: "Firma", client: "Auftraggeber", nobody: "niemand" };
+const party = (code: Schemas["PartyCode"]) => ({ code, label: PARTY[code] });
+
+function disputeView(row: VisitRow): Schemas["VisitDispute"] | null {
+  const found = row.dispute;
+  if (!found) return null;
+  return { state: found.resolved_at ? "resolved" : "open", opened_at: found.opened_at, note: found.note, resolved_at: found.resolved_at, responsible: found.party ? party(found.party) : null };
+}
+
 const outcomeOf = (end: Schemas["OutcomeInput"]) => {
   const outcome = OUTCOMES.find((candidate) => candidate.code === end.outcome);
   const reason = outcome?.reasons.find((candidate) => candidate.code === end.reason);
@@ -771,7 +784,10 @@ export function visitViews(jobId: string): VisitView[] {
         person: closed ? { id: row.person, name: personName(row.person) } : null,
         outcome: end?.outcome ? { code: end.outcome.code, label: end.outcome.label } : null,
         reason: end?.reason ? { code: end.reason.code, label: end.reason.label } : null,
-        responsible: end ? end.responsible : null,
+        // The effective party: the resolved one, else the original.
+        responsible: row.dispute?.party ? party(row.dispute.party) : end ? end.responsible : null,
+        dispute: disputeView(row),
+        on_statement: row.state === "failed" && money.onStatement(row.id),
         note: row.end?.note ?? null,
         outcome_photo: row.end?.photo ? photoView(row.end.photo, null) : null,
         captures: row.state === "submitted" && row.captures ? captureViews(job, row.captures) : [],
@@ -804,9 +820,54 @@ export function seen(jobId: string, flagId: string) {
   if (!flag) throw world.notFound();
   if (!flag.seen_at) {
     flag.seen_at = world.iso(db().now);
-    record(job, job.state, "flag-seen", "Hinweis gesehen (Koordination)");
+    record(job, job.state, "flag-seen", "Hinweis gesehen");
     world.save();
   }
+}
+
+const failedRow = (visitId: string) => {
+  const row = db().visits.find((candidate) => candidate.id === visitId);
+  if (!row) throw world.notFound();
+  if (row.state !== "failed") throw new Refusal(409, "wrong-state", "Widersprechen geht nur gegen einen erfolglosen Besuch.");
+  return row;
+};
+
+/** The visit's `visit.failed` again, as the latest one went out, with what changed. */
+function failedAgain(job: Job, row: VisitRow, change: (data: Record<string, unknown>) => Record<string, unknown>) {
+  const last = db().events.findLast((event) => event.type === "de.fieldlink.visit.failed" && event.data.visit_id === row.id);
+  if (last) world.event("visit.failed", job.reference, change({ ...last.data }), job);
+}
+
+/** The customer disputes a failed visit; an open dispute is answered as it is. */
+export function dispute(visitId: string, input: Schemas["DisputeInput"]): { created: boolean; dispute: Schemas["VisitDispute"] } {
+  const note = input.note?.trim() || null;
+  if (note && note.length > 500) throw new Refusal(422, "invalid-input", "Die Notiz hat 1 bis 500 Zeichen und keine Steuerzeichen.", [{ field: "/note", code: "note-invalid", sentence: "Die Notiz hat 1 bis 500 Zeichen und keine Steuerzeichen." }]);
+  const row = failedRow(visitId);
+  const open = disputeView(row);
+  if (open?.state === "open") return { created: false, dispute: open };
+  if (money.onStatement(row.id)) {
+    const sentence = "Der Besuch steht schon auf einer Abrechnung. Bitte der Zeile der Abrechnung widersprechen.";
+    throw new Refusal(409, "wrong-state", sentence, [{ field: "/visit", code: "on-statement", sentence }]);
+  }
+  const job = world.jobOf(row.job_id);
+  row.dispute = { opened_at: world.iso(db().now), note, resolved_at: null, party: null };
+  record(job, job.state, "disputed", "Widerspruch zum erfolglosen Besuch erfasst");
+  failedAgain(job, row, (data) => ({ ...data, disputed: true }));
+  world.save();
+  return { created: true, dispute: disputeView(row) as Schemas["VisitDispute"] };
+}
+
+/** The open dispute resolved, naming whose side the visit fell on. */
+export function resolve(visitId: string, input: Schemas["ResolutionInput"]): Schemas["VisitDispute"] {
+  const row = failedRow(visitId);
+  if (!row.dispute || row.dispute.resolved_at) throw new Refusal(409, "wrong-state", "Zu diesem Besuch ist kein Widerspruch offen.");
+  if (!(input.responsible in PARTY)) throw new Refusal(422, "invalid-input", "Bitte angeben, wer verantwortlich ist.", [{ field: "/responsible", code: "unknown", sentence: "Bitte angeben, wer verantwortlich ist." }]);
+  const job = world.jobOf(row.job_id);
+  Object.assign(row.dispute, { resolved_at: world.iso(db().now), party: input.responsible });
+  record(job, job.state, "resolved", "Widerspruch geklärt");
+  failedAgain(job, row, ({ disputed: _, ...data }) => ({ ...data, responsible: party(input.responsible) }));
+  world.save();
+  return disputeView(row) as Schemas["VisitDispute"];
 }
 
 function failedVisits(jobId: string) {
@@ -902,7 +963,7 @@ export function submit(person: string, visitId: string, body: Schemas["SubmitVis
   const reading = (capture: string) => (views.find((view) => view.capture === capture)?.readings ?? []).map((line) => ({ label: line.register, value: `${german(line.value)} ${line.unit}` }));
   const answer: Schemas["VisitEnded"] = {
     visit: publicVisit(row),
-    job: einsatzJob(job, person),
+    job: fieldJob(job, person),
     summary: {
       title: "Erledigt.",
       recipient: AUFTRAGGEBER.name,
@@ -969,7 +1030,7 @@ export function outcome(person: string, visitId: string, body: Schemas["OutcomeI
   }
   const answer: Schemas["VisitEnded"] = {
     visit: publicVisit(row),
-    job: einsatzJob(job, person),
+    job: fieldJob(job, person),
     summary: {
       title: "Besuch beendet.",
       recipient: AUFTRAGGEBER.name,
@@ -993,7 +1054,7 @@ export function abandon(person: string, visitId: string): Schemas["VisitAbandone
   const job = world.jobOf(row.job_id);
   endAsNotBegun(row);
   world.save();
-  return { job: einsatzJob(job, person) };
+  return { job: fieldJob(job, person) };
 }
 
 // ── What Eingang shows of all this ───────────────────────────────────────────

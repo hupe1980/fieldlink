@@ -1,7 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as db from "../../mocks/db";
-import { seedStarted, seedSubmitted, submission } from "../../mocks/seed";
+import * as money from "../../mocks/money";
+import { server } from "../../mocks/node";
+import { seedFailedJob, seedFailedVisit, seedStarted, seedSubmitted, submission } from "../../mocks/seed";
 import * as visit from "../../mocks/visit";
 import { renderAt } from "../../test/render";
 
@@ -112,11 +115,78 @@ describe("a kept photo", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Hinweise" })).not.toBeInTheDocument());
     expect(screen.getByText("Als gesehen vermerkt.")).toBeInTheDocument();
     expect(db.job(job.id).flags[0]?.seen_at).not.toBeNull();
-    expect(within(screen.getByRole("region", { name: "Verlauf" })).getByText("Hinweis gesehen (Koordination)")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Verlauf" })).getByText(/^Hinweis gesehen/, { selector: "li" })).toHaveTextContent(/· von Maria Hoffmann$/);
 
     await user.click(screen.getAllByRole("link", { name: /^Eingang/ })[0] as HTMLElement);
     expect(await screen.findByRole("heading", { level: 1, name: "Eingang" })).toBeInTheDocument();
     expect(screen.queryByText("Foto behalten")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /· Hauptstraße 12$/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("a disputed failed visit", () => {
+  it("records the customer's dispute with a note, resolves it to a party, and the history names who did both", async () => {
+    const { job } = seedFailedVisit();
+    const { user } = renderAt(`/desk/auftraege/${job.id}`);
+    const visits = await screen.findByRole("region", { name: "Besuche" });
+    expect(within(visits).getByText("Kein Zugang — Zählerraum verschlossen. Verantwortlich: Kunde.")).toBeInTheDocument();
+    await user.click(within(visits).getByRole("button", { name: "Widerspruch erfassen" }));
+
+    const sheet = await screen.findByRole("dialog", { name: "Widerspruch zu Besuch 1" });
+    expect(within(sheet).getByText("Freiwillig. 0 von 500")).toBeInTheDocument();
+    await user.type(within(sheet).getByLabelText("Was sagt der Kunde?"), "Ich war den ganzen Tag zu Hause.");
+    expect(within(sheet).getByText("Freiwillig. 32 von 500")).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Erfassen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(await within(visits).findByText("Strittig")).toBeInTheDocument();
+    expect(within(visits).getByText("Widerspruch des Kunden vom 19.11.2026")).toBeInTheDocument();
+    expect(within(visits).getByText("Ich war den ganzen Tag zu Hause.")).toBeInTheDocument();
+    expect(within(visits).queryByRole("button", { name: "Widerspruch erfassen" })).not.toBeInTheDocument();
+    const history = screen.getByRole("region", { name: "Verlauf" });
+    expect(within(history).getByText(/^Widerspruch zum erfolglosen Besuch erfasst/, { selector: "li" })).toHaveTextContent(/· von Maria Hoffmann$/);
+    // A firm's step is named by the firm.
+    expect(within(history).getByText(/^Besuch 1 gescheitert/, { selector: "li" })).toHaveTextContent(/· von Elektro Meier GmbH$/);
+
+    await user.click(within(visits).getByRole("button", { name: "Klären" }));
+    const resolve = await screen.findByRole("dialog", { name: "Widerspruch zu Besuch 1 klären" });
+    expect(within(resolve).getByText("Bisher verantwortlich: Kunde. Die Abrechnung folgt deiner Entscheidung.")).toBeInTheDocument();
+    await user.click(within(resolve).getByRole("button", { name: "Klären" }));
+    expect(within(resolve).getByText("Bitte wählen, wer verantwortlich ist.")).toBeInTheDocument();
+    await user.click(within(resolve).getByRole("radio", { name: "Firma" }));
+    await user.click(within(resolve).getByRole("button", { name: "Klären" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(await within(visits).findByText("Geklärt: Firma am 19.11.2026")).toBeInTheDocument();
+    expect(within(visits).getByText("Kein Zugang — Zählerraum verschlossen. Verantwortlich: Firma.")).toBeInTheDocument();
+    expect(within(visits).queryByRole("button", { name: /Klären|Widerspruch erfassen/ })).not.toBeInTheDocument();
+    expect(within(history).getByText(/^Widerspruch geklärt/, { selector: "li" })).toHaveTextContent(/· von Maria Hoffmann$/);
+    expect(db.world.db.events.filter((event) => event.type === "de.fieldlink.visit.failed").map((event) => event.data.disputed ?? null)).toEqual([null, true, null]);
+  });
+
+  it("shows the refusal's sentence and keeps the dialog open", async () => {
+    const { job } = seedFailedVisit();
+    const detail = "Der Besuch steht schon auf einer Abrechnung. Bitte der Zeile der Abrechnung widersprechen.";
+    server.use(
+      http.post("*/api/v1/visits/:id/dispute", () =>
+        HttpResponse.json({ type: "https://fieldlink.dev/problems/wrong-state", title: "Falscher Zustand", status: 409, detail, code: "wrong-state" }, { status: 409, headers: { "content-type": "application/problem+json" } }),
+      ),
+    );
+    const { user } = renderAt(`/desk/auftraege/${job.id}`);
+    await user.click(await screen.findByRole("button", { name: "Widerspruch erfassen" }));
+    const sheet = await screen.findByRole("dialog", { name: "Widerspruch zu Besuch 1" });
+    await user.click(within(sheet).getByRole("button", { name: "Erfassen" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent(detail);
+  });
+
+  it("offers no dispute for a visit a sealed statement holds", async () => {
+    const { job } = seedFailedJob();
+    const line = db.job(job.id).money.lines.find((candidate) => candidate.kind === "failed-visit");
+    if (line) db.setClock(money.dayStart(line.seal_on) + 5 * 60_000);
+    renderAt(`/desk/auftraege/${job.id}`);
+    const visits = await screen.findByRole("region", { name: "Besuche" });
+    expect(within(visits).getAllByText(/^Kein Zugang/)).toHaveLength(2);
+    expect(db.job(job.id).visits.every((one) => one.on_statement)).toBe(true);
+    expect(within(visits).queryByRole("button", { name: "Widerspruch erfassen" })).not.toBeInTheDocument();
   });
 });

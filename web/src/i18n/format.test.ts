@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { de } from "./de";
 import { en } from "./en";
-import { formatCents, formatDate, formatDateTime, formatMoney, formatNumber, formatPostcodes, formatWeekday, lastDay } from "./format";
+import { formatAgreed, formatCents, formatDate, formatDateTime, formatMoney, formatNumber, formatPostcodes, formatWeekday, lastDay } from "./format";
 import { translate } from "./index";
 
 const plain = (text: string) => text.replace(/\u00a0/g, " ");
@@ -35,6 +35,12 @@ describe("German formats", () => {
     expect(formatCents(-1200)).toBe("-12,00 €");
     expect(formatCents(9_999_999_999_999)).toBe("99.999.999.999,99 €");
     expect(formatCents(0.5)).toBe("");
+  });
+  it("writes an agreed day as precisely as it was agreed", () => {
+    expect(formatAgreed({ on: "2026-12-01", from: "08:00", until: "10:00", half_day: null })).toBe("Di, 01.12.2026, 08:00–10:00");
+    expect(formatAgreed({ on: "2026-12-01", from: null, until: null, half_day: "morning" })).toBe("Di, 01.12.2026, vormittags");
+    expect(formatAgreed({ on: "2026-12-01", from: null, until: null, half_day: "afternoon" })).toBe("Di, 01.12.2026, nachmittags");
+    expect(formatAgreed({ on: "2026-12-01", from: null, until: null, half_day: null })).toBe("Di, 01.12.2026");
   });
   it("writes a postcode range", () => {
     expect(formatPostcodes(["48149", "48143", "48145"])).toBe("48143–48149");

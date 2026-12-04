@@ -141,6 +141,23 @@ fn pin_instants(value: &mut Value) {
     }
 }
 
+/// `value` with every string that is a UUID or a URL left empty.
+fn without_ids(value: &Value) -> Value {
+    match value {
+        Value::String(text) if uuid::Uuid::parse_str(text).is_ok() || text.starts_with("http") => {
+            Value::String(String::new())
+        }
+        Value::Array(items) => Value::Array(items.iter().map(without_ids).collect()),
+        Value::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(key, value)| (key.clone(), without_ids(value)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 /// Writes the sample of a status under `tests/contracts/` when it is missing or
 /// `FIELDLINK_BLESS` is set, and otherwise holds the emitter to it.
 fn sample_of(status: &str, data: &Value) {
@@ -167,7 +184,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
     // Import, call off, decline with a note, call off again, let it lapse, call off
     // again, take, cancel, a visit that is submitted with a kept photo and one that
     // ends the job: every type the service writes.
-    let (paket, key) = ctx.called_off_sample().await;
+    let (package, key) = ctx.called_off_sample().await;
     let declined = json!({ "reason": "other", "note": "Betriebsferien" });
     ctx.request(
         "POST",
@@ -176,7 +193,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         Some(declined),
     )
     .await;
-    ctx.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
+    ctx.post(&format!("/api/v1/packages/{package}/call-off"), json!({}))
         .await;
     ctx.state
         .clock
@@ -184,7 +201,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         .await
         .unwrap();
     fieldlinkd::passes::run(&ctx.state).await;
-    ctx.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
+    ctx.post(&format!("/api/v1/packages/{package}/call-off"), json!({}))
         .await;
     let key = ctx.offer_key().await;
     let taken = ctx
@@ -247,6 +264,28 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
     let path = format!("/api/v1/field/visits/{visit}/outcome");
     let failed = ctx.with(&monteur, "POST", &path, Some(finding)).await;
     assert_eq!(failed.status, 200, "{}", failed.text());
+    // The customer disputes the failed visit; the coordinator resolves it to the firm.
+    for (step, body) in [
+        ("dispute", json!({ "note": "Widerspruch-Uhu" })),
+        ("resolution", json!({ "responsible": "firm" })),
+    ] {
+        let answer = ctx
+            .request(
+                "POST",
+                &format!("/api/v1/visits/{visit}/{step}"),
+                &[common::bearer(common::COORDINATOR)],
+                Some(body),
+            )
+            .await;
+        assert_eq!(answer.status, 201, "{}", answer.text());
+    }
+    // Another household agrees an afternoon.
+    let half = json!({ "person": "jonas-keller", "day": today, "jobs": [street[1]],
+                       "agreed": { "half_day": "afternoon" } });
+    let answer = ctx
+        .with(&office, "POST", "/api/v1/firm/assignments", Some(half))
+        .await;
+    assert_eq!(answer.status, 200, "{}", answer.text());
 
     // Returned, done again, accepted with a reserved defect by the client's system,
     // sealed and paid: the four types of acceptance and money.
@@ -334,6 +373,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
 
     let schemas = schemas();
     let mut samples = BTreeMap::new();
+    let mut disputed = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut after = 0;
     loop {
@@ -364,31 +404,67 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
                     event["data"]["client_reference"], event["subject"],
                     "{kind}"
                 );
-                assert_eq!(event["partitionkey"], event["subject"], "{kind}");
             }
-            let personal = !kind.contains(".paket.");
+            // Every envelope names its aggregate, its command and who acted; a firm's
+            // work names the firm, never the person.
+            assert_eq!(event["partitionkey"], event["subject"], "{kind}");
+            assert!(event["correlationid"].as_str().is_some(), "{kind}");
+            let authtype = event["authtype"].as_str().unwrap();
+            assert!(
+                ["user", "app_user", "service_account", "system"].contains(&authtype),
+                "{kind}: {authtype}"
+            );
+            assert_eq!(
+                event.get("authid").is_none(),
+                authtype == "system",
+                "{kind}"
+            );
+            if authtype == "app_user" {
+                assert!(
+                    event["authid"].as_str().unwrap().starts_with("firm:"),
+                    "{kind}"
+                );
+            }
+            if let Some(sequence) = event["sequence"].as_str() {
+                assert!(
+                    sequence.len() == 10 && sequence.bytes().all(|b| b.is_ascii_digit()),
+                    "{kind}: {sequence}"
+                );
+            }
+            let personal = !kind.contains(".package.");
             assert_eq!(event["dataclassification"], "confidential", "{kind}");
             assert_eq!(event.get("dataregulation").is_some(), personal, "{kind}");
             if event["dataschema"] == catalog::APPOINTMENT {
-                let status = event["data"]["status"].as_str().unwrap().to_owned();
-                samples
-                    .entry(status)
-                    .or_insert_with(|| event["data"].clone());
+                let data = &event["data"];
+                let status = data["status"].as_str().unwrap();
+                let appointment = data["appointment"]["id"].as_str().unwrap().to_owned();
+                let name = if data.get("half_day").is_some() {
+                    format!("{status}.half-day")
+                } else if data.get("disputed").is_some() {
+                    disputed.insert(appointment);
+                    format!("{status}.disputed")
+                } else if disputed.contains(&appointment) {
+                    format!("{status}.resolved")
+                } else {
+                    status.to_owned()
+                };
+                samples.entry(name).or_insert_with(|| data.clone());
             }
             // A job's and a visit's event count per job, a statement's are 1 and 2; a
-            // Paket event has no sequence.
+            // package event has no sequence.
             let counted = kind.starts_with(catalog::JOB_PATTERN.trim_end_matches('*'))
                 || kind.starts_with(catalog::VISIT_PATTERN.trim_end_matches('*'))
                 || kind.starts_with(catalog::STATEMENT_PATTERN.trim_end_matches('*'));
             assert_eq!(event.get("sequence").is_some(), counted, "{kind}");
             if kind == catalog::STATEMENT_SEALED {
-                assert_eq!(event["sequence"], "1");
+                assert_eq!(event["sequence"], "0000000001");
             }
             if kind == catalog::STATEMENT_PAID {
-                assert_eq!(event["sequence"], "2");
+                assert_eq!(event["sequence"], "0000000002");
             }
             // No amount, price, note or name of a person travels.
-            let data = event["data"].to_string();
+            // Ids are random: one may hold the digits of an amount.
+            let data = without_ids(&event["data"]).to_string();
             for absent in [
                 "38,50",
                 "3850",
@@ -401,8 +477,13 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
                 "Einwand-Pelikan",
                 "Antwort-Flamingo",
                 "Storno-Marder",
+                "Widerspruch-Uhu",
             ] {
                 assert!(!data.contains(absent), "{absent} in {kind}");
+            }
+            let envelope = event.to_string();
+            for name in ["Jonas", "Keller"] {
+                assert!(!envelope.contains(name), "{name} in the envelope of {kind}");
             }
             seen.insert(kind.to_owned());
         }
@@ -416,13 +497,27 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         .collect();
     assert_eq!(seen, written);
     let statuses: Vec<&str> = samples.keys().map(String::as_str).collect();
-    assert_eq!(statuses, ["cancelled", "completed", "confirmed", "failed"]);
+    assert_eq!(
+        statuses,
+        [
+            "cancelled",
+            "completed",
+            "confirmed",
+            "confirmed.half-day",
+            "failed",
+            "failed.disputed",
+            "failed.resolved"
+        ]
+    );
     for (status, data) in &samples {
         sample_of(status, data);
     }
     assert_eq!(samples["confirmed"]["from"], "08:00");
     assert_eq!(samples["confirmed"]["performer"], "Elektro Meier GmbH");
     assert_eq!(samples["failed"]["responsible"], "client");
+    assert_eq!(samples["failed.disputed"]["disputed"], true);
+    assert_eq!(samples["failed.resolved"]["responsible"], "firm");
+    assert_eq!(samples["confirmed.half-day"]["half_day"], "afternoon");
     let _ = sample;
     ctx.close().await;
 }
@@ -443,16 +538,28 @@ async fn a_reader_never_passes_an_event_that_is_committed_later() {
 
     // A long transaction has appended and is not yet committed …
     let mut slow = ctx.pool.begin().await.unwrap();
-    events::append(&mut slow, "test", now, &[event("slow")])
-        .await
-        .unwrap();
+    events::append(
+        &mut slow,
+        "test",
+        now,
+        &events::Command::pass(),
+        &[event("slow")],
+    )
+    .await
+    .unwrap();
     // … so a second one waits, instead of committing a later position first.
     let (pool, quick_event) = (ctx.pool.clone(), event("quick"));
     let quick = tokio::spawn(async move {
         let mut tx = pool.begin().await.unwrap();
-        events::append(&mut tx, "test", now, &[quick_event])
-            .await
-            .unwrap();
+        events::append(
+            &mut tx,
+            "test",
+            now,
+            &events::Command::pass(),
+            &[quick_event],
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
     });
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -487,7 +594,7 @@ async fn a_type_the_catalogue_does_not_declare_is_never_appended() {
     let mut tx = ctx.pool.begin().await.unwrap();
     let now = ctx.state.clock.now();
     assert!(
-        events::append(&mut tx, "test", now, &[event])
+        events::append(&mut tx, "test", now, &events::Command::pass(), &[event])
             .await
             .is_err()
     );

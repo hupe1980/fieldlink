@@ -26,7 +26,7 @@ export function AcceptDialog({ job, onClose, onDone }: Props) {
       queryClient.setQueryData(jobQuery(next.id).queryKey, next);
       setReserved([]);
       onDone(t("acceptance.acceptedDone", { reference: next.reference }));
-      await queryClient.invalidateQueries({ predicate: (query) => ["acceptances", "inbox", "jobs", "akte", "statements"].includes(String(query.queryKey[0])) && query.queryKey[2] !== job?.id });
+      await queryClient.invalidateQueries({ predicate: (query) => ["acceptances", "inbox", "jobs", "record", "statements"].includes(String(query.queryKey[0])) && query.queryKey[2] !== job?.id });
     },
     // A job accepted meanwhile reads as it is now.
     onError: () => job && void queryClient.invalidateQueries({ queryKey: jobQuery(job.id).queryKey }),

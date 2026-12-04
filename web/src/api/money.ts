@@ -48,7 +48,7 @@ export const statementLinesQuery = (id: string) =>
     getNextPageParam: (last) => last.next_cursor ?? null,
   });
 
-export const akteQuery = (id: string) => queryOptions({ queryKey: ["akte", id], queryFn: () => call(api.GET("/api/v1/jobs/{id}/record", { params: { path: { id } } })) });
+export const recordQuery = (id: string) => queryOptions({ queryKey: ["record", id], queryFn: () => call(api.GET("/api/v1/jobs/{id}/record", { params: { path: { id } } })) });
 
 /** An earlier result of a job, by the visit that produced it. */
 export const visitResultQuery = (id: string, visit: string) =>

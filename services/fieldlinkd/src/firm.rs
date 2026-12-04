@@ -10,7 +10,7 @@ use fieldlink_core::job::{HistoryCause, JobState};
 use fieldlink_core::limits::{Limit, MAX_ASSIGN_JOBS};
 use fieldlink_core::{Date, FirmFile, Person, explain};
 use fieldlink_service::auth::{Coordinator, FirmOffice};
-use fieldlink_service::events::{self, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent, catalog};
 use fieldlink_service::links::{self, Kind};
 use fieldlink_service::{Fault, Problem, ProblemCode, tx};
 use serde_json::json;
@@ -21,7 +21,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson, ApiQuery};
-use crate::appointment::{Appointment, Status, Window};
+use crate::appointment::{Appointment, Slot as AppointmentSlot, Status};
 use crate::jobs::page_size;
 use crate::mail;
 use crate::state::{ApiResult, AppState, berlin_day, domain_day, rfc3339, sql_date};
@@ -29,7 +29,7 @@ use crate::visits::{self, decide, eligibility_view, job_type_at, not_eligible};
 
 /// How long a firm's link opens its workspace.
 pub const FIRM_LINK_LIFE: Duration = Duration::days(90);
-/// How long a Monteur's link opens Einsatz.
+/// How long a Monteur's link opens the field app.
 pub const MONTEUR_LINK_LIFE: Duration = Duration::days(30);
 /// How long after its end a job stays in the workspace, and a workspace without
 /// work stays open.
@@ -90,16 +90,16 @@ async fn mint_link(
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    let paket = sqlx::query(
-        "SELECT count, job_type, catalog_version, summary -> 'postcodes' AS postcodes FROM paket
+    let package = sqlx::query(
+        "SELECT count, job_type, catalog_version, summary -> 'postcodes' AS postcodes FROM package
          WHERE firm = $1 AND state = 'taken' ORDER BY answered_at DESC, id DESC LIMIT 1",
     )
     .bind(firm)
     .fetch_optional(&mut *conn)
     .await?
     .ok_or_else(|| Problem::new(ProblemCode::WrongState, explain::firm_without_jobs()))?;
-    let count = usize::try_from(paket.try_get::<i32, _>("count")?).unwrap_or(0);
-    let postcodes: Vec<String> = paket
+    let count = usize::try_from(package.try_get::<i32, _>("count")?).unwrap_or(0);
+    let postcodes: Vec<String> = package
         .try_get::<Option<serde_json::Value>, _>("postcodes")?
         .and_then(|postcodes| serde_json::from_value(postcodes).ok())
         .unwrap_or_default();
@@ -119,8 +119,8 @@ async fn mint_link(
     let auftraggeber = &state.directory.auftraggeber;
     let name = state
         .job_type_name_at(
-            paket.try_get("catalog_version")?,
-            paket.try_get("job_type")?,
+            package.try_get("catalog_version")?,
+            package.try_get("job_type")?,
         )
         .await?;
     let mut description = format!("{} {name}", explain::thousands(count));
@@ -132,7 +132,7 @@ async fn mint_link(
         auftraggeber: &auftraggeber.name,
         sender: &auftraggeber.sender_name,
         to: &framework.email,
-        paket: &description,
+        package: &description,
         link: &format!("{}/f#{key}", state.config.public_url),
         until: berlin_day(expires),
     })?;
@@ -140,7 +140,7 @@ async fn mint_link(
     Ok(expires)
 }
 
-/// Gives a firm that has just taken a Paket its workspace, unless it has one.
+/// Gives a firm that has just taken a package its workspace, unless it has one.
 pub async fn link_on_take(
     conn: &mut PgConnection,
     state: &AppState,
@@ -254,7 +254,7 @@ pub async fn firm_link_send(
 const JOBS: &str = "
     SELECT j.id, j.reference, j.job_type, j.catalog_version, j.street, j.house_number, j.addition,
            j.postcode, j.town, j.location_label, j.customer_name, j.serial, j.not_before, j.due, j.state,
-           j.failed_visits, j.returns, j.agreed_on, j.agreed_from, j.agreed_until, a.day AS assigned_day, m.person AS assigned_person,
+           j.failed_visits, j.returns, j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half, a.day AS assigned_day, m.person AS assigned_person,
            m.name AS assigned_name, (v.id IS NOT NULL) AS started,
            ob.rework_defects, ob.rework_note, ob.rework_at
     FROM job j
@@ -437,15 +437,17 @@ async fn job(
 }
 
 /// The appointment agreed with the customer, from a row with `agreed_on`,
-/// `agreed_from` and `agreed_until`.
+/// `agreed_from`, `agreed_until` and `agreed_half`.
 pub fn agreed_of(row: &PgRow) -> ApiResult<Option<api::AgreedAppointment>> {
     let on: Option<time::Date> = row.try_get("agreed_on")?;
     let from: Option<time::Time> = row.try_get("agreed_from")?;
     let until: Option<time::Time> = row.try_get("agreed_until")?;
+    let half: Option<String> = row.try_get("agreed_half")?;
     Ok(on.map(|on| api::AgreedAppointment {
         on: domain_day(on).iso(),
         from: from.map(clock_time),
         until: until.map(clock_time),
+        half_day: half.as_deref().and_then(api::HalfDay::parse),
     }))
 }
 
@@ -463,15 +465,25 @@ fn parse_clock(text: &str) -> Option<time::Time> {
     time::Time::from_hms(hour.parse().ok()?, minute.parse().ok()?, 0).ok()
 }
 
-/// A window agreed within the day, local wall-clock times.
-type Slot = (time::Time, time::Time);
+/// The part of the day agreed: a window in local wall-clock times, or a half.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Slot {
+    Window(time::Time, time::Time),
+    Half(api::HalfDay),
+}
 
-/// The window of an agreement: both times or neither, the end after the start.
-fn agreed_window(input: &api::AgreedInput) -> Result<Option<Slot>, ()> {
-    match (input.from.as_deref(), input.until.as_deref()) {
-        (None, None) => Ok(None),
-        (Some(from), Some(until)) => match (parse_clock(from), parse_clock(until)) {
-            (Some(from), Some(until)) if from < until => Ok(Some((from, until))),
+/// The part of the day of an agreement: a window with both times, the end after the
+/// start, or a half day, or neither.
+fn agreed_slot(input: &api::AgreedInput) -> Result<Option<Slot>, ()> {
+    match (
+        input.from.as_deref(),
+        input.until.as_deref(),
+        input.half_day,
+    ) {
+        (None, None, None) => Ok(None),
+        (None, None, Some(half)) => Ok(Some(Slot::Half(half))),
+        (Some(from), Some(until), None) => match (parse_clock(from), parse_clock(until)) {
+            (Some(from), Some(until)) if from < until => Ok(Some(Slot::Window(from, until))),
             _ => Err(()),
         },
         _ => Err(()),
@@ -680,7 +692,11 @@ pub async fn firm_job(
         .await?
         .pop()
         .ok_or_else(Problem::not_found)?;
-    let visits = visits::views(&state, &mut conn, id).await?;
+    let mut visits = visits::views(&state, &mut conn, id).await?;
+    // The customer's words in a dispute are the Auftraggeber's to read.
+    for dispute in visits.iter_mut().filter_map(|visit| visit.dispute.as_mut()) {
+        dispute.note = None;
+    }
     let notices = crate::acceptance::notices(&state, &mut conn, id).await?;
     Ok(Json(api::FirmJobDetail {
         job,
@@ -813,7 +829,7 @@ pub async fn firm_people(
     Ok(Json(api::FirmPersonList { items }))
 }
 
-/// Makes a person's link to Einsatz and ends the one before it.
+/// Makes a person's link to the field app and ends the one before it.
 #[utoipa::path(
     post, path = "/api/v1/firm/people/{person}/link", operation_id = "firm_person_link_create", tag = "firm",
     params(("person" = String, Path, description = "The id of a person of the firm's data-directory entry.")),
@@ -879,6 +895,7 @@ pub async fn firm_person_link_create(
 pub async fn firm_person_link_revoke(
     State(state): State<AppState>,
     who: FirmOffice,
+    by: Command,
     Path(person): Path<String>,
 ) -> ApiResult<StatusCode> {
     let now = state.clock.now();
@@ -914,7 +931,7 @@ pub async fn firm_person_link_revoke(
     .bind(monteur)
     .fetch_all(&mut *tx)
     .await?;
-    let ended = visits::abandon_for_firm(&mut tx, now, &jobs, Some(monteur), "firm").await?;
+    let ended = visits::abandon_for_firm(&mut tx, now, &jobs, Some(monteur), "firm", &by).await?;
     tx.commit().await?;
     for visit in &ended {
         visits::drop_photos(&state, *visit, &[]).await;
@@ -952,6 +969,7 @@ fn too_many() -> Problem {
 pub async fn firm_assign(
     State(state): State<AppState>,
     who: FirmOffice,
+    by: Command,
     ApiJson(request): ApiJson<api::AssignmentInput>,
 ) -> ApiResult<Json<api::AssignmentResult>> {
     let (firm, person) = person_of(&state, &who, &request.person)?;
@@ -976,7 +994,7 @@ pub async fn firm_assign(
     let agreed = match &request.agreed {
         None => None,
         Some(input) => {
-            let window = agreed_window(input);
+            let window = agreed_slot(input);
             if window.is_err() {
                 faults.push(Fault {
                     field: "/agreed".to_owned(),
@@ -992,7 +1010,7 @@ pub async fn firm_assign(
     // A street means its placed jobs that nobody has begun.
     let rows = sqlx::query(
         "SELECT j.id, j.reference, j.state, j.job_type, j.catalog_version, j.not_before, j.location_label,
-                j.agreed_on, j.agreed_from, j.agreed_until,
+                j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = j.id AND v.state = 'open') AS started
          FROM job j
          WHERE j.firm = $1
@@ -1089,7 +1107,10 @@ pub async fn firm_assign(
     .execute(&mut *tx)
     .await?;
     if let Some(window) = agreed {
-        agree(&state, &mut tx, &who, &rows, &assigned, day, window, now).await?;
+        agree(
+            &state, &mut tx, &who, &by, &rows, &assigned, day, window, now,
+        )
+        .await?;
     }
     tx.commit().await?;
     tracing::info!(firm = who.firm, jobs = assigned.len(), "jobs assigned");
@@ -1111,6 +1132,7 @@ async fn agree(
     state: &AppState,
     tx: &mut PgConnection,
     who: &FirmOffice,
+    by: &Command,
     rows: &[PgRow],
     assigned: &[Uuid],
     day: Date,
@@ -1118,21 +1140,32 @@ async fn agree(
     now: OffsetDateTime,
 ) -> ApiResult<()> {
     let firm_name = state.firm_name(&who.firm);
-    let (from, until) = (window.map(|w| w.0), window.map(|w| w.1));
+    let (from, until, half) = match window {
+        Some(Slot::Window(from, until)) => (Some(from), Some(until), None),
+        Some(Slot::Half(half)) => (None, None, Some(half.as_str())),
+        None => (None, None, None),
+    };
     let mut events = Vec::new();
     for row in rows {
         let id: Uuid = row.try_get("id")?;
-        let before: (Option<time::Date>, Option<time::Time>, Option<time::Time>) = (
+        let before: (
+            Option<time::Date>,
+            Option<time::Time>,
+            Option<time::Time>,
+            Option<String>,
+        ) = (
             row.try_get("agreed_on")?,
             row.try_get("agreed_from")?,
             row.try_get("agreed_until")?,
+            row.try_get("agreed_half")?,
         );
-        if !assigned.contains(&id) || before == (Some(sql_date(day)), from, until) {
+        let after = (Some(sql_date(day)), from, until, half.map(str::to_owned));
+        if !assigned.contains(&id) || before == after {
             continue;
         }
         sqlx::query(
-            "UPDATE job SET agreed_on = $2, agreed_from = $3, agreed_until = $4, agreed_at = $5,
-                            agreed_by = $6
+            "UPDATE job SET agreed_on = $2, agreed_from = $3, agreed_until = $4, agreed_half = $7,
+                            agreed_at = $5, agreed_by = $6
              WHERE id = $1",
         )
         .bind(id)
@@ -1141,25 +1174,37 @@ async fn agree(
         .bind(until)
         .bind(now)
         .bind(who.link_id.to_string())
+        .bind(half)
         .execute(&mut *tx)
         .await?;
         let detail = json!({
             "on": day.iso(),
             "from": from.map(clock_time),
             "until": until.map(clock_time),
+            "half_day": half,
             "credential": who.link_id,
         });
-        crate::visits::history(tx, id, now, JobState::Placed, HistoryCause::Agreed, &detail)
-            .await?;
+        crate::visits::history(
+            tx,
+            id,
+            now,
+            JobState::Placed,
+            HistoryCause::Agreed,
+            &detail,
+            by,
+        )
+        .await?;
         let reference: String = row.try_get("reference")?;
         let data = Appointment {
             reference: &reference,
             id: id.to_string(),
             status: Status::Confirmed,
             on: day,
-            window: window.map(|(from, until)| Window {
-                from: clock_time(from),
-                until: clock_time(until),
+            slot: window.map(|slot| match slot {
+                Slot::Window(from, until) => {
+                    AppointmentSlot::Window(clock_time(from), clock_time(until))
+                }
+                Slot::Half(half) => AppointmentSlot::Half(half.as_str()),
             }),
             performer: Some(&firm_name),
             reason: None,
@@ -1174,7 +1219,7 @@ async fn agree(
             data,
         });
     }
-    events::append(tx, &state.source(), now, &events).await?;
+    events::append(tx, &state.source(), now, by, &events).await?;
     Ok(())
 }
 
@@ -1191,6 +1236,7 @@ async fn agree(
 pub async fn firm_unassign(
     State(state): State<AppState>,
     who: FirmOffice,
+    by: Command,
     ApiJson(request): ApiJson<api::UnassignRequest>,
 ) -> ApiResult<Json<api::UnassignResult>> {
     if request.jobs.len() > MAX_ASSIGN_JOBS {
@@ -1209,7 +1255,8 @@ pub async fn firm_unassign(
     }
     // The office can always free a job: a visit whose Monteur cannot end it would
     // hold the job for good.
-    let ended = visits::abandon_for_firm(&mut tx, state.clock.now(), &found, None, "firm").await?;
+    let ended =
+        visits::abandon_for_firm(&mut tx, state.clock.now(), &found, None, "firm", &by).await?;
     let removed = sqlx::query("DELETE FROM assignment WHERE job_id = ANY($1)")
         .bind(&found)
         .execute(&mut *tx)

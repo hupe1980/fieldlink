@@ -1,6 +1,6 @@
 +++
 title = "The CLI"
-description = "Use the fieldlink CLI for catalogues, field decisions, imports, receiver rehearsals and Akte verification. Includes JSON output and exit statuses."
+description = "Use the fieldlink CLI for catalogues, field decisions, imports, receiver rehearsals and record verification. Includes JSON output and exit statuses."
 weight = 60
 
 [extra]
@@ -18,14 +18,14 @@ fieldlink job why <REFERENCE> --server <URL> [--token-env <VAR>]
 fieldlink job result <REFERENCE> [--visit <VISIT_ID>] --server <URL> [--token-env <VAR>]
 fieldlink posting check <TRIAL_DIR> [--catalog <DIR>] [--expect] [--json]
 fieldlink play --until <STATE> --server <URL> [--json]
-fieldlink akte verify <FILE> [--keys <KEYS>] [--require-published] [--json]
-fieldlink akte export [<REFERENCE> | --last] --server <URL> --out <FILE> [--token-env <VAR>]
-fieldlink akte keygen --out <FILE>
+fieldlink record verify <FILE> [--keys <KEYS>] [--require-published] [--json]
+fieldlink record export [<REFERENCE> | --last] --server <URL> --out <FILE> [--token-env <VAR>]
+fieldlink record keygen --out <FILE>
 ```
 
 `<DIR>` is a [catalogue directory](@/docs/catalogue.md). The catalogue and decision
-commands, `posting check` and the Akte verifier work offline. The `job` commands,
-`play` and `akte export` use a [running service](@/docs/running.md). Install the binary
+commands, `posting check` and the record verifier work offline. The `job` commands,
+`play` and `record export` use a [running service](@/docs/running.md). Install the binary
 with `cargo install fieldlink`, or `cargo install --path crates/fieldlink` from a checkout. Run `fieldlink <command> --help`
 for the available options.
 
@@ -43,10 +43,10 @@ for the available options.
 | 1 | a row needs attention, or the service refused the list | no firm has it, or the firm may not | the job has no result yet, or the service refused |
 | 2 | wrong usage, a file that cannot be read, a service that cannot be reached | wrong usage, a job that does not exist, a service that cannot be reached | wrong usage, a job that does not exist, a service that cannot be reached |
 
-| Status | `play` | `akte verify` | `akte export`, `akte keygen` |
+| Status | `play` | `record verify` | `record export`, `record keygen` |
 |---|---|---|---|
 | 0 | the state is reached | the bundle is valid (with `--require-published`: and signed by a published key) | the file was written |
-| 1 | the service refused a step | the bundle is invalid, too large or unreadable, or its key is not among the keys given | the job has no Akte, the service refused, or the file exists |
+| 1 | the service refused a step | the bundle is invalid, too large or unreadable, or its key is not among the keys given | the job has no record, the service refused, or the file exists |
 | 2 | the service is not in development mode, or wrong usage | wrong usage | wrong usage |
 
 The status of a question is its verdict, so a script needs nothing else:
@@ -148,7 +148,7 @@ Sends a list, CSV as Excel writes it or XLSX, to a running service.
 the rows are checked and nothing is stored; without it the rows that are ready
 become jobs. The command prints one sentence, then only what needs a person: each
 faulty row with its column and value, the postcodes no framework covers, and the
-Pakete that were proposed.
+packages that were proposed.
 
 ```sh
 fieldlink job import examples/field-work/liste.csv --server http://127.0.0.1:8080 --dry-run
@@ -278,16 +278,16 @@ and „Dieser Dienst ist nicht im Entwicklungsmodus.“
 fieldlink play --until sealed --server http://127.0.0.1:8080
 ```
 
-## akte verify
+## record verify
 
-Checks a [bundle](@/docs/akte.md#the-bundle) without a network: the archive, every
+Checks a [bundle](@/docs/record.md#the-bundle) without a network: the archive, every
 file's digest, the signature and the key. The file is refused above 64 MB before
 it is read. It prints the verdict, each failed check, the key's
 [fingerprint](@/docs/keys.md#the-fingerprint) and the three answers.
 With the sample bundle of the [verifier page](/pruefen/):
 
 ```sh
-fieldlink akte verify beispiel-akte.zip
+fieldlink record verify beispiel-akte.zip
 ```
 
 ```text
@@ -301,7 +301,7 @@ Was ist geschuldet? 38,50 €, Abrechnung KW 49/2026, abgeschlossen am 11.12.202
 The same bundle with one byte of a photo changed exits with 1:
 
 ```sh
-fieldlink akte verify beispiel-akte-veraendert.zip
+fieldlink record verify beispiel-akte-veraendert.zip
 ```
 
 ```text
@@ -318,7 +318,7 @@ compared and prints its fingerprint to compare by hand; `--require-published`
 exits with 1 unless the key is a published one. `--json` prints the verdict as
 the [verifier page](/pruefen/) computes it, field for field.
 
-## akte export
+## record export
 
 Downloads a job's bundle from a running service and writes it to `--out`, which
 must not exist yet. The job is named by its reference, or `--last` takes the most
@@ -327,16 +327,16 @@ coordinator's or the system's token; in development mode the command asks the
 service for one.
 
 ```sh
-fieldlink akte export PM-4712 --server http://127.0.0.1:8080 --out akte-PM-4712.zip
+fieldlink record export PM-4712 --server http://127.0.0.1:8080 --out record-PM-4712.zip
 ```
 
-## akte keygen
+## record keygen
 
 Writes a new [signing key file](@/docs/keys.md#the-key-file) with mode 0600 and
 prints its fingerprint. An existing file is never overwritten.
 
 ```sh
-fieldlink akte keygen --out /etc/fieldlink/signing.key
+fieldlink record keygen --out /etc/fieldlink/signing.key
 ```
 
 ## Refusals and errors

@@ -21,10 +21,10 @@ pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'
 /// The camera for the screens themselves; no position and no microphone for anyone.
 pub const PERMISSIONS_POLICY: &str = "camera=(self), geolocation=(), microphone=()";
 
-/// The documents of the build: the main entry, the offer page and Einsatz.
+/// The documents of the build: the main entry, the offer page and the field app.
 const DOCUMENTS: [&str; 3] = ["index.html", "offer.html", "einsatz.html"];
 
-/// The document that routes a path: the offer page under `/a/`, Einsatz under
+/// The document that routes a path: the offer page under `/a/`, the field app under
 /// `/einsatz`, the main entry for everything else.
 fn entry_of(path: &str) -> &'static str {
     let under = |prefix: &str| path == prefix || path.starts_with(&format!("{prefix}/"));
@@ -222,9 +222,18 @@ pub async fn serve(
     if development_page && !state.config.is_development() {
         return (StatusCode::NOT_FOUND, "").into_response();
     }
-    let interface = ["/api", "/health", "/openapi.json"]
-        .iter()
-        .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")));
+    // The probes' paths are refused, not answered with a screen: they live on the
+    // operations listener, and a monitor asking here must see that it asks wrongly.
+    let interface = [
+        "/api",
+        "/openapi.json",
+        "/livez",
+        "/readyz",
+        "/metrics",
+        "/health",
+    ]
+    .iter()
+    .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")));
     if interface || !(method == Method::GET || method == Method::HEAD) {
         return Problem::not_found().into_response();
     }

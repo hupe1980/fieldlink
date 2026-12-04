@@ -41,8 +41,8 @@ test("assigned repair, commissioning and inspection work reaches each immutable 
   const imported = await body<Schemas["ArrivalResult"]>(await request.post("/api/v1/jobs", { headers: desk, data }));
   expect(imported.summary.created).toBe(3);
   expect(imported.packages).toHaveLength(3);
-  for (const paket of imported.packages ?? []) {
-    await expect(await request.post(`/api/v1/packages/${paket.id}/call-off`, { headers: desk })).toBeOK();
+  for (const pkg of imported.packages ?? []) {
+    await expect(await request.post(`/api/v1/packages/${pkg.id}/call-off`, { headers: desk })).toBeOK();
     const mail = await body<Schemas["MailList"]>(await request.get("/api/v1/dev/mail"));
     const message = await body<Schemas["Mail"]>(await request.get(`/api/v1/dev/mail/${mail.items[0]?.id}`));
     const key = new URL(message.links[0] ?? "").pathname.split("/").at(-1);

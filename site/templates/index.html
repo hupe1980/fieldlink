@@ -68,7 +68,7 @@
   <div class="wrap hero-grid">
     <div class="hero-text">
       <p class="eyebrow">Open source · contracted field work in Germany</p>
-      <p class="status-note"><strong>Experimental</strong> · not released yet · APIs can change</p>
+      <p class="status-note"><strong>Experimental</strong> · pre-1.0 · APIs can change</p>
       <h1>Hand contracted field work to the firms you trust.</h1>
       <p class="lede">
         Every job can say who was allowed to do it, how we know it was done, and
@@ -245,17 +245,17 @@
       <li>
         <div class="story-text">
           <p class="story-n" aria-hidden="true">2</p>
-          <h3>Jobs become a <span lang="de">Paket</span> for one firm</h3>
+          <h3>Jobs become a package for one firm</h3>
           <p>
-            A <span lang="de">Paket</span> is a batch of jobs in neighbouring
-            streets, proposed for one contracted firm. Before it is offered, the
+            A package (<span lang="de">Paket</span>) is a batch of jobs in
+            neighbouring streets, proposed for one contracted firm. Before it is offered, the
             page answers whether that firm may do the work on the due date.
           </p>
         </div>
         {{ <screenshot
           name="paket"
-          alt="A Paket's page on the coordinator's screen: 36 meter exchanges for Elektro Meier GmbH in postcodes 48143 to 48149, due by 31.01.2027. A table lists 14 streets with the number of jobs in each. A panel headed Darf die Firma? shows a green check and Ja, checked for 31.01.2027, above the button Abrufen, which calls the Paket off."
-          caption="A <span lang=\"de\">Paket</span> of 36 meter exchanges in 14 streets. <span lang=\"de\">„Darf die Firma?“ „Ja“</span>, checked for the day the work is due." /> }}
+          alt="A package's page on the coordinator's screen: 36 meter exchanges for Elektro Meier GmbH in postcodes 48143 to 48149, due by 31.01.2027. A table lists 14 streets with the number of jobs in each. A panel headed Darf die Firma? shows a green check and Ja, checked for 31.01.2027, above the button Abrufen, which calls the package off."
+          caption="A package of 36 meter exchanges in 14 streets. <span lang=\"de\">„Darf die Firma?“ „Ja“</span>, checked for the day the work is due." /> }}
       </li>
       <li>
         <div class="story-text">
@@ -279,7 +279,7 @@
           <p class="story-n" aria-hidden="true">4</p>
           <h3>The <span lang="de">Monteur</span> records the exchange</h3>
           <p>
-            <span lang="de">Einsatz</span> is a page on the
+            The field app (<span lang="de">Einsatz</span>) is a page on the
             <span lang="de">Monteur</span>'s phone, opened by a link. It leads
             through the job one capture at a time: scan the meter, type the
             reading, take the photo. The phone measures the picture before the
@@ -289,7 +289,7 @@
         {{ <screenshot
           name="einsatz-capture"
           width={640}
-          alt="Einsatz on a phone, the step Foto des alten Zählers, 3 of 7 for reading the old meter. The camera shows a meter's plate with its register and a code. Under the picture a line says Scharf with the measure beside it, and a bar is filled far past a mark that stands for the threshold of 100. One button at the bottom: Foto aufnehmen."
+          alt="The field app on a phone, the step Foto des alten Zählers, 3 of 7 for reading the old meter. The camera shows a meter's plate with its register and a code. Under the picture a line says Scharf with the measure beside it, and a bar is filled far past a mark that stands for the threshold of 100. One button at the bottom: Foto aufnehmen."
           caption="The photo of the old meter. <span lang=\"de\">„Scharf.“</span>, and the bar is past the mark of the threshold." /> }}
       </li>
       <li>
@@ -570,25 +570,26 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
         </h3>
         <ul>
           <li>Jobs arrive over REST or as a spreadsheet, with a check that stores nothing.</li>
-          <li>Frameworks name the firm for a postcode. A <span lang="de">Paket</span> is offered by e-mail and taken from a link.</li>
-          <li>The firm assigns jobs to its <span lang="de">Monteure</span> from a workspace; a <span lang="de">Monteur</span> does the visit in his phone's browser.</li>
-          <li>Photos are measured for sharpness on the phone and again by the service. A visit that cannot be done ends with a reason and the party responsible.</li>
+          <li>Frameworks name the firm for a postcode. A package is offered by e-mail and taken from a link.</li>
+          <li>The firm assigns jobs to its <span lang="de">Monteure</span> from a workspace and states the day, half day or window agreed with the household; a <span lang="de">Monteur</span> does the visit in his phone's browser.</li>
+          <li>Photos are measured for sharpness on the phone and again by the service. A visit that cannot be done ends with a reason and the party responsible; a customer's dispute holds the <span lang="de">Fehlfahrt</span> until it is resolved.</li>
           <li>A result document for every finished job, and an event for every change, read or sent as a signed webhook; visit facts in the stack's <code>appointment@1</code>.</li>
-          <li>Acceptance by silence or by act, the sealed weekly statement and the Akte, a signed bundle anyone can verify offline.</li>
+          <li>Acceptance by silence or by act, the sealed weekly statement and the record of each job, a signed bundle anyone can verify offline.</li>
           <li>A household's data is erased on the client's <code>erasure@1</code>, keeping only the Gutschriften the law requires.</li>
-          <li>Client systems sign in with their identity provider's token; an assistant reads over MCP; one container image.</li>
+          <li>The coordinator is named by the operator's sign-in proxy, client systems bring their identity provider's token; an assistant reads over MCP.</li>
+          <li>Probes and Prometheus metrics on a listener of their own, OTLP traces, and one container image with an SBOM and signed provenance.</li>
         </ul>
       </article>
       <article>
         <h3 class="state" data-state="none">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-open"/></svg>
-          Not there yet
+          Not part of it
         </h3>
         <ul>
           <li>Offline use: the visit needs a connection.</li>
           <li>Letters to the customer and a household's page for the appointment.</li>
           <li>Invoices: a statement is a net calculation, no invoice and no <span lang="de">Gutschrift</span>.</li>
-          <li>Sign-in for people beyond a token and links.</li>
+          <li>A trusted timestamp: a bundle is signed by the deployment's key.</li>
         </ul>
       </article>
     </div>

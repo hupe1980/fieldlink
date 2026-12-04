@@ -36,7 +36,7 @@ file to 4,096 bytes. The receiver verifies the signature over the original paylo
 against its trusted device key. Enrolment credentials belong to the device provider.
 Keep them out of job documents, capture values and device records. The technician
 and firm see a capture summary. The coordinator and system can fetch the result
-and its signed Akte bundle.
+and its signed record bundle.
 
 ## Receiver conformance
 

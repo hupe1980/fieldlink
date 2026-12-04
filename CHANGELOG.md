@@ -4,6 +4,66 @@ All notable changes to fieldlink. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0 a minor version may break.
 
+## [Unreleased]
+
+## [0.3.0] — 2026-12-04
+
+### Added
+
+- Disputes of a failed visit: `POST /api/v1/visits/{id}/dispute` and
+  `/resolution`, for the coordinator and the client's system. `visit.failed` goes
+  out again with `disputed: true`, then with the resolved `responsible`. An open
+  dispute owes nothing; the resolution decides. A visit on a statement is refused
+  (`on-statement`); an erasure takes the note.
+- A half day: a firm agrees `{ "half_day": "morning" | "afternoon" }` instead of a
+  window; `visit.scheduled` carries `half_day`.
+- A coordinator named by the operator's sign-in proxy: with `operator.header`
+  (and `operator.name_header`), a coordinator request without the header is
+  refused with `401`. The history, acceptances, objections, answers, disputes and
+  payments record the person; `GET /api/v1/me` answers `operator`; each history
+  entry carries `by`.
+- Every event carries `partitionkey` (its subject), `correlationid`,
+  `causationid` (an erasure's id), `authtype` and `authid` (CloudEvents Auth
+  Context; a firm's and a Monteur's work names the firm).
+- `job.accepted` carries `result.done_at`, when the accepted visit ended.
+- An operations listener (`ops_listen`, default `127.0.0.1:8081`) with `/livez`,
+  `/readyz` and `/metrics`: requests by method, route template and status, and
+  `fieldlink_delivery_backlog`.
+- OTLP/HTTP traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- `fieldlinkd healthcheck`, the image's and compose's health check.
+- The release publishes `ghcr.io/hupe1980/fieldlink-fieldlinkd` with an SBOM and a
+  signed build provenance (`gh attestation verify`).
+- `cargo xtask check-boundary` (the published crates name no stack contract) and
+  `check-actions` (every action pinned to a commit) in `just guards`.
+- `just doctor`, `just demo`, `just demo-down`.
+
+### Changed
+
+- English identifiers, a hard cut: Paket, Akte and Einsatz are `package`, `record`
+  and `field` in code, SQL, events, wire fields and commands. Events
+  `de.fieldlink.package.offered|taken|unplaced`; `package_id`, `package`,
+  `package-unplaced`; OpenAPI schemas `Package*`, `JobRecord`, `Record*`,
+  `Field*`; `fieldlink record export|verify|keygen`; bundle format
+  `fieldlink-record/1` with `record.json` and `record.html`; configuration
+  `[record]` (`FIELDLINK_RECORD_SIGNING_KEY_FILE`,
+  `FIELDLINK_RECORD_SIGNING_KEY_VALID_FROM`); `just sample-record`. The docs pages
+  are `/docs/packages/`, `/docs/record/` and `/docs/field-app/`. Screen text,
+  screen addresses and download file names stay German.
+- `sequence` is ten digits, zero-padded, so it sorts as a string.
+- The test ping's `subject` is its subscription's id.
+- An erasure by a device, a metering point or another reference that outlives the
+  person covers only the jobs that arrived up to its `erased_at`.
+- The erasure refusals moved from `fieldlink-core` (`explain::erasure_*`) to the
+  service, which maps onto `erasure@1`.
+- `LOG_FORMAT=json|text` selects the log format, replacing `FIELDLINK_LOG=pretty`.
+- TLS runs on aws-lc-rs with `X25519MLKEM768` offered first; `deny.toml` bans
+  `ring`.
+
+### Removed
+
+- `/health/live` and `/health/ready` on the public port: the probes are `/livez`
+  and `/readyz` on the operations listener.
+
 ## [0.2.0] — 2026-12-01
 
 ### Added
@@ -71,5 +131,7 @@ statement and an Akte anyone can verify offline.
   Einsatz, German first with an English translation.
 - The docs site with the playground and the offline Akte verifier.
 
+[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.3.0
 [0.2.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.2.0
 [0.1.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.1.0

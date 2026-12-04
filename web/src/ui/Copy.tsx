@@ -23,7 +23,7 @@ export function Copy({ text, label, firm = false }: { text: string; label: strin
         variant="quiet"
         aria-label={label}
         onPress={async () => {
-          const sentence = (await copyText(text)) ? t("visit.copied") : t(firm ? "akte.copyFailedFirm" : "visit.copyFailed");
+          const sentence = (await copyText(text)) ? t("visit.copied") : t(firm ? "record.copyFailedFirm" : "visit.copyFailed");
           setSaid(sentence);
           announce(sentence);
         }}

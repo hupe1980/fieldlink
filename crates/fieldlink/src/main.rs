@@ -1,8 +1,8 @@
 //! `fieldlink`: check a catalogue and ask its two questions from the terminal.
 
-mod akte;
 mod posting;
 mod read;
+mod record;
 mod server;
 
 use std::path::{Path, PathBuf};
@@ -62,7 +62,7 @@ const EXIT_VERIFY: &str = "Exit status:
 
 const EXIT_EXPORT: &str = "Exit status:
   0  the bundle was written
-  1  the job has no Akte, the service refused, or the file exists";
+  1  the job has no record, the service refused, or the file exists";
 
 const EXIT_KEYGEN: &str = "Exit status:
   0  the key file was written
@@ -109,10 +109,10 @@ enum Command {
         #[command(subcommand)]
         command: JobCommand,
     },
-    /// Verify, export and sign Akten.
-    Akte {
+    /// Verify, export and sign records.
+    Record {
         #[command(subcommand)]
-        command: AkteCommand,
+        command: RecordCommand,
     },
     /// Play the road of a service in development mode until a state.
     #[command(after_help = EXIT_PLAY)]
@@ -169,7 +169,7 @@ enum Command {
 }
 
 #[derive(Subcommand)]
-enum AkteCommand {
+enum RecordCommand {
     /// Verify a bundle offline: archive, digests, signature and key.
     #[command(after_help = EXIT_VERIFY)]
     Verify {
@@ -306,6 +306,8 @@ fn verdict(result: Result<bool, Stop>, json: bool) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    // ureq is built without a provider: one, aws-lc-rs, for the process.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     match Cli::parse().command {
         Command::Posting { command } => command.run(),
         Command::Catalog { command } => {
@@ -326,27 +328,27 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Akte { command } => match command {
-            AkteCommand::Verify {
+        Command::Record { command } => match command {
+            RecordCommand::Verify {
                 file,
                 keys,
                 json,
                 require_published,
-            } => akte::verify(&file, keys.as_deref(), json, require_published),
-            AkteCommand::Export {
+            } => record::verify(&file, keys.as_deref(), json, require_published),
+            RecordCommand::Export {
                 reference,
                 last,
                 server,
                 token_env,
                 out,
-            } => akte::export(reference.as_deref(), last, &server, &token_env, &out),
-            AkteCommand::Keygen { out } => akte::keygen(&out),
+            } => record::export(reference.as_deref(), last, &server, &token_env, &out),
+            RecordCommand::Keygen { out } => record::keygen(&out),
         },
         Command::Play {
             until,
             server,
             json,
-        } => akte::play(&until, &server, json),
+        } => record::play(&until, &server, json),
         Command::Job { command } => match command {
             JobCommand::Import {
                 file,

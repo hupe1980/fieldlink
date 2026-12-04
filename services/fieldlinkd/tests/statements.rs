@@ -610,7 +610,7 @@ async fn a_sealed_statement_shows_its_signed_document_and_its_lines_keep_their_a
         paid.text()
     );
     assert_eq!(paid.json()["faults"][0]["code"], "before-sealing");
-    // A sealed line keeps the amount it was sealed with, on the job, the Akte and in
+    // A sealed line keeps the amount it was sealed with, on the job, the record and in
     // the bundle's statement-line.json.
     let job = get(&ctx, &format!("/api/v1/jobs/{}", jobs[0])).await.json();
     let money = &job["money"]["lines"];
@@ -621,11 +621,11 @@ async fn a_sealed_statement_shows_its_signed_document_and_its_lines_keep_their_a
         .find(|line| line["kind"] == "accepted")
         .unwrap();
     assert_eq!(line["amount"]["cents"], 3850, "{job}");
-    let akte = get(&ctx, &format!("/api/v1/jobs/{}/record", jobs[0]))
+    let record = get(&ctx, &format!("/api/v1/jobs/{}/record", jobs[0]))
         .await
         .json();
-    assert!(akte.to_string().contains("38,50"), "{akte}");
-    assert!(!akte.to_string().contains("99,00"), "{akte}");
+    assert!(record.to_string().contains("38,50"), "{record}");
+    assert!(!record.to_string().contains("99,00"), "{record}");
     let bundle = get(&ctx, &format!("/api/v1/jobs/{}/record/bundle", jobs[0])).await;
     assert_eq!(bundle.status, StatusCode::OK, "{}", bundle.text());
     let entries = fieldlink_core::bundle::unzip(&bundle.bytes).unwrap();
@@ -644,7 +644,7 @@ async fn a_job_keeps_the_framework_version_of_its_call_off_across_a_restart() {
     let Some(ctx) = ctx().await else { return };
     let (road, jobs) = week_47(&ctx).await;
     let first_version: String = sqlx::query_scalar(
-        "SELECT p.framework_version FROM job j JOIN paket p ON p.id = j.paket_id WHERE j.id = $1",
+        "SELECT p.framework_version FROM job j JOIN package p ON p.id = j.package_id WHERE j.id = $1",
     )
     .bind(jobs[0])
     .fetch_one(&ctx.pool)
@@ -669,21 +669,21 @@ async fn a_job_keeps_the_framework_version_of_its_call_off_across_a_restart() {
         state: restarted,
         ..ctx
     };
-    // A later Paket, called off under the new version.
+    // A later package, called off under the new version.
     let mut document = common::document("PM-NEU");
     document["not_before"] = Value::Null;
     let import = later
         .post("/api/v1/jobs", json!({ "documents": [document] }))
         .await;
-    let paket = import["packages"][0]["id"].as_str().unwrap().to_owned();
-    later.take(&paket).await;
+    let package = import["packages"][0]["id"].as_str().unwrap().to_owned();
+    later.take(&package).await;
     let new = later.job_of("PM-NEU").await;
     let today = later.state.today().iso();
     later.assign(road.monteur, &[new], &today).await;
     later.submit(&road.key, new).await;
     accept(&later, new).await;
     let second_version: String = sqlx::query_scalar(
-        "SELECT p.framework_version FROM job j JOIN paket p ON p.id = j.paket_id WHERE j.id = $1",
+        "SELECT p.framework_version FROM job j JOIN package p ON p.id = j.package_id WHERE j.id = $1",
     )
     .bind(new)
     .fetch_one(&later.pool)

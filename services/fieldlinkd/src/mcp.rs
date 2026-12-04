@@ -110,8 +110,8 @@ struct OneJob {
 
 #[derive(serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Pakete {
-    /// Only Pakete in this state: proposed, offered, taken, unplaced.
+struct Packages {
+    /// Only packages in this state: proposed, offered, taken, unplaced.
     state: Option<String>,
 }
 
@@ -188,10 +188,10 @@ impl Tools {
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false),
         meta = meta("packages")
     )]
-    async fn packages(&self, Parameters(input): Parameters<Pakete>) -> CallToolResult {
-        match query::<api::PaketQuery>(json!({ "state": input.state })) {
+    async fn packages(&self, Parameters(input): Parameters<Packages>) -> CallToolResult {
+        match query::<api::PackageQuery>(json!({ "state": input.state })) {
             Ok(query) => {
-                answer(crate::pakete::list(State(self.state.clone()), Coordinator, query).await)
+                answer(crate::packages::list(State(self.state.clone()), Coordinator, query).await)
             }
             Err(refused) => refused,
         }

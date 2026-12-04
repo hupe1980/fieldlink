@@ -42,12 +42,12 @@ type Props = { offerKey: string; offer: OfferData; sheet: AnswerSheet; onClose: 
 /** The firm's two answers, each behind its own confirmation. */
 export function Answers({ offerKey, offer, sheet, onClose, onDone, onStale }: Props) {
   const t = useT();
-  const { paket } = offer;
+  const { package: pkg } = offer;
   const [reason, setReason] = useState<Code | null>(null);
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
   const answer = useAnswer(offerKey, onDone, onStale);
-  const due = formatDate(paket.last_due);
+  const due = formatDate(pkg.last_due);
   const noteMissing = reason === "other" && !note.trim();
   const words = { offline: t("error.offline"), unknown: t("error.unknown") };
   const setSheet = (_: null) => onClose();
@@ -62,7 +62,7 @@ export function Answers({ offerKey, offer, sheet, onClose, onDone, onStale }: Pr
   return (
     <>
       <Sheet title={t("offer.takeTitle")} role="alertdialog" open={sheet === "take"} onClose={() => setSheet(null)}>
-        <p>{t("offer.takeConsequence", { count: paket.count, type: paket.job_type_name, due })}</p>
+        <p>{t("offer.takeConsequence", { count: pkg.count, type: pkg.job_type_name, due })}</p>
         {answer.error?.of === "take" ? (
           <p className="field-error" role="alert">
             {problemSentence(answer.error.problem, words)}

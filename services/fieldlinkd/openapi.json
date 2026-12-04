@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "fieldlink",
-    "description": "The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form Pakete, are called off to a firm and answered from a link.\n\n**Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path or a cookie. A static token stands for one role: `coordinator` may do everything on the Auftraggeber's side, `system` (a client system) may send and read jobs, read results and photos and read events, `subscriber` may read events and nothing else. A link key stands for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended token of any kind is answered with one and the same `401`; a valid token on a route of another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. The routes under `/api/v1/offers/{key}` need no token: the key of the link is the capability. `/health/*` needs nothing.\n\n**Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act on, and `faults` by field where there are any.\n\n**Idempotency.** A `POST` with an `Idempotency-Key` header is answered once: the same key and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the same key with another request is refused with `idempotency-mismatch`. Keys are kept per role; the routes of a link do not use them, and answer a visit ended twice with the same body as the first time.\n\n**Times** are RFC 3339 in UTC. Every time comes from the service's clock.\n\n**Development mode.** The routes under `/api/v1/dev` exist only when the service is started with `environment = \"development\"`; otherwise they answer `404`.",
-    "version": "0.2.0"
+    "description": "The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form packages, are called off to a firm and answered from a link.\n\n**Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path or a cookie. A static token stands for one role: `coordinator` may do everything on the Auftraggeber's side, `system` (a client system) may send and read jobs, read results and photos and read events, `subscriber` may read events and nothing else. A link key stands for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended token of any kind is answered with one and the same `401`; a valid token on a route of another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. Where the operator configures `[operator] header`, a coordinator request also carries the sign-in proxy's header naming the person, else it is refused with `401`; events name the person by that id only. The routes under `/api/v1/offers/{key}` need no token: the key of the link is the capability. Probes and metrics are on the operations listener, not on this port.\n\n**Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act on, and `faults` by field where there are any.\n\n**Idempotency.** A `POST` with an `Idempotency-Key` header is answered once: the same key and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the same key with another request is refused with `idempotency-mismatch`. Keys are kept per role; the routes of a link do not use them, and answer a visit ended twice with the same body as the first time.\n\n**Times** are RFC 3339 in UTC. Every time comes from the service's clock.\n\n**Development mode.** The routes under `/api/v1/dev` exist only when the service is started with `environment = \"development\"`; otherwise they answer `404`.",
+    "version": "0.3.0"
   },
   "paths": {
     "/.well-known/fieldlink-keys.json": {
@@ -202,7 +202,7 @@
         "tags": [
           "arrivals"
         ],
-        "summary": "Reads an arrival: its columns and mapping, and once committed its counts and Pakete.",
+        "summary": "Reads an arrival: its columns and mapping, and once committed its counts and packages.",
         "operationId": "arrival_read",
         "parameters": [
           {
@@ -690,7 +690,7 @@
         "tags": [
           "development"
         ],
-        "summary": "Empties jobs, Pakete, arrivals, remembered mappings, events and mail, visits with\ntheir photos, results and flags, assignments, Monteure, links, subscriptions,\ndeliveries and the test receiver, and puts a simulated clock back to its\nconfigured start.",
+        "summary": "Empties jobs, packages, arrivals, remembered mappings, events and mail, visits with\ntheir photos, results and flags, assignments, Monteure, links, subscriptions,\ndeliveries and the test receiver, and puts a simulated clock back to its\nconfigured start.",
         "operationId": "dev_reset",
         "responses": {
           "204": {
@@ -1064,7 +1064,7 @@
         },
         "responses": {
           "200": {
-            "description": "The Confirmation: `none-held`, `anonymised`, or `retained` with the Gutschriften kept. The same `source` and `id` again answers the same. `invalid-input` for an event the profile refuses; `limit` beyond 64 KiB or 100 references; `conflict` for a used `source` and `id` with another body or from another caller.",
+            "description": "The Confirmation: `none-held`, `anonymised`, or `retained` with the statements kept. The same `source` and `id` again answers the same. `invalid-input` for an event the profile refuses; `limit` beyond 64 KiB or 100 references; `conflict` for a used `source` and `id` with another body or from another caller.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1122,7 +1122,7 @@
           {
             "name": "subject",
             "in": "query",
-            "description": "Only the events of this subject, matched exactly: a job's or a Paket's id.",
+            "description": "Only the events of this subject, matched exactly: a job's or a package's id.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1163,7 +1163,7 @@
         "tags": [
           "field"
         ],
-        "summary": "Says whose Einsatz this is and how a visit can end.",
+        "summary": "Says whose the field app this is and how a visit can end.",
         "operationId": "field_home",
         "responses": {
           "200": {
@@ -1171,7 +1171,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EinsatzHome"
+                  "$ref": "#/components/schemas/FieldHome"
                 }
               }
             }
@@ -1265,7 +1265,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EinsatzDay"
+                  "$ref": "#/components/schemas/FieldDay"
                 }
               }
             }
@@ -1313,7 +1313,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EinsatzJobDetail"
+                  "$ref": "#/components/schemas/FieldJobDetail"
                 }
               }
             }
@@ -1417,7 +1417,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EinsatzSerialList"
+                  "$ref": "#/components/schemas/FieldSerialList"
                 }
               }
             }
@@ -2109,7 +2109,7 @@
         "tags": [
           "firm"
         ],
-        "summary": "Reads the Akte of one of the firm's jobs, without the marks.",
+        "summary": "Reads the record of one of the firm's jobs, without the marks.",
         "operationId": "firm_job_record",
         "parameters": [
           {
@@ -2129,7 +2129,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Akte"
+                  "$ref": "#/components/schemas/JobRecord"
                 }
               }
             }
@@ -2193,7 +2193,7 @@
         "tags": [
           "firm"
         ],
-        "summary": "Makes a person's link to Einsatz and ends the one before it.",
+        "summary": "Makes a person's link to the field app and ends the one before it.",
         "operationId": "firm_person_link_create",
         "parameters": [
           {
@@ -2599,7 +2599,7 @@
         "tags": [
           "packages"
         ],
-        "summary": "Lists what needs a person: unplaced Pakete, jobs no framework covers, kept\nphotos, failed jobs, workspace links that were not sent and subscriptions that\nstopped.",
+        "summary": "Lists what needs a person: unplaced packages, jobs no framework covers, kept\nphotos, failed jobs, workspace links that were not sent and subscriptions that\nstopped.",
         "operationId": "inbox",
         "responses": {
           "200": {
@@ -2661,9 +2661,9 @@
             }
           },
           {
-            "name": "paket",
+            "name": "package",
             "in": "query",
-            "description": "Only jobs of this Paket.",
+            "description": "Only jobs of this package.",
             "required": false,
             "schema": {
               "type": "string",
@@ -3159,7 +3159,7 @@
         "tags": [
           "record"
         ],
-        "summary": "Reads a job's Akte: the three answers with their evidence and the marks.",
+        "summary": "Reads a job's record: the three answers with their evidence and the marks.",
         "operationId": "job_record",
         "parameters": [
           {
@@ -3179,7 +3179,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Akte"
+                  "$ref": "#/components/schemas/JobRecord"
                 }
               }
             }
@@ -3207,7 +3207,7 @@
         "tags": [
           "record"
         ],
-        "summary": "Downloads a job's Akte as one signed file.",
+        "summary": "Downloads a job's record as one signed file.",
         "operationId": "job_record_bundle",
         "parameters": [
           {
@@ -3506,7 +3506,7 @@
         "tags": [
           "offers"
         ],
-        "summary": "Says that the firm cannot take the Paket, with a reason from the fixed list.",
+        "summary": "Says that the firm cannot take the package, with a reason from the fixed list.",
         "operationId": "offer_decline",
         "parameters": [
           {
@@ -3568,7 +3568,7 @@
         "tags": [
           "offers"
         ],
-        "summary": "Takes the Paket: its jobs are placed with the firm.",
+        "summary": "Takes the package: its jobs are placed with the firm.",
         "operationId": "offer_take",
         "parameters": [
           {
@@ -3630,16 +3630,16 @@
         "tags": [
           "packages"
         ],
-        "summary": "Lists Pakete.",
+        "summary": "Lists packages.",
         "operationId": "packages_list",
         "parameters": [
           {
             "name": "state",
             "in": "query",
-            "description": "Only Pakete in this state.",
+            "description": "Only packages in this state.",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/PaketState"
+              "$ref": "#/components/schemas/PackageState"
             }
           }
         ],
@@ -3649,7 +3649,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PaketList"
+                  "$ref": "#/components/schemas/PackageList"
                 }
               }
             }
@@ -3681,7 +3681,7 @@
         "tags": [
           "packages"
         ],
-        "summary": "Reads a Paket with „Darf die Firma?\" for its last due day and with its history.",
+        "summary": "Reads a package with „Darf die Firma?\" for its last due day and with its history.",
         "operationId": "package_read",
         "parameters": [
           {
@@ -3701,7 +3701,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Paket"
+                  "$ref": "#/components/schemas/Package"
                 }
               }
             }
@@ -3729,7 +3729,7 @@
         "tags": [
           "packages"
         ],
-        "summary": "Calls a Paket off to its firm: decides eligibility, sets the answer deadline,\nmakes the answer link and writes the offer e-mail, all or nothing.",
+        "summary": "Calls a package off to its firm: decides eligibility, sets the answer deadline,\nmakes the answer link and writes the offer e-mail, all or nothing.",
         "operationId": "package_call_off",
         "parameters": [
           {
@@ -3761,7 +3761,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Paket"
+                  "$ref": "#/components/schemas/Package"
                 }
               }
             }
@@ -4920,47 +4920,58 @@
         ]
       }
     },
-    "/health/live": {
-      "get": {
+    "/api/v1/visits/{id}/dispute": {
+      "post": {
         "tags": [
-          "service"
+          "visits"
         ],
-        "summary": "Says that the process runs.",
-        "operationId": "health_live",
-        "responses": {
-          "200": {
-            "description": "The process runs.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Health"
-                }
-              }
+        "summary": "Records that the customer disputes a failed visit; an open dispute is answered as it is.",
+        "operationId": "visit_dispute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The failed visit.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
-        }
-      }
-    },
-    "/health/ready": {
-      "get": {
-        "tags": [
-          "service"
         ],
-        "summary": "Says that the process reaches its database.",
-        "operationId": "health_ready",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeInput"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
-            "description": "Ready.",
+            "description": "The dispute that was open already.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Health"
+                  "$ref": "#/components/schemas/VisitDispute"
                 }
               }
             }
           },
-          "503": {
-            "description": "`unavailable`: the database cannot be reached.",
+          "201": {
+            "description": "The dispute, opened. `visit.failed` goes out again with `disputed: true`; the visit owes nothing until it is resolved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitDispute"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal: `wrong-state` for a visit that did not fail or is on a statement (fault `on-statement`); `invalid-input` for a note too long or on an erased job.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4969,7 +4980,70 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/visits/{id}/resolution": {
+      "post": {
+        "tags": [
+          "visits"
+        ],
+        "summary": "Resolves the open dispute of a failed visit, naming whose side it fell on.",
+        "operationId": "visit_resolution",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The disputed visit.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolutionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The dispute, resolved. `visit.failed` goes out again with the resolved `responsible`; settlement follows it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitDispute"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal: `wrong-state` without an open dispute.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/openapi.json": {
@@ -4981,7 +5055,7 @@
         "operationId": "openapi",
         "responses": {
           "200": {
-            "description": "The OpenAPI 3.1 document of this interface. Outside development mode it needs a credential, as everything but the probes does.",
+            "description": "The OpenAPI 3.1 document of this interface. Outside development mode it needs a credential.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5270,7 +5344,8 @@
         "required": [
           "on",
           "from",
-          "until"
+          "until",
+          "half_day"
         ],
         "properties": {
           "from": {
@@ -5279,6 +5354,17 @@
               "null"
             ],
             "description": "The window's start, `HH:MM` in Europe/Berlin; `null` for the whole day."
+          },
+          "half_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HalfDay",
+                "description": "The half of the day, where no window was agreed."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "on": {
             "type": "string",
@@ -5304,6 +5390,17 @@
             ],
             "description": "Its start, `HH:MM` in Europe/Berlin."
           },
+          "half_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HalfDay",
+                "description": "A half of the day instead of a window."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "until": {
             "type": [
               "string",
@@ -5314,428 +5411,9 @@
         },
         "additionalProperties": false
       },
-      "Akte": {
-        "type": "object",
-        "description": "A job's three answers with their evidence.",
-        "required": [
-          "job",
-          "as_of",
-          "development",
-          "answers",
-          "allowed",
-          "done",
-          "owed",
-          "key"
-        ],
-        "properties": {
-          "allowed": {
-            "$ref": "#/components/schemas/AkteAllowed",
-            "description": "„Durfte er?\""
-          },
-          "answers": {
-            "$ref": "#/components/schemas/AkteAnswers",
-            "description": "The three answers."
-          },
-          "as_of": {
-            "type": "string",
-            "description": "The instant it states, RFC 3339."
-          },
-          "development": {
-            "type": "boolean",
-            "description": "Whether the development key signs for this deployment."
-          },
-          "done": {
-            "$ref": "#/components/schemas/AkteDone",
-            "description": "„Erledigt?\""
-          },
-          "job": {
-            "$ref": "#/components/schemas/AkteJob",
-            "description": "The job."
-          },
-          "key": {
-            "$ref": "#/components/schemas/AkteKey",
-            "description": "The key."
-          },
-          "owed": {
-            "$ref": "#/components/schemas/AkteOwed",
-            "description": "„Was ist geschuldet?\""
-          }
-        }
-      },
-      "AkteAllowed": {
-        "type": "object",
-        "description": "„Durfte er?\"'s evidence.",
-        "required": [
-          "visits"
-        ],
-        "properties": {
-          "visits": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AkteAllowedVisit"
-            },
-            "description": "The submitted and failed visits."
-          }
-        }
-      },
-      "AkteAllowedVisit": {
-        "type": "object",
-        "description": "A visit under „Durfte er?\".",
-        "required": [
-          "visit_id",
-          "attempt",
-          "day",
-          "person_name",
-          "eligibility",
-          "nachweise"
-        ],
-        "properties": {
-          "attempt": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Which visit, from 1.",
-            "minimum": 0
-          },
-          "day": {
-            "type": "string",
-            "description": "Its day."
-          },
-          "eligibility": {
-            "$ref": "#/components/schemas/VisitEligibility",
-            "description": "The decision for firm and person, as made when the visit closed."
-          },
-          "nachweise": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AkteNachweis"
-            },
-            "description": "The records it was held against."
-          },
-          "person_name": {
-            "type": "string",
-            "description": "The person."
-          },
-          "visit_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The visit."
-          }
-        }
-      },
-      "AkteAnswers": {
-        "type": "object",
-        "description": "The three answers.",
-        "required": [
-          "allowed",
-          "done",
-          "owed"
-        ],
-        "properties": {
-          "allowed": {
-            "$ref": "#/components/schemas/Answer",
-            "description": "„Durfte er?\"; never open."
-          },
-          "done": {
-            "$ref": "#/components/schemas/Answer",
-            "description": "„Erledigt?\""
-          },
-          "owed": {
-            "$ref": "#/components/schemas/Answer",
-            "description": "„Was ist geschuldet?\""
-          }
-        }
-      },
-      "AkteDone": {
-        "type": "object",
-        "description": "„Erledigt?\"'s evidence.",
-        "required": [
-          "visits",
-          "notices",
-          "acceptance",
-          "objections",
-          "results",
-          "marks"
-        ],
-        "properties": {
-          "acceptance": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Acceptance",
-                "description": "The acceptance."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "marks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Mark"
-            },
-            "description": "The marks; empty for a firm."
-          },
-          "notices": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Notice"
-            },
-            "description": "The notices."
-          },
-          "objections": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Objection"
-            },
-            "description": "The objections."
-          },
-          "results": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ResultEntry"
-            },
-            "description": "The results."
-          },
-          "visits": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/VisitView"
-            },
-            "description": "The visits."
-          }
-        }
-      },
-      "AkteJob": {
-        "type": "object",
-        "description": "The job an Akte is about.",
-        "required": [
-          "id",
-          "reference",
-          "job_type",
-          "job_type_label",
-          "catalog_version",
-          "firm",
-          "firm_name",
-          "state"
-        ],
-        "properties": {
-          "catalog_version": {
-            "type": "string",
-            "description": "The job's catalogue version."
-          },
-          "firm": {
-            "type": "string",
-            "description": "The firm's id."
-          },
-          "firm_name": {
-            "type": "string",
-            "description": "The firm's name."
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The job."
-          },
-          "job_type": {
-            "type": "string",
-            "description": "The job type."
-          },
-          "job_type_label": {
-            "type": "string",
-            "description": "The job type's German name."
-          },
-          "reference": {
-            "type": "string",
-            "description": "The client's reference."
-          },
-          "state": {
-            "$ref": "#/components/schemas/Label",
-            "description": "The job's state."
-          }
-        }
-      },
-      "AkteKey": {
-        "type": "object",
-        "description": "The deployment's signing key.",
-        "required": [
-          "kid",
-          "fingerprint",
-          "development"
-        ],
-        "properties": {
-          "development": {
-            "type": "boolean",
-            "description": "Whether it is the published development key."
-          },
-          "fingerprint": {
-            "type": "string",
-            "description": "The fingerprint in groups of four."
-          },
-          "kid": {
-            "type": "string",
-            "description": "The fingerprint."
-          }
-        }
-      },
-      "AkteNachweis": {
-        "type": "object",
-        "description": "A Nachweis record the decision at submission was held against.",
-        "required": [
-          "subject",
-          "kind",
-          "label",
-          "holder",
-          "scope",
-          "valid_from",
-          "valid_until",
-          "rule"
-        ],
-        "properties": {
-          "holder": {
-            "type": "string",
-            "description": "The firm's or the person's name."
-          },
-          "kind": {
-            "type": "string",
-            "description": "The Nachweis kind."
-          },
-          "label": {
-            "type": "string",
-            "description": "Its German label."
-          },
-          "rule": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The paragraph that requires it."
-          },
-          "scope": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The scope the job type requires of it."
-          },
-          "subject": {
-            "$ref": "#/components/schemas/AkteSubject",
-            "description": "Whose it is."
-          },
-          "valid_from": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Its first valid day."
-          },
-          "valid_until": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Its last valid day."
-          }
-        }
-      },
-      "AkteOwed": {
-        "type": "object",
-        "description": "„Was ist geschuldet?\"'s evidence.",
-        "required": [
-          "lines",
-          "statement"
-        ],
-        "properties": {
-          "lines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MoneyLine"
-            },
-            "description": "The lines."
-          },
-          "statement": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/AkteStatement",
-                "description": "The statement of the accepted line."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "AkteStatement": {
-        "type": "object",
-        "description": "The statement of an Akte's accepted line.",
-        "required": [
-          "id",
-          "week",
-          "state",
-          "sealed_at",
-          "digest",
-          "kid",
-          "due_on",
-          "paid_on"
-        ],
-        "properties": {
-          "digest": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The digest of its document."
-          },
-          "due_on": {
-            "type": "string",
-            "description": "Its due day."
-          },
-          "id": {
-            "type": "string",
-            "description": "The statement."
-          },
-          "kid": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The key that signed it."
-          },
-          "paid_on": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Its paid day."
-          },
-          "sealed_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When it was sealed."
-          },
-          "state": {
-            "$ref": "#/components/schemas/Label",
-            "description": "Its state."
-          },
-          "week": {
-            "$ref": "#/components/schemas/Week",
-            "description": "Its week."
-          }
-        }
-      },
-      "AkteSubject": {
-        "type": "string",
-        "description": "Whose Nachweis.",
-        "enum": [
-          "firm",
-          "person"
-        ]
-      },
       "Answer": {
         "type": "object",
-        "description": "One of the Akte's three answers.",
+        "description": "One of the record's three answers.",
         "required": [
           "state",
           "sentence",
@@ -5830,9 +5508,9 @@
           "packages": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Paket"
+              "$ref": "#/components/schemas/Package"
             },
-            "description": "The Pakete a commit proposed."
+            "description": "The packages a commit proposed."
           },
           "rows": {
             "type": "array",
@@ -6020,9 +5698,9 @@
           "packages": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Paket"
+              "$ref": "#/components/schemas/Package"
             },
-            "description": "The Pakete of the import as they are now, once committed."
+            "description": "The packages of the import as they are now, once committed."
           },
           "rows": {
             "type": "integer",
@@ -6174,6 +5852,37 @@
             "description": "The name."
           }
         }
+      },
+      "By": {
+        "type": "object",
+        "description": "Who did something, as the history shows it.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "firm": {
+            "type": "string",
+            "description": "The firm's id, for `firm`."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ByKind",
+            "description": "The kind of actor."
+          },
+          "name": {
+            "type": "string",
+            "description": "The coordinator's name, or the firm's."
+          }
+        }
+      },
+      "ByKind": {
+        "type": "string",
+        "description": "Who did something.",
+        "enum": [
+          "coordinator",
+          "system",
+          "firm",
+          "pass"
+        ]
       },
       "CancelRequest": {
         "type": "object",
@@ -6694,7 +6403,7 @@
       },
       "DeclineCode": {
         "type": "string",
-        "description": "Why a firm does not take a Paket.",
+        "description": "Why a firm does not take a package.",
         "enum": [
           "no-capacity",
           "outside-area",
@@ -6704,7 +6413,7 @@
       },
       "DeclineRequest": {
         "type": "object",
-        "description": "That a firm cannot take a Paket.",
+        "description": "That a firm cannot take a package.",
         "required": [
           "reason"
         ],
@@ -6983,502 +6692,27 @@
         },
         "additionalProperties": false
       },
-      "EinsatzBuilding": {
+      "DisputeInput": {
         "type": "object",
-        "description": "A building with its jobs.",
-        "required": [
-          "street",
-          "house_number",
-          "addition",
-          "postcode",
-          "town",
-          "jobs",
-          "location_label"
-        ],
+        "description": "A dispute of a failed visit.",
         "properties": {
-          "addition": {
+          "note": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What follows the house number."
-          },
-          "house_number": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The house number."
-          },
-          "jobs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EinsatzJob"
-            },
-            "description": "The jobs of the building."
-          },
-          "location_label": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The approved location label of a site-reference job."
-          },
-          "postcode": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The postcode."
-          },
-          "street": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The street."
-          },
-          "town": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The town."
+            "description": "What the customer says, at most 500 characters; refused on an erased job."
           }
-        }
+        },
+        "additionalProperties": false
       },
-      "EinsatzDay": {
-        "type": "object",
-        "description": "A Monteur's day.",
-        "required": [
-          "day",
-          "buildings"
-        ],
-        "properties": {
-          "buildings": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EinsatzBuilding"
-            },
-            "description": "His jobs assigned for the day and still open, and those he ended on it, by\nstreet and house number."
-          },
-          "day": {
-            "type": "string",
-            "description": "The day, `YYYY-MM-DD`."
-          }
-        }
-      },
-      "EinsatzDayCount": {
-        "type": "object",
-        "description": "A day with its open jobs.",
-        "required": [
-          "day",
-          "open"
-        ],
-        "properties": {
-          "day": {
-            "type": "string",
-            "description": "The day, `YYYY-MM-DD`."
-          },
-          "open": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The open jobs assigned for it.",
-            "minimum": 0
-          }
-        }
-      },
-      "EinsatzHome": {
-        "type": "object",
-        "description": "What Einsatz opens with.",
-        "required": [
-          "person",
-          "firm",
-          "auftraggeber",
-          "link_expires_at",
-          "clock",
-          "development",
-          "today",
-          "days",
-          "outcomes",
-          "keep_reasons",
-          "limits"
-        ],
-        "properties": {
-          "auftraggeber": {
-            "$ref": "#/components/schemas/NameOnly",
-            "description": "The Auftraggeber."
-          },
-          "clock": {
-            "$ref": "#/components/schemas/Clock",
-            "description": "The clock."
-          },
-          "days": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EinsatzDayCount"
-            },
-            "description": "The days with open assigned jobs, ascending."
-          },
-          "development": {
-            "type": "boolean",
-            "description": "Whether the service runs in development mode."
-          },
-          "firm": {
-            "$ref": "#/components/schemas/NameOnly",
-            "description": "His firm."
-          },
-          "keep_reasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/KeepReasonDef"
-            },
-            "description": "Why a photo that is not sharp can be kept."
-          },
-          "limits": {
-            "$ref": "#/components/schemas/EinsatzLimits",
-            "description": "The limits of a photo."
-          },
-          "link_expires_at": {
-            "type": "string",
-            "description": "Until when the link is valid, RFC 3339."
-          },
-          "outcomes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OutcomeDef"
-            },
-            "description": "How a visit can end without the work."
-          },
-          "person": {
-            "$ref": "#/components/schemas/NameOnly",
-            "description": "The Monteur."
-          },
-          "today": {
-            "type": "string",
-            "description": "Today in Europe/Berlin, `YYYY-MM-DD`."
-          }
-        }
-      },
-      "EinsatzJob": {
-        "type": "object",
-        "description": "A job as Einsatz lists it.",
-        "required": [
-          "id",
-          "job_type",
-          "job_type_name",
-          "catalog_version",
-          "customer_name",
-          "serial",
-          "due",
-          "day",
-          "state",
-          "state_label",
-          "failed_visits",
-          "attempts_allowed",
-          "visit",
-          "not_before",
-          "rework",
-          "reference"
-        ],
-        "properties": {
-          "attempts_allowed": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The failed visit that ends a job of this type.",
-            "minimum": 0
-          },
-          "catalog_version": {
-            "type": "string",
-            "description": "The catalogue version the job is decided under; `GET\n/api/v1/field/catalogs/{version}` gives its files."
-          },
-          "customer_name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The customer's name."
-          },
-          "day": {
-            "type": "string",
-            "description": "The day it is assigned for, `YYYY-MM-DD`."
-          },
-          "due": {
-            "type": "string",
-            "description": "The moment by which the work must be done, as the job states it."
-          },
-          "failed_visits": {
-            "type": "integer",
-            "format": "int32",
-            "description": "How many visits ended with an outcome.",
-            "minimum": 0
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The job."
-          },
-          "job_type": {
-            "type": "string",
-            "description": "The job type."
-          },
-          "job_type_name": {
-            "type": "string",
-            "description": "The job type's German name."
-          },
-          "not_before": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The first day the work may be done, `YYYY-MM-DD`."
-          },
-          "reference": {
-            "type": "string",
-            "description": "The opaque job reference the firm operates under."
-          },
-          "rework": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Rework",
-                "description": "What to do again, after a return."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "serial": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The device's serial."
-          },
-          "state": {
-            "$ref": "#/components/schemas/EinsatzJobState",
-            "description": "The state."
-          },
-          "state_label": {
-            "type": "string",
-            "description": "The German label of the state; for a failed visit the outcome's label."
-          },
-          "visit": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/OpenVisit",
-                "description": "His own open visit."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "EinsatzJobDetail": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/EinsatzJob",
-            "description": "What the day shows."
-          },
-          {
-            "type": "object",
-            "required": [
-              "street",
-              "house_number",
-              "addition",
-              "postcode",
-              "town",
-              "registers",
-              "facts",
-              "sharp_threshold",
-              "steps",
-              "photos",
-              "location_label",
-              "allowed_outcomes"
-            ],
-            "properties": {
-              "addition": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "What follows the house number."
-              },
-              "allowed_outcomes": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/OutcomeCode"
-                },
-                "description": "The terminal visit outcomes allowed by this job profile."
-              },
-              "facts": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "The visit facts the job states."
-              },
-              "house_number": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The house number."
-              },
-              "location_label": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The approved location label of a site-reference job."
-              },
-              "photos": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Photo"
-                },
-                "description": "The photos of his open visit, the newest upload of each capture last."
-              },
-              "postcode": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The postcode."
-              },
-              "registers": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Register"
-                },
-                "description": "The registers a reading is taken for, in the order they are asked."
-              },
-              "sharp_threshold": {
-                "type": "integer",
-                "format": "int32",
-                "description": "The least measure of a sharp photo under the job's catalogue version.",
-                "minimum": 0
-              },
-              "steps": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Step"
-                },
-                "description": "The steps of the job type."
-              },
-              "street": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The street."
-              },
-              "town": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The town."
-              }
-            }
-          }
-        ],
-        "description": "A job as Einsatz works on it."
-      },
-      "EinsatzJobState": {
+      "DisputeState": {
         "type": "string",
-        "description": "A job's state as Einsatz shows it.",
+        "description": "Whether a dispute is open.",
         "enum": [
           "open",
-          "started",
-          "done",
-          "failed"
+          "resolved"
         ]
-      },
-      "EinsatzLimits": {
-        "type": "object",
-        "description": "The limits Einsatz holds a photo to before it sends it.",
-        "required": [
-          "photo_bytes",
-          "photo_max_side",
-          "photo_min_long_side",
-          "retakes_before_keep",
-          "dark_below"
-        ],
-        "properties": {
-          "dark_below": {
-            "type": "integer",
-            "format": "int32",
-            "description": "A mean brightness below this is too dark.",
-            "minimum": 0
-          },
-          "photo_bytes": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Most bytes of a photo.",
-            "minimum": 0
-          },
-          "photo_max_side": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Most pixels of a side.",
-            "minimum": 0
-          },
-          "photo_min_long_side": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Fewest pixels of the long side.",
-            "minimum": 0
-          },
-          "retakes_before_keep": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The retakes after which a photo that is still not sharp may be kept.",
-            "minimum": 0
-          }
-        }
-      },
-      "EinsatzSerial": {
-        "type": "object",
-        "description": "The serial of an open assigned job.",
-        "required": [
-          "job_id",
-          "serial",
-          "day"
-        ],
-        "properties": {
-          "day": {
-            "type": "string",
-            "description": "The day the job is assigned for, `YYYY-MM-DD`."
-          },
-          "job_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The job."
-          },
-          "serial": {
-            "type": "string",
-            "description": "The device's serial."
-          }
-        }
-      },
-      "EinsatzSerialList": {
-        "type": "object",
-        "description": "The serials a scan is matched against.",
-        "required": [
-          "items"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EinsatzSerial"
-            },
-            "description": "The serials of his open assigned jobs that have one."
-          }
-        }
       },
       "Eligibility": {
         "type": "object",
@@ -7706,9 +6940,29 @@
           "datacontenttype",
           "dataschema",
           "dataclassification",
+          "partitionkey",
+          "correlationid",
+          "authtype",
           "data"
         ],
         "properties": {
+          "authid": {
+            "type": "string",
+            "description": "`operator:<id>`, `firm:<id>`, a machine's `sub` or `token:<16 hex>`; absent for `system`.\nA firm's work names the firm, never the person."
+          },
+          "authtype": {
+            "type": "string",
+            "description": "Who acted (CloudEvents Auth Context): `user`, `app_user`, `service_account` or `system`."
+          },
+          "causationid": {
+            "type": "string",
+            "description": "The `id` of the received event that caused this one, such as an erasure."
+          },
+          "correlationid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "One id per command: the events one request caused share it."
+          },
           "data": {
             "$ref": "#/components/schemas/EventData",
             "description": "The data of the type. It never holds an address, a customer's name or a serial."
@@ -7740,11 +6994,11 @@
           },
           "partitionkey": {
             "type": "string",
-            "description": "For a job event: the client's reference, so a broker keeps a job's events in order."
+            "description": "The subject, so a broker keeps an aggregate's events in order."
           },
           "sequence": {
             "type": "string",
-            "description": "For a job event: its position among the job's events, from `1` without a\ngap, as the CloudEvents `sequence` extension writes it, a string."
+            "description": "For a job event: its position among the job's events, from `1` without a gap,\nzero-padded to ten digits so that it sorts as a string (`0000000001`)."
           },
           "source": {
             "type": "string",
@@ -7756,7 +7010,7 @@
           },
           "subject": {
             "type": "string",
-            "description": "The client's reference for a job event, the Paket's id for a Paket event."
+            "description": "The aggregate: the client's reference for a job event, else the package's,\nstatement's, subscription's or erasure's id."
           },
           "time": {
             "type": "string",
@@ -7773,7 +7027,7 @@
             "firm": "elektro-meier",
             "firm_name": "Elektro Meier GmbH",
             "job_id": "01938f2e-0000-7000-8000-000000000001",
-            "paket_id": "01938f2e-0000-7000-8000-000000000002"
+            "package_id": "01938f2e-0000-7000-8000-000000000002"
           },
           "datacategory": "standard",
           "dataclassification": "confidential",
@@ -7859,6 +7113,503 @@
           "asset",
           "site_ref"
         ]
+      },
+      "FieldBuilding": {
+        "type": "object",
+        "description": "A building with its jobs.",
+        "required": [
+          "street",
+          "house_number",
+          "addition",
+          "postcode",
+          "town",
+          "jobs",
+          "location_label"
+        ],
+        "properties": {
+          "addition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What follows the house number."
+          },
+          "house_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The house number."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldJob"
+            },
+            "description": "The jobs of the building."
+          },
+          "location_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved location label of a site-reference job."
+          },
+          "postcode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The postcode."
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The street."
+          },
+          "town": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The town."
+          }
+        }
+      },
+      "FieldDay": {
+        "type": "object",
+        "description": "A Monteur's day.",
+        "required": [
+          "day",
+          "buildings"
+        ],
+        "properties": {
+          "buildings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldBuilding"
+            },
+            "description": "His jobs assigned for the day and still open, and those he ended on it, by\nstreet and house number."
+          },
+          "day": {
+            "type": "string",
+            "description": "The day, `YYYY-MM-DD`."
+          }
+        }
+      },
+      "FieldDayCount": {
+        "type": "object",
+        "description": "A day with its open jobs.",
+        "required": [
+          "day",
+          "open"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "The day, `YYYY-MM-DD`."
+          },
+          "open": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The open jobs assigned for it.",
+            "minimum": 0
+          }
+        }
+      },
+      "FieldHome": {
+        "type": "object",
+        "description": "What the field app opens with.",
+        "required": [
+          "person",
+          "firm",
+          "auftraggeber",
+          "link_expires_at",
+          "clock",
+          "development",
+          "today",
+          "days",
+          "outcomes",
+          "keep_reasons",
+          "limits"
+        ],
+        "properties": {
+          "auftraggeber": {
+            "$ref": "#/components/schemas/NameOnly",
+            "description": "The Auftraggeber."
+          },
+          "clock": {
+            "$ref": "#/components/schemas/Clock",
+            "description": "The clock."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldDayCount"
+            },
+            "description": "The days with open assigned jobs, ascending."
+          },
+          "development": {
+            "type": "boolean",
+            "description": "Whether the service runs in development mode."
+          },
+          "firm": {
+            "$ref": "#/components/schemas/NameOnly",
+            "description": "His firm."
+          },
+          "keep_reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeepReasonDef"
+            },
+            "description": "Why a photo that is not sharp can be kept."
+          },
+          "limits": {
+            "$ref": "#/components/schemas/FieldLimits",
+            "description": "The limits of a photo."
+          },
+          "link_expires_at": {
+            "type": "string",
+            "description": "Until when the link is valid, RFC 3339."
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutcomeDef"
+            },
+            "description": "How a visit can end without the work."
+          },
+          "person": {
+            "$ref": "#/components/schemas/NameOnly",
+            "description": "The Monteur."
+          },
+          "today": {
+            "type": "string",
+            "description": "Today in Europe/Berlin, `YYYY-MM-DD`."
+          }
+        }
+      },
+      "FieldJob": {
+        "type": "object",
+        "description": "A job as the field app lists it.",
+        "required": [
+          "id",
+          "job_type",
+          "job_type_name",
+          "catalog_version",
+          "customer_name",
+          "serial",
+          "due",
+          "day",
+          "state",
+          "state_label",
+          "failed_visits",
+          "attempts_allowed",
+          "visit",
+          "not_before",
+          "rework",
+          "reference"
+        ],
+        "properties": {
+          "attempts_allowed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The failed visit that ends a job of this type.",
+            "minimum": 0
+          },
+          "catalog_version": {
+            "type": "string",
+            "description": "The catalogue version the job is decided under; `GET\n/api/v1/field/catalogs/{version}` gives its files."
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The customer's name."
+          },
+          "day": {
+            "type": "string",
+            "description": "The day it is assigned for, `YYYY-MM-DD`."
+          },
+          "due": {
+            "type": "string",
+            "description": "The moment by which the work must be done, as the job states it."
+          },
+          "failed_visits": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many visits ended with an outcome.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The job."
+          },
+          "job_type": {
+            "type": "string",
+            "description": "The job type."
+          },
+          "job_type_name": {
+            "type": "string",
+            "description": "The job type's German name."
+          },
+          "not_before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first day the work may be done, `YYYY-MM-DD`."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The opaque job reference the firm operates under."
+          },
+          "rework": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Rework",
+                "description": "What to do again, after a return."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serial": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device's serial."
+          },
+          "state": {
+            "$ref": "#/components/schemas/FieldJobState",
+            "description": "The state."
+          },
+          "state_label": {
+            "type": "string",
+            "description": "The German label of the state; for a failed visit the outcome's label."
+          },
+          "visit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OpenVisit",
+                "description": "His own open visit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FieldJobDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FieldJob",
+            "description": "What the day shows."
+          },
+          {
+            "type": "object",
+            "required": [
+              "street",
+              "house_number",
+              "addition",
+              "postcode",
+              "town",
+              "registers",
+              "facts",
+              "sharp_threshold",
+              "steps",
+              "photos",
+              "location_label",
+              "allowed_outcomes"
+            ],
+            "properties": {
+              "addition": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What follows the house number."
+              },
+              "allowed_outcomes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OutcomeCode"
+                },
+                "description": "The terminal visit outcomes allowed by this job profile."
+              },
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The visit facts the job states."
+              },
+              "house_number": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The house number."
+              },
+              "location_label": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The approved location label of a site-reference job."
+              },
+              "photos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Photo"
+                },
+                "description": "The photos of his open visit, the newest upload of each capture last."
+              },
+              "postcode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The postcode."
+              },
+              "registers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Register"
+                },
+                "description": "The registers a reading is taken for, in the order they are asked."
+              },
+              "sharp_threshold": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The least measure of a sharp photo under the job's catalogue version.",
+                "minimum": 0
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Step"
+                },
+                "description": "The steps of the job type."
+              },
+              "street": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The street."
+              },
+              "town": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The town."
+              }
+            }
+          }
+        ],
+        "description": "A job as the field app works on it."
+      },
+      "FieldJobState": {
+        "type": "string",
+        "description": "A job's state as the field app shows it.",
+        "enum": [
+          "open",
+          "started",
+          "done",
+          "failed"
+        ]
+      },
+      "FieldLimits": {
+        "type": "object",
+        "description": "The limits the field app holds a photo to before it sends it.",
+        "required": [
+          "photo_bytes",
+          "photo_max_side",
+          "photo_min_long_side",
+          "retakes_before_keep",
+          "dark_below"
+        ],
+        "properties": {
+          "dark_below": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A mean brightness below this is too dark.",
+            "minimum": 0
+          },
+          "photo_bytes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Most bytes of a photo.",
+            "minimum": 0
+          },
+          "photo_max_side": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Most pixels of a side.",
+            "minimum": 0
+          },
+          "photo_min_long_side": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Fewest pixels of the long side.",
+            "minimum": 0
+          },
+          "retakes_before_keep": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The retakes after which a photo that is still not sharp may be kept.",
+            "minimum": 0
+          }
+        }
+      },
+      "FieldSerial": {
+        "type": "object",
+        "description": "The serial of an open assigned job.",
+        "required": [
+          "job_id",
+          "serial",
+          "day"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "The day the job is assigned for, `YYYY-MM-DD`."
+          },
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The job."
+          },
+          "serial": {
+            "type": "string",
+            "description": "The device's serial."
+          }
+        }
+      },
+      "FieldSerialList": {
+        "type": "object",
+        "description": "The serials a scan is matched against.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldSerial"
+            },
+            "description": "The serials of his open assigned jobs that have one."
+          }
+        }
       },
       "FirmAssignment": {
         "type": "object",
@@ -8435,18 +8186,13 @@
           "line-objected"
         ]
       },
-      "Health": {
-        "type": "object",
-        "description": "The answer of a probe.",
-        "required": [
-          "status"
-        ],
-        "properties": {
-          "status": {
-            "type": "string",
-            "description": "`ok`."
-          }
-        }
+      "HalfDay": {
+        "type": "string",
+        "description": "A half of the day in Europe/Berlin.",
+        "enum": [
+          "morning",
+          "afternoon"
+        ]
       },
       "HistoryEntry": {
         "type": "object",
@@ -8458,12 +8204,17 @@
           "to",
           "cause",
           "label",
-          "reason"
+          "reason",
+          "by"
         ],
         "properties": {
           "at": {
             "type": "string",
             "description": "When, RFC 3339."
+          },
+          "by": {
+            "$ref": "#/components/schemas/By",
+            "description": "Who did it."
           },
           "cause": {
             "type": "string",
@@ -8514,7 +8265,7 @@
             "items": {
               "$ref": "#/components/schemas/InboxItem"
             },
-            "description": "Unplaced Pakete, uncovered jobs by postcode, then flags, paused subscriptions\nand links that were not sent."
+            "description": "Unplaced packages, uncovered jobs by postcode, then flags, paused subscriptions\nand links that were not sent."
           }
         }
       },
@@ -8609,10 +8360,10 @@
             "$ref": "#/components/schemas/InboxKind",
             "description": "What it is."
           },
-          "paket_id": {
+          "package_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The Paket, for `paket-unplaced`."
+            "description": "The package, for `package-unplaced`."
           },
           "postcodes": {
             "type": "array",
@@ -8654,7 +8405,7 @@
         "type": "string",
         "description": "The kind of an inbox row.",
         "enum": [
-          "paket-unplaced",
+          "package-unplaced",
           "jobs-uncovered",
           "photo-kept",
           "job-failed",
@@ -8998,7 +8749,7 @@
           "due",
           "firm",
           "firm_name",
-          "paket_id",
+          "package_id",
           "covered",
           "visit_open",
           "failed_visits",
@@ -9035,7 +8786,7 @@
               "string",
               "null"
             ],
-            "description": "When an `erasure@1` took the household's data: name and address are then\nempty, and the Akte and the result documents answer `erased`."
+            "description": "When an `erasure@1` took the household's data: name and address are then\nempty, and the record and the result documents answer `erased`."
           },
           "failed_visits": {
             "type": "integer",
@@ -9088,13 +8839,13 @@
             "type": "boolean",
             "description": "Whether a person is asked to look at the job: a kept photo or the sample."
           },
-          "paket_id": {
+          "package_id": {
             "type": [
               "string",
               "null"
             ],
             "format": "uuid",
-            "description": "The job's Paket."
+            "description": "The job's package."
           },
           "postcode": {
             "type": [
@@ -9155,6 +8906,54 @@
               "$ref": "#/components/schemas/MoneyLine"
             },
             "description": "The lines: the failed visits, then the accepted job."
+          }
+        }
+      },
+      "JobRecord": {
+        "type": "object",
+        "description": "A job's three answers with their evidence.",
+        "required": [
+          "job",
+          "as_of",
+          "development",
+          "answers",
+          "allowed",
+          "done",
+          "owed",
+          "key"
+        ],
+        "properties": {
+          "allowed": {
+            "$ref": "#/components/schemas/RecordAllowed",
+            "description": "„Durfte er?\""
+          },
+          "answers": {
+            "$ref": "#/components/schemas/RecordAnswers",
+            "description": "The three answers."
+          },
+          "as_of": {
+            "type": "string",
+            "description": "The instant it states, RFC 3339."
+          },
+          "development": {
+            "type": "boolean",
+            "description": "Whether the development key signs for this deployment."
+          },
+          "done": {
+            "$ref": "#/components/schemas/RecordDone",
+            "description": "„Erledigt?\""
+          },
+          "job": {
+            "$ref": "#/components/schemas/RecordJob",
+            "description": "The job."
+          },
+          "key": {
+            "$ref": "#/components/schemas/RecordKey",
+            "description": "The key."
+          },
+          "owed": {
+            "$ref": "#/components/schemas/RecordOwed",
+            "description": "„Was ist geschuldet?\""
           }
         }
       },
@@ -9680,7 +9479,8 @@
           "role",
           "auftraggeber",
           "clock",
-          "development"
+          "development",
+          "operator"
         ],
         "properties": {
           "auftraggeber": {
@@ -9694,6 +9494,17 @@
           "development": {
             "type": "boolean",
             "description": "Whether the service runs in development mode."
+          },
+          "operator": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Operator",
+                "description": "The person the operator's sign-in proxy names, for a coordinator when the\noperator header is configured."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "role": {
             "$ref": "#/components/schemas/Role",
@@ -9997,7 +9808,7 @@
         "required": [
           "state",
           "auftraggeber",
-          "paket",
+          "package",
           "answer_due"
         ],
         "properties": {
@@ -10018,15 +9829,15 @@
             "items": {
               "$ref": "#/components/schemas/OfferJob"
             },
-            "description": "The jobs by postcode, street and house number; only once the Paket is taken, and\nno longer than 14 days after its last due day."
+            "description": "The jobs by postcode, street and house number; only once the package is taken, and\nno longer than 14 days after its last due day."
           },
           "note": {
             "type": "string",
             "description": "The firm's own note to its reason."
           },
-          "paket": {
-            "$ref": "#/components/schemas/PaketPublic",
-            "description": "The Paket, without anything that identifies a customer."
+          "package": {
+            "$ref": "#/components/schemas/PackagePublic",
+            "description": "The package, without anything that identifies a customer."
           },
           "reason": {
             "$ref": "#/components/schemas/Reason",
@@ -10053,7 +9864,7 @@
       },
       "OfferJob": {
         "type": "object",
-        "description": "A job of a Paket the firm has taken.",
+        "description": "A job of a package the firm has taken.",
         "required": [
           "reference",
           "street",
@@ -10158,6 +9969,24 @@
           "started_at": {
             "type": "string",
             "description": "When it began, RFC 3339."
+          }
+        }
+      },
+      "Operator": {
+        "type": "object",
+        "description": "A person named by the operator's sign-in proxy.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The identity provider's id."
+          },
+          "name": {
+            "type": "string",
+            "description": "The display name; the id when the proxy sends none."
           }
         }
       },
@@ -10296,21 +10125,7 @@
           }
         }
       },
-      "PaidInput": {
-        "type": "object",
-        "description": "The day a statement was paid.",
-        "required": [
-          "paid_on"
-        ],
-        "properties": {
-          "paid_on": {
-            "type": "string",
-            "description": "`YYYY-MM-DD`, not before the sealing day and not after today."
-          }
-        },
-        "additionalProperties": false
-      },
-      "Paket": {
+      "Package": {
         "type": "object",
         "description": "Jobs of one arrival, one firm and one job type.",
         "required": [
@@ -10346,12 +10161,12 @@
           },
           "count": {
             "type": "integer",
-            "description": "The number of jobs that are not cancelled. A Paket without any is not listed.",
+            "description": "The number of jobs that are not cancelled. A package without any is not listed.",
             "minimum": 0
           },
           "eligibility": {
             "$ref": "#/components/schemas/Eligibility",
-            "description": "„Darf die Firma?\" on the last due day; only when one Paket is read."
+            "description": "„Darf die Firma?\" on the last due day; only when one package is read."
           },
           "firm": {
             "type": "string",
@@ -10368,14 +10183,14 @@
           "history": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PaketHistoryEntry"
+              "$ref": "#/components/schemas/PackageHistoryEntry"
             },
-            "description": "What happened to the Paket, oldest first; only when one Paket is read."
+            "description": "What happened to the package, oldest first; only when one package is read."
           },
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "The Paket."
+            "description": "The package."
           },
           "job_type": {
             "type": "string",
@@ -10427,7 +10242,7 @@
             "description": "Why it is unplaced."
           },
           "state": {
-            "$ref": "#/components/schemas/PaketState",
+            "$ref": "#/components/schemas/PackageState",
             "description": "The state."
           },
           "state_label": {
@@ -10443,9 +10258,9 @@
           }
         }
       },
-      "PaketHistoryEntry": {
+      "PackageHistoryEntry": {
         "type": "object",
-        "description": "One step of a Paket's life.",
+        "description": "One step of a package's life.",
         "required": [
           "at",
           "state",
@@ -10466,14 +10281,14 @@
             "description": "The German label of the cause."
           },
           "state": {
-            "$ref": "#/components/schemas/PaketState",
-            "description": "The state the Paket came into."
+            "$ref": "#/components/schemas/PackageState",
+            "description": "The state the package came into."
           }
         }
       },
-      "PaketList": {
+      "PackageList": {
         "type": "object",
-        "description": "Pakete.",
+        "description": "packages.",
         "required": [
           "items"
         ],
@@ -10481,15 +10296,15 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Paket"
+              "$ref": "#/components/schemas/Package"
             },
-            "description": "The Pakete, newest first."
+            "description": "The packages, newest first."
           }
         }
       },
-      "PaketPublic": {
+      "PackagePublic": {
         "type": "object",
-        "description": "What a firm may know of a Paket before it takes it.",
+        "description": "What a firm may know of a package before it takes it.",
         "required": [
           "job_type_name",
           "count",
@@ -10548,14 +10363,38 @@
           }
         }
       },
-      "PaketState": {
+      "PackageState": {
         "type": "string",
-        "description": "A Paket's state.",
+        "description": "A package's state.",
         "enum": [
           "proposed",
           "offered",
           "taken",
           "unplaced"
+        ]
+      },
+      "PaidInput": {
+        "type": "object",
+        "description": "The day a statement was paid.",
+        "required": [
+          "paid_on"
+        ],
+        "properties": {
+          "paid_on": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`, not before the sealing day and not after today."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartyCode": {
+        "type": "string",
+        "description": "Whose side a failed visit fell on.",
+        "enum": [
+          "customer",
+          "firm",
+          "client",
+          "nobody"
         ]
       },
       "Paused": {
@@ -10900,7 +10739,7 @@
               "string",
               "null"
             ],
-            "description": "The address of its Akte."
+            "description": "The address of its record."
           },
           "reference": {
             "type": [
@@ -11147,7 +10986,7 @@
       },
       "Reason": {
         "type": "object",
-        "description": "Why a Paket is unplaced.",
+        "description": "Why a package is unplaced.",
         "required": [
           "code",
           "label"
@@ -11163,9 +11002,380 @@
           }
         }
       },
+      "RecordAllowed": {
+        "type": "object",
+        "description": "„Durfte er?\"'s evidence.",
+        "required": [
+          "visits"
+        ],
+        "properties": {
+          "visits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordAllowedVisit"
+            },
+            "description": "The submitted and failed visits."
+          }
+        }
+      },
+      "RecordAllowedVisit": {
+        "type": "object",
+        "description": "A visit under „Durfte er?\".",
+        "required": [
+          "visit_id",
+          "attempt",
+          "day",
+          "person_name",
+          "eligibility",
+          "nachweise"
+        ],
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Which visit, from 1.",
+            "minimum": 0
+          },
+          "day": {
+            "type": "string",
+            "description": "Its day."
+          },
+          "eligibility": {
+            "$ref": "#/components/schemas/VisitEligibility",
+            "description": "The decision for firm and person, as made when the visit closed."
+          },
+          "nachweise": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordNachweis"
+            },
+            "description": "The records it was held against."
+          },
+          "person_name": {
+            "type": "string",
+            "description": "The person."
+          },
+          "visit_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The visit."
+          }
+        }
+      },
+      "RecordAnswers": {
+        "type": "object",
+        "description": "The three answers.",
+        "required": [
+          "allowed",
+          "done",
+          "owed"
+        ],
+        "properties": {
+          "allowed": {
+            "$ref": "#/components/schemas/Answer",
+            "description": "„Durfte er?\"; never open."
+          },
+          "done": {
+            "$ref": "#/components/schemas/Answer",
+            "description": "„Erledigt?\""
+          },
+          "owed": {
+            "$ref": "#/components/schemas/Answer",
+            "description": "„Was ist geschuldet?\""
+          }
+        }
+      },
+      "RecordDone": {
+        "type": "object",
+        "description": "„Erledigt?\"'s evidence.",
+        "required": [
+          "visits",
+          "notices",
+          "acceptance",
+          "objections",
+          "results",
+          "marks"
+        ],
+        "properties": {
+          "acceptance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Acceptance",
+                "description": "The acceptance."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "description": "The marks; empty for a firm."
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "description": "The notices."
+          },
+          "objections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Objection"
+            },
+            "description": "The objections."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultEntry"
+            },
+            "description": "The results."
+          },
+          "visits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitView"
+            },
+            "description": "The visits."
+          }
+        }
+      },
+      "RecordJob": {
+        "type": "object",
+        "description": "The job a record is about.",
+        "required": [
+          "id",
+          "reference",
+          "job_type",
+          "job_type_label",
+          "catalog_version",
+          "firm",
+          "firm_name",
+          "state"
+        ],
+        "properties": {
+          "catalog_version": {
+            "type": "string",
+            "description": "The job's catalogue version."
+          },
+          "firm": {
+            "type": "string",
+            "description": "The firm's id."
+          },
+          "firm_name": {
+            "type": "string",
+            "description": "The firm's name."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The job."
+          },
+          "job_type": {
+            "type": "string",
+            "description": "The job type."
+          },
+          "job_type_label": {
+            "type": "string",
+            "description": "The job type's German name."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The client's reference."
+          },
+          "state": {
+            "$ref": "#/components/schemas/Label",
+            "description": "The job's state."
+          }
+        }
+      },
+      "RecordKey": {
+        "type": "object",
+        "description": "The deployment's signing key.",
+        "required": [
+          "kid",
+          "fingerprint",
+          "development"
+        ],
+        "properties": {
+          "development": {
+            "type": "boolean",
+            "description": "Whether it is the published development key."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "The fingerprint in groups of four."
+          },
+          "kid": {
+            "type": "string",
+            "description": "The fingerprint."
+          }
+        }
+      },
+      "RecordNachweis": {
+        "type": "object",
+        "description": "A Nachweis record the decision at submission was held against.",
+        "required": [
+          "subject",
+          "kind",
+          "label",
+          "holder",
+          "scope",
+          "valid_from",
+          "valid_until",
+          "rule"
+        ],
+        "properties": {
+          "holder": {
+            "type": "string",
+            "description": "The firm's or the person's name."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The Nachweis kind."
+          },
+          "label": {
+            "type": "string",
+            "description": "Its German label."
+          },
+          "rule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The paragraph that requires it."
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The scope the job type requires of it."
+          },
+          "subject": {
+            "$ref": "#/components/schemas/RecordSubject",
+            "description": "Whose it is."
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its first valid day."
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its last valid day."
+          }
+        }
+      },
+      "RecordOwed": {
+        "type": "object",
+        "description": "„Was ist geschuldet?\"'s evidence.",
+        "required": [
+          "lines",
+          "statement"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoneyLine"
+            },
+            "description": "The lines."
+          },
+          "statement": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordStatement",
+                "description": "The statement of the accepted line."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RecordStatement": {
+        "type": "object",
+        "description": "The statement of a record's accepted line.",
+        "required": [
+          "id",
+          "week",
+          "state",
+          "sealed_at",
+          "digest",
+          "kid",
+          "due_on",
+          "paid_on"
+        ],
+        "properties": {
+          "digest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The digest of its document."
+          },
+          "due_on": {
+            "type": "string",
+            "description": "Its due day."
+          },
+          "id": {
+            "type": "string",
+            "description": "The statement."
+          },
+          "kid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key that signed it."
+          },
+          "paid_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its paid day."
+          },
+          "sealed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was sealed."
+          },
+          "state": {
+            "$ref": "#/components/schemas/Label",
+            "description": "Its state."
+          },
+          "week": {
+            "$ref": "#/components/schemas/Week",
+            "description": "Its week."
+          }
+        }
+      },
+      "RecordSubject": {
+        "type": "string",
+        "description": "Whose Nachweis.",
+        "enum": [
+          "firm",
+          "person"
+        ]
+      },
       "RecordedKind": {
         "type": "string",
-        "description": "The kind of a capture that Einsatz records.",
+        "description": "The kind of a capture that the field app records.",
         "enum": [
           "opaque",
           "text",
@@ -11223,6 +11433,20 @@
             "minimum": 0
           }
         }
+      },
+      "ResolutionInput": {
+        "type": "object",
+        "description": "The resolution of a dispute.",
+        "required": [
+          "responsible"
+        ],
+        "properties": {
+          "responsible": {
+            "$ref": "#/components/schemas/PartyCode",
+            "description": "Whose side the visit fell on, after all."
+          }
+        },
+        "additionalProperties": false
       },
       "ResultEntry": {
         "type": "object",
@@ -11981,7 +12205,7 @@
       },
       "Street": {
         "type": "object",
-        "description": "How many jobs of a Paket lie in one street.",
+        "description": "How many jobs of a package lie in one street.",
         "required": [
           "postcode",
           "street",
@@ -12152,7 +12376,7 @@
             "items": {
               "type": "string"
             },
-            "description": "1 to 10 event types or patterns: a stored type, `de.fieldlink.job.*`,\n`de.fieldlink.paket.*`, `de.fieldlink.visit.*` or `de.fieldlink.*`."
+            "description": "1 to 10 event types or patterns: a stored type, `de.fieldlink.job.*`,\n`de.fieldlink.package.*`, `de.fieldlink.visit.*` or `de.fieldlink.*`."
           },
           "url": {
             "type": "string",
@@ -12363,8 +12587,54 @@
         ],
         "properties": {
           "job": {
-            "$ref": "#/components/schemas/EinsatzJob",
+            "$ref": "#/components/schemas/FieldJob",
             "description": "The job, open again."
+          }
+        }
+      },
+      "VisitDispute": {
+        "type": "object",
+        "description": "The dispute of a failed visit.",
+        "required": [
+          "state",
+          "opened_at",
+          "note",
+          "resolved_at",
+          "responsible"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the customer says; never shown to a firm, gone once the household's data is erased."
+          },
+          "opened_at": {
+            "type": "string",
+            "description": "When it was opened, RFC 3339."
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was resolved, RFC 3339."
+          },
+          "responsible": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Label",
+                "description": "Whose side it fell on, as resolved."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/DisputeState",
+            "description": "Open or resolved."
           }
         }
       },
@@ -12396,7 +12666,7 @@
         ],
         "properties": {
           "job": {
-            "$ref": "#/components/schemas/EinsatzJob",
+            "$ref": "#/components/schemas/FieldJob",
             "description": "The job."
           },
           "summary": {
@@ -12492,6 +12762,8 @@
           "outcome",
           "reason",
           "responsible",
+          "dispute",
+          "on_statement",
           "note",
           "outcome_photo",
           "captures",
@@ -12510,6 +12782,17 @@
               "$ref": "#/components/schemas/CaptureView"
             },
             "description": "The evidence in step order; empty unless the visit was submitted."
+          },
+          "dispute": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisitDispute",
+                "description": "The customer's dispute of a failed visit."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "eligibility": {
             "oneOf": [
@@ -12548,6 +12831,10 @@
               "null"
             ],
             "description": "What the Monteur wrote to the outcome."
+          },
+          "on_statement": {
+            "type": "boolean",
+            "description": "Whether a statement line holds the failed visit: a dispute is then refused."
           },
           "outcome": {
             "oneOf": [
@@ -12597,7 +12884,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Label",
-                "description": "Who is responsible for a failed visit."
+                "description": "Who is responsible for a failed visit: as resolved, else as the outcome says."
               },
               {
                 "type": "null"

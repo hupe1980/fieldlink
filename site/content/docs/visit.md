@@ -1,15 +1,15 @@
 +++
 title = "The visit"
-description = "A visit from its start to its end: submitted with complete evidence, ended with an outcome and its reason, who is responsible, how many attempts a job has, and what a cancel does meanwhile."
+description = "A visit from its start to its end: submitted with complete evidence, ended with an outcome and its reason, who is responsible, a customer's dispute, how many attempts a job has, and what a cancel does meanwhile."
 weight = 59
 
 [extra]
 group = "The service"
-head_title = "The visit: start, submission, outcomes, attempts and cancel"
+head_title = "The visit: start, submission, outcomes, disputes, attempts and cancel"
 +++
 
 A **visit** is one Monteur at one job on site. It begins when he says so in
-[Einsatz](@/docs/einsatz.md) and ends in one of three ways: the work is done and
+the [field app](@/docs/field-app.md) and ends in one of three ways: the work is done and
 its evidence submitted, it could not be done and he says why, or it was begun by
 mistake and is taken back.
 
@@ -29,7 +29,7 @@ A visit records the Monteur, the person's id in the data directory and the link
 it was begun and ended with. A visit its Monteur cannot end does not hold the
 job: the firm's office ends it by taking the assignment back or by ending the
 person's link, as not begun and without counting an attempt. A person the
-firm's entry no longer holds has no key any more.
+firm's entry does not hold has no key.
 
 ## A visit that is done
 
@@ -97,8 +97,35 @@ two.
   failed visit is stored, and the Eingang shows the job with „Gescheitert nach …
   Besuchen“.
 
-A failed job is back with the Auftraggeber: it is no longer in the firm's hands,
-and what happens next is a person's decision.
+A failed job is back with the Auftraggeber: it is out of the firm's hands, and
+what happens next is a person's decision.
+
+## Disputes
+
+The customer may tell a failed visit differently: „Niemand angetroffen“, yet
+somebody was at home. The coordinator or the client's system records that with
+`POST /api/v1/visits/{id}/dispute`, with an optional `note` of at most 500
+characters, and resolves it with `POST /api/v1/visits/{id}/resolution` and
+`{ "responsible": "customer" | "firm" | "client" | "nobody" }`. On the job's page
+the Desk shows „Widerspruch erfassen“ on a failed visit, „Strittig“ while it is
+open and „Klären“ to resolve it.
+
+- **Opening** records `de.fieldlink.visit.failed` again for that visit, with
+  `disputed: true`. A dispute already open is answered as it is (`200`).
+- **While open** the visit owes nothing: no
+  [Fehlfahrt](@/docs/statements.md#what-is-owed) is put on a statement.
+- **Resolving** records `visit.failed` once more with the resolved `responsible`
+  and without `disputed`. The resolved party decides what is owed, whatever the
+  outcome's reason said.
+- A visit that is already on a statement is refused with `wrong-state` and the
+  fault `on-statement`: the firm objects to the statement's line instead. A
+  resolution without an open dispute is `wrong-state`.
+- The note is the customer's word. No event carries it, the firm never sees it,
+  an [erasure](@/docs/api.md#erasure) removes it, and a note on an erased job is
+  refused.
+
+The job's history records „Widerspruch zum erfolglosen Besuch erfasst“ and
+„Widerspruch geklärt“, each with who did it.
 
 ## Taking a visit back
 
@@ -115,7 +142,7 @@ wins.
   `started_at`: somebody is at the meter. It goes through once the visit has
   ended or was taken back.
 - A job that is `submitted` or `failed` cannot be cancelled: `wrong-state`.
-- A cancelled job loses its assignment and leaves Einsatz.
+- A cancelled job loses its assignment and leaves the field app.
 
 ## What the Auftraggeber sees
 

@@ -57,7 +57,7 @@ function useLater(wanted: boolean, onFail: () => void) {
 /** An offer in whatever state it is: open with its two answers, taken with its addresses, or closed. */
 export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string; offer: OfferData; onChange: (offer: OfferData) => void; onStale: () => void }) {
   const t = useT();
-  const { paket } = offer;
+  const { package: pkg } = offer;
   const [sheet, setSheet] = useState<AnswerSheet>(null);
   const [allStreets, setAllStreets] = useState(false);
   const { later, failed } = useLater(
@@ -74,15 +74,15 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
     [t, onChange],
   );
 
-  const title = t("offer.title", { count: paket.count, type: paket.job_type_name });
-  const due = formatDate(paket.last_due);
+  const title = t("offer.title", { count: pkg.count, type: pkg.job_type_name });
+  const due = formatDate(pkg.last_due);
   useEffect(() => {
     document.title = `${title} · ${offer.auftraggeber.name}`;
   }, [title, offer.auftraggeber.name]);
 
   const streets = allStreets
-    ? paket.streets
-    : paket.streets.slice(0, FIRST_STREETS);
+    ? pkg.streets
+    : pkg.streets.slice(0, FIRST_STREETS);
   const Yes = shapes.yes;
   const Mark = shapes.mark;
 
@@ -94,7 +94,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
           {offer.auftraggeber.name}
         </p>
         <h1 tabIndex={-1}>{title}</h1>
-        <p className="sub">{paket.postcodes.length ? t("offer.sub", { postcodes: formatPostcodes(paket.postcodes), due }) : t("offer.dueBy", { date: due })}</p>
+        <p className="sub">{pkg.postcodes.length ? t("offer.sub", { postcodes: formatPostcodes(pkg.postcodes), due }) : t("offer.dueBy", { date: due })}</p>
 
         {offer.state === "taken" ? (
           <p className="outcome yes" id="offer-outcome" tabIndex={-1}>
@@ -119,7 +119,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
         {offer.state !== "unplaced" ? (
           <section className="part" aria-label={t("offer.prices")}>
             <dl className="prices">
-              {paket.prices.map((price) => (
+              {pkg.prices.map((price) => (
                 <div key={price.item} className="contents">
                   <dt>{formatMoney(price.amount)}</dt>
                   <dd>{price.label}</dd>
@@ -127,7 +127,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
               ))}
             </dl>
             {/* The framework's sentence, „Zahlung 14 Tage nach der Wochenabrechnung", as it comes. */}
-            <p className="term">{paket.payment_term}</p>
+            <p className="term">{pkg.payment_term}</p>
           </section>
         ) : null}
 
@@ -144,7 +144,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
                   </li>
                 ))}
               </ul>
-              {!allStreets && paket.streets.length > FIRST_STREETS ? (
+              {!allStreets && pkg.streets.length > FIRST_STREETS ? (
                 <Button
                   variant="quiet"
                   className="mt-1 -ml-3"
@@ -153,7 +153,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
                     focusOn("offer-streets");
                   }}
                 >
-                  {t("offer.allStreets", { count: paket.streets.length })}
+                  {t("offer.allStreets", { count: pkg.streets.length })}
                 </Button>
               ) : null}
             </section> : null}
@@ -168,7 +168,7 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
 
         {offer.state === "taken" && offer.jobs ? (
           <>
-            {paket.streets.length > 0 ? <p className="soft mt-5 mb-0">{t("offer.takenLead")}</p> : null}
+            {pkg.streets.length > 0 ? <p className="soft mt-5 mb-0">{t("offer.takenLead")}</p> : null}
             {later ? <later.TakenJobs jobs={offer.jobs} /> : null}
           </>
         ) : null}

@@ -16,10 +16,10 @@ use fieldlink_core::limits::{
 };
 use fieldlink_core::{
     Assignment, Fault, FlagKind, HistoryCause, Id, JobDocument, JobState, Outcome, ValidJob,
-    eligible, explain, paket,
+    eligible, explain, package,
 };
-use fieldlink_service::auth::{Coordinator, CoordinatorOrSystem, EventReader};
-use fieldlink_service::events::{self, NewEvent, catalog};
+use fieldlink_service::auth::{Actor, Coordinator, CoordinatorOrSystem, EventReader};
+use fieldlink_service::events::{self, Command, NewEvent, catalog};
 use fieldlink_service::tx::{self, Tx};
 use fieldlink_service::{Problem, ProblemCode};
 use serde_json::{Value, json};
@@ -30,7 +30,7 @@ use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson, ApiQuery};
 use crate::appointment::{Appointment, Status};
-use crate::pakete;
+use crate::packages;
 use crate::site_authority;
 pub(crate) use crate::site_authority::check as check_site_authority;
 use crate::state::{ApiResult, AppState, berlin_day, local_time, rfc3339, sql_date};
@@ -86,7 +86,7 @@ struct Entry {
     job: Option<(ValidJob, Assignment, String)>,
 }
 
-/// A job that arrived, as its Paket is formed from it.
+/// A job that arrived, as its package is formed from it.
 #[derive(Debug)]
 pub struct Created {
     /// The job's id.
@@ -98,12 +98,13 @@ pub struct Created {
 }
 
 /// Classifies the candidates and, with a transaction, stores the new jobs with their
-/// history, their events and the proposed Pakete. Without one nothing is written.
+/// history, their events and the proposed packages. Without one nothing is written.
 pub async fn arrive(
     state: &AppState,
     mut store: Option<(&mut Tx, Uuid)>,
     candidates: Vec<Candidate>,
     listed: usize,
+    by: &Command,
 ) -> ApiResult<api::ArrivalResult> {
     let mut entries = Vec::with_capacity(candidates.len());
     let mut seen = BTreeSet::new();
@@ -193,12 +194,12 @@ pub async fn arrive(
         acquired
     };
     known(conn, &mut entries).await?;
-    let mut pakete = None;
+    let mut packages = None;
     if let Some(arrival_id) = arrival_id {
-        let created = insert(conn, state, arrival_id, &mut entries).await?;
-        pakete = Some(pakete::propose(conn, state, arrival_id, &created).await?);
+        let created = insert(conn, state, arrival_id, &mut entries, by).await?;
+        packages = Some(packages::propose(conn, state, arrival_id, &created).await?);
     }
-    Ok(result(arrival_id, entries, pakete, listed))
+    Ok(result(arrival_id, entries, packages, listed))
 }
 
 /// Marks the ready entries whose reference is stored: `existing` with the same
@@ -265,6 +266,7 @@ async fn insert(
     state: &AppState,
     arrival_id: Uuid,
     entries: &mut [Entry],
+    by: &Command,
 ) -> ApiResult<Vec<Created>> {
     let now = state.clock.now();
     let ready: Vec<&Entry> = entries.iter().filter(|entry| entry.job.is_some()).collect();
@@ -385,14 +387,15 @@ async fn insert(
     let created_ids: Vec<Uuid> = created.iter().map(|job| job.id).collect();
     let history_ids: Vec<Uuid> = created.iter().map(|_| Uuid::now_v7()).collect();
     sqlx::query(
-        "INSERT INTO job_history (id, job_id, seq, at, from_state, to_state, cause, detail)
-         SELECT u.id, u.job_id, 1, $1, NULL, 'created', $2, '{}'::jsonb
+        "INSERT INTO job_history (id, job_id, seq, at, from_state, to_state, cause, detail, actor)
+         SELECT u.id, u.job_id, 1, $1, NULL, 'created', $2, '{}'::jsonb, $5
          FROM UNNEST($3::uuid[], $4::uuid[]) AS u(id, job_id)",
     )
     .bind(now)
     .bind(HistoryCause::Arrived.as_str())
     .bind(&history_ids)
     .bind(&created_ids)
+    .bind(by.actor.record())
     .execute(&mut *conn)
     .await?;
     let arrived: Vec<NewEvent> = created
@@ -414,14 +417,14 @@ async fn insert(
             }
         })
         .collect();
-    events::append(conn, &state.source(), now, &arrived).await?;
+    events::append(conn, &state.source(), now, by, &arrived).await?;
     Ok(created)
 }
 
 fn result(
     arrival_id: Option<Uuid>,
     entries: Vec<Entry>,
-    pakete: Option<Vec<api::Paket>>,
+    packages: Option<Vec<api::Package>>,
     listed: usize,
 ) -> api::ArrivalResult {
     let mut summary = api::ArrivalSummary::default();
@@ -474,7 +477,7 @@ fn result(
     }
     api::ArrivalResult {
         arrival_id,
-        dry_run: pakete.is_none(),
+        dry_run: packages.is_none(),
         summary,
         rows,
         truncated: (attention > listed).then_some(true),
@@ -493,7 +496,7 @@ fn result(
                 count,
             })
             .collect(),
-        packages: pakete,
+        packages,
     }
 }
 
@@ -510,18 +513,18 @@ pub struct Moving {
     pub from: JobState,
 }
 
-/// The jobs of a Paket that are in one of `states`, locked until the transaction ends.
+/// The jobs of a package that are in one of `states`, locked until the transaction ends.
 pub async fn lock_jobs(
     conn: &mut PgConnection,
-    paket_id: Uuid,
+    package_id: Uuid,
     states: &[JobState],
 ) -> ApiResult<Vec<Moving>> {
     let states: Vec<&str> = states.iter().map(|state| state.as_str()).collect();
     let rows = sqlx::query(
-        "SELECT id, reference, state FROM job WHERE paket_id = $1 AND state = ANY($2)
+        "SELECT id, reference, state FROM job WHERE package_id = $1 AND state = ANY($2)
          ORDER BY id FOR UPDATE",
     )
-    .bind(paket_id)
+    .bind(package_id)
     .bind(&states)
     .fetch_all(conn)
     .await?;
@@ -546,11 +549,13 @@ pub struct Change<'a> {
     pub cause: HistoryCause,
     /// What the history row keeps.
     pub detail: &'a Value,
+    /// Who and in which chain.
+    pub by: &'a Command,
 }
 
 /// Moves `jobs` to the state `to`: the state, one history row per job and the
 /// events, with the caller's connection and so in the caller's transaction. An
-/// event per job comes from `event`; a change without one has its Paket's event.
+/// event per job comes from `event`; a change without one has its package's event.
 pub async fn move_jobs(
     conn: &mut PgConnection,
     state: &AppState,
@@ -559,7 +564,12 @@ pub async fn move_jobs(
     change: &Change<'_>,
     event: Option<&(dyn Fn(&Moving) -> NewEvent + Sync)>,
 ) -> ApiResult<()> {
-    let Change { to, cause, detail } = *change;
+    let Change {
+        to,
+        cause,
+        detail,
+        by,
+    } = *change;
     if jobs.is_empty() {
         return Ok(());
     }
@@ -584,10 +594,10 @@ pub async fn move_jobs(
     .execute(&mut *conn)
     .await?;
     sqlx::query(
-        "INSERT INTO job_history (id, job_id, seq, at, from_state, to_state, cause, detail)
+        "INSERT INTO job_history (id, job_id, seq, at, from_state, to_state, cause, detail, actor)
          SELECT u.id, u.job_id,
                 (SELECT COALESCE(MAX(h.seq), 0) + 1 FROM job_history h WHERE h.job_id = u.job_id),
-                $1, u.from_state, $2, $3, $4
+                $1, u.from_state, $2, $3, $4, $8
          FROM UNNEST($5::uuid[], $6::uuid[], $7::text[]) AS u(id, job_id, from_state)",
     )
     .bind(now)
@@ -597,11 +607,12 @@ pub async fn move_jobs(
     .bind(&history_ids)
     .bind(&ids)
     .bind(&from)
+    .bind(by.actor.record())
     .execute(&mut *conn)
     .await?;
     if let Some(event) = event {
         let events: Vec<NewEvent> = jobs.iter().map(event).collect();
-        events::append(conn, &state.source(), now, &events).await?;
+        events::append(conn, &state.source(), now, by, &events).await?;
     }
     Ok(())
 }
@@ -637,7 +648,7 @@ async fn item(state: &AppState, row: &PgRow) -> ApiResult<api::JobListItem> {
         firm_name: firm.as_deref().map(|firm| state.firm_name(firm)),
         covered: firm.is_some(),
         firm,
-        paket_id: row.try_get("paket_id")?,
+        package_id: row.try_get("package_id")?,
         visit_open: row.try_get("visit_open")?,
         failed_visits: u32::try_from(row.try_get::<i16, _>("failed_visits")?).unwrap_or(0),
         erased_at: row
@@ -683,6 +694,7 @@ fn prefix_pattern(term: &str) -> String {
 pub async fn create(
     State(state): State<AppState>,
     _: CoordinatorOrSystem,
+    by: Command,
     ApiQuery(query): ApiQuery<api::DryRun>,
     ApiJson(request): ApiJson<api::JobsRequest>,
 ) -> ApiResult<Json<api::ArrivalResult>> {
@@ -714,7 +726,7 @@ pub async fn create(
         .collect();
     if query.dry_run {
         return Ok(Json(
-            arrive(&state, None, candidates, MAX_RESULT_ROWS).await?,
+            arrive(&state, None, candidates, MAX_RESULT_ROWS, &by).await?,
         ));
     }
     let mut tx = tx::begin(&state.pool).await?;
@@ -733,6 +745,7 @@ pub async fn create(
         Some((&mut tx, arrival_id)),
         candidates,
         MAX_RESULT_ROWS,
+        &by,
     )
     .await?;
     sqlx::query("UPDATE arrival SET summary = $2 WHERE id = $1")
@@ -781,7 +794,7 @@ pub async fn list(
         .map(prefix_pattern);
     let rows = sqlx::query(
         "SELECT id, reference, job_type, catalog_version, state, street, house_number, postcode, town, location_label,
-                customer_name, serial, due, firm, paket_id, failed_visits, erased_at,
+                customer_name, serial, due, firm, package_id, failed_visits, erased_at,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = job.id AND v.state = 'open')
                     AS visit_open,
                 (SELECT n.accept_by FROM notice n WHERE n.job_id = job.id AND job.state = 'submitted'
@@ -792,7 +805,7 @@ pub async fn list(
          WHERE ($1::text IS NULL OR lower(reference) LIKE $1 OR lower(serial) LIKE $1
                 OR lower(street) LIKE $1 OR postcode LIKE $1 OR lower(customer_name) LIKE $1)
            AND ($2::text IS NULL OR state = $2)
-           AND ($3::uuid IS NULL OR paket_id = $3)
+           AND ($3::uuid IS NULL OR package_id = $3)
            AND ($4::boolean IS NULL OR (firm IS NOT NULL) = $4)
            AND ($5::uuid IS NULL OR id > $5)
            AND ($7::boolean IS NULL OR EXISTS (SELECT 1 FROM job_flag f WHERE f.job_id = job.id
@@ -806,7 +819,7 @@ pub async fn list(
     )
     .bind(pattern)
     .bind(query.state)
-    .bind(query.paket)
+    .bind(query.package)
     .bind(query.covered)
     .bind(after.filter(|_| query.noticed != Some(true)))
     .bind(limit + 1)
@@ -827,12 +840,39 @@ pub async fn list(
     Ok(Json(api::JobList { items, next_cursor }))
 }
 
+/// Who did something, from the actor a record keeps.
+pub fn by(state: &AppState, actor: &serde_json::Value) -> api::By {
+    let text = |key: &str| actor[key].as_str().map(str::to_owned);
+    match actor["kind"].as_str() {
+        Some("coordinator") => api::By {
+            kind: api::ByKind::Coordinator,
+            name: text("name"),
+            firm: None,
+        },
+        Some("system") => api::By {
+            kind: api::ByKind::System,
+            name: None,
+            firm: None,
+        },
+        Some("firm") => api::By {
+            kind: api::ByKind::Firm,
+            name: text("firm").map(|firm| state.firm_name(&firm)),
+            firm: text("firm"),
+        },
+        _ => api::By {
+            kind: api::ByKind::Pass,
+            name: None,
+            firm: None,
+        },
+    }
+}
+
 /// A job with everything its page shows.
 pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiResult<api::Job> {
     let row = sqlx::query(
         "SELECT id, reference, job_type, catalog_version, state, street, house_number, postcode, town, location_label,
-                customer_name, serial, due, firm, paket_id, document, erased_at,
-                not_before, created_at, failed_visits, returns, agreed_on, agreed_from, agreed_until,
+                customer_name, serial, due, firm, package_id, document, erased_at,
+                not_before, created_at, failed_visits, returns, agreed_on, agreed_from, agreed_until, agreed_half,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = job.id AND v.state = 'open')
                     AS visit_open,
                 (SELECT n.accept_by FROM notice n WHERE n.job_id = job.id AND job.state = 'submitted'
@@ -846,7 +886,7 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
     .await?
     .ok_or_else(Problem::not_found)?;
     let history = sqlx::query(
-        "SELECT seq, at, from_state, to_state, cause,
+        "SELECT seq, at, from_state, to_state, cause, actor,
                 CASE WHEN cause = 'cancelled' THEN detail ->> 'reason' END AS reason
          FROM job_history WHERE job_id = $1 ORDER BY seq",
     )
@@ -867,6 +907,7 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
                     .to_owned(),
                 cause,
                 reason: entry.try_get("reason")?,
+                by: by(state, &entry.try_get("actor")?),
             })
         })
         .collect::<ApiResult<Vec<_>>>()?;
@@ -1045,6 +1086,7 @@ pub async fn why(
 pub async fn cancel(
     State(state): State<AppState>,
     _: CoordinatorOrSystem,
+    by: Command,
     ApiId(id): ApiId,
     ApiJson(request): ApiJson<api::CancelRequest>,
 ) -> ApiResult<Json<api::Job>> {
@@ -1053,15 +1095,15 @@ pub async fn cancel(
         return Err(Problem::invalid(explain::cancel_reason()));
     }
     let mut tx = tx::begin(&state.pool).await?;
-    // The Paket before the job, as a call-off locks them.
-    let paket_id: Option<Uuid> = sqlx::query_scalar("SELECT paket_id FROM job WHERE id = $1")
+    // The package before the job, as a call-off locks them.
+    let package_id: Option<Uuid> = sqlx::query_scalar("SELECT package_id FROM job WHERE id = $1")
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(Problem::not_found)?;
-    if let Some(paket_id) = paket_id {
-        sqlx::query("SELECT id FROM paket WHERE id = $1 FOR UPDATE")
-            .bind(paket_id)
+    if let Some(package_id) = package_id {
+        sqlx::query("SELECT id FROM package WHERE id = $1 FOR UPDATE")
+            .bind(package_id)
             .execute(&mut *tx)
             .await?;
     }
@@ -1110,9 +1152,10 @@ pub async fn cancel(
         now,
         job,
         firm.as_deref(),
-        paket_id,
+        package_id,
         cause,
         &detail,
+        &by,
     )
     .await?;
     let job = load(&state, &mut tx, id).await?;
@@ -1121,8 +1164,8 @@ pub async fn cancel(
     Ok(Json(job))
 }
 
-/// Cancels a job the caller locked, after its Paket: the assignment goes, the job
-/// leaves its Paket's count, and `job.cancelled` carries `cause`'s label.
+/// Cancels a job the caller locked, after its package: the assignment goes, the job
+/// leaves its package's count, and `job.cancelled` carries `cause`'s label.
 #[expect(clippy::too_many_arguments, reason = "one cancel, two callers")]
 pub async fn cancel_locked(
     tx: &mut PgConnection,
@@ -1130,9 +1173,10 @@ pub async fn cancel_locked(
     now: OffsetDateTime,
     job: Moving,
     firm: Option<&str>,
-    paket_id: Option<Uuid>,
+    package_id: Option<Uuid>,
     cause: HistoryCause,
     detail: &Value,
+    by: &Command,
 ) -> ApiResult<()> {
     sqlx::query("DELETE FROM assignment WHERE job_id = $1")
         .bind(job.id)
@@ -1146,7 +1190,7 @@ pub async fn cancel_locked(
             id: job.id.to_string(),
             status: Status::Cancelled,
             on: berlin_day(now),
-            window: None,
+            slot: None,
             performer: firm_name.as_deref(),
             reason: Some(cause.label().to_owned()),
             responsible: None,
@@ -1167,10 +1211,11 @@ pub async fn cancel_locked(
         to: JobState::Cancelled,
         cause,
         detail,
+        by,
     };
     move_jobs(&mut *tx, state, now, &[job], &change, Some(&event)).await?;
-    if let Some(paket_id) = paket_id {
-        pakete::after_cancel(&mut *tx, state, paket_id).await?;
+    if let Some(package_id) = package_id {
+        packages::after_cancel(&mut *tx, state, package_id).await?;
     }
     Ok(())
 }
@@ -1189,6 +1234,7 @@ pub async fn cancel_locked(
 pub async fn job_flag_seen(
     State(state): State<AppState>,
     _: Coordinator,
+    by: Command,
     path: Result<Path<(Uuid, Uuid)>, PathRejection>,
     ApiJson(_request): ApiJson<api::Empty>,
 ) -> ApiResult<Json<api::Job>> {
@@ -1218,7 +1264,7 @@ pub async fn job_flag_seen(
         let detail =
             json!({ "flag_id": flag, "role": fieldlink_service::Role::Coordinator.as_str() });
         let cause = HistoryCause::FlagSeen;
-        crate::visits::history(&mut tx, id, now, job_state, cause, &detail).await?;
+        crate::visits::history(&mut tx, id, now, job_state, cause, &detail, &by).await?;
     }
     let job = load(&state, &mut tx, id).await?;
     tx.commit().await?;
@@ -1263,7 +1309,11 @@ pub async fn event_list(
     ),
     security(("bearer" = []))
 )]
-pub async fn me(State(state): State<AppState>, EventReader(role): EventReader) -> Json<api::Me> {
+pub async fn me(
+    State(state): State<AppState>,
+    EventReader(role): EventReader,
+    actor: Actor,
+) -> Json<api::Me> {
     Json(api::Me {
         role: role.into(),
         auftraggeber: api::AuftraggeberName {
@@ -1275,14 +1325,18 @@ pub async fn me(State(state): State<AppState>, EventReader(role): EventReader) -
             simulated: state.clock.is_simulated(),
         },
         development: state.config.is_development(),
+        operator: actor.operator().map(|operator| api::Operator {
+            id: operator.id.clone(),
+            name: operator.name.clone(),
+        }),
     })
 }
 
-/// The reasons a Paket is unplaced for, as the interface states them.
+/// The reasons a package is unplaced for, as the interface states them.
 pub fn decline_label(code: &str, answer_due: Option<OffsetDateTime>) -> String {
-    match paket::DeclineReason::parse(code) {
+    match package::DeclineReason::parse(code) {
         Some(reason) => reason.label().to_owned(),
-        None if code == paket::MAIL_NOT_SENT => explain::mail_not_sent().to_owned(),
+        None if code == package::MAIL_NOT_SENT => explain::mail_not_sent().to_owned(),
         None => answer_due.map_or_else(String::new, |due| {
             explain::no_answer(crate::state::day_ending(due))
         }),

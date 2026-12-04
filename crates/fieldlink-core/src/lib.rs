@@ -14,7 +14,7 @@
 //!   [`sheet`] turns a spreadsheet row into such a document.
 //! - [`party::compile`] reads the Auftraggeber, the firms and the frameworks of a data
 //!   directory; [`framework::assign`] finds the firm for a postcode and a job type,
-//!   and [`paket::summarise`] says what a firm may know of its jobs before it takes
+//!   and [`package::summarise`] says what a firm may know of its jobs before it takes
 //!   them.
 //! - [`visit::check_end`] says who is responsible when a visit ends without the work,
 //!   and [`visit::after_failure`] whether the job gets another visit.
@@ -31,7 +31,6 @@
 #![deny(missing_docs)]
 
 pub mod accept;
-pub mod akte;
 pub mod bundle;
 pub mod canonical;
 pub mod catalog;
@@ -51,10 +50,11 @@ pub mod limits;
 pub mod money;
 pub mod nachweis;
 pub mod owed;
-pub mod paket;
+pub mod package;
 pub mod party;
 pub mod photo;
 pub mod posting;
+pub mod record;
 pub mod result;
 pub mod sample;
 pub mod scan;
@@ -84,7 +84,7 @@ pub use job::{
 };
 pub use limits::Limit;
 pub use nachweis::{Holder, Nachweis, Parties, Review};
-pub use paket::{DeclineReason, PaketState, PaketSummary, PriceLine, StreetCount};
+pub use package::{DeclineReason, PackageState, PackageSummary, PriceLine, StreetCount};
 pub use party::{Anrede, Auftraggeber, Bundesland, Directory, FirmFile, Person};
 pub use photo::Measure;
 pub use result::{DeviceChange, ResultInput};

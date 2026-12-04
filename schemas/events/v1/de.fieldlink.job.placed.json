@@ -22,7 +22,7 @@
       "type": "string",
       "description": "The firm's name."
     },
-    "paket_id": {
+    "package_id": {
       "type": "string",
       "format": "uuid",
       "description": "The Paket."
@@ -33,7 +33,7 @@
     "client_reference",
     "firm",
     "firm_name",
-    "paket_id"
+    "package_id"
   ],
   "additionalProperties": false
 }

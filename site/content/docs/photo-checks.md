@@ -28,7 +28,7 @@ for a photo capture of the job type, or for `outcome`.
 | At most 40 uploads a visit. | `limit` |
 
 Size and kind are read from the file's header before a pixel is decoded, so a
-header that declares a huge picture costs nothing. Einsatz sends baseline JPEGs;
+header that declares a huge picture costs nothing. The field app sends baseline JPEGs;
 a progressive one would have the decoder hold the whole picture's coefficients
 in memory, so it is not decoded at all. A visit that already has its 40 uploads
 is refused before the body is read, and two pictures are decoded at a time.
@@ -69,13 +69,13 @@ is large where brightness changes abruptly.
    brightness of the shrunk picture, 0 to 255, is reported beside it.
 
 The arithmetic is in integers and is one function of the domain crate. The
-service feeds it the decoded file; Einsatz feeds it camera frames through the
+service feeds it the decoded file; the field app feeds it camera frames through the
 WebAssembly module four times a second. A browser's decoder and the service's
 differ by a rounding step per pixel, so the two numbers for one picture are close
 and not equal. **The service's number counts**: after the shutter the photo is
 uploaded at once and the page shows the service's verdict.
 
-In Einsatz the measure is one line, the words first („Scharf.“, „Noch unscharf.
+In the field app the measure is one line, the words first („Scharf.“, „Noch unscharf.
 Ruhig halten oder näher heran.“, „Zu dunkel. Mehr Licht.“) and the number small
 beside them, over a bar. The bar is logarithmic, because the measure spans a few
 units for a blurred picture and thousands for a sharp one, and its mark stands at
@@ -84,7 +84,7 @@ the threshold.
 {{ <screenshot
   name="einsatz-capture"
   width={640}
-  alt="Einsatz on a phone, the step Foto des alten Zählers, 3 of 7 for reading the old meter. The camera shows a meter's plate with its register and a code. Under the picture a line says Scharf with the measure beside it, and a bar is filled far past a mark that stands for the threshold of 100. One button at the bottom: Foto aufnehmen."
+  alt="The field app on a phone, the step Foto des alten Zählers, 3 of 7 for reading the old meter. The camera shows a meter's plate with its register and a code. Under the picture a line says Scharf with the measure beside it, and a bar is filled far past a mark that stands for the threshold of 100. One button at the bottom: Foto aufnehmen."
   caption="The same measure runs on the phone before the shutter. The bar is logarithmic; its mark is the threshold." /> }}
 
 ## The threshold
@@ -108,14 +108,14 @@ today:
 - A wrong value costs a Monteur two more pictures and leaves a mark for a
   person. It never blocks a job.
 
-A brightness below 40 shows the hint „Zu dunkel. Mehr Licht.“ in Einsatz. It is
+A brightness below 40 shows the hint „Zu dunkel. Mehr Licht.“ in the field app. It is
 a hint and decides nothing.
 
 ## Keeping a photo that is not sharp
 
 Some meters cannot be photographed sharply: no room to step back, a reflecting
 display, a dark cabinet. From the **third** picture of a capture that is still
-not sharp, Einsatz offers „Trotzdem behalten“ with a reason:
+not sharp, the field app offers „Trotzdem behalten“ with a reason:
 
 | Code | Label | Note |
 |---|---|---|
@@ -127,7 +127,7 @@ not sharp, Einsatz offers „Trotzdem behalten“ with a reason:
 The service takes a reason only for a photo that was at least the third
 different picture of its capture: the same file sent again is no retake, and
 `may_keep` stays `false` for it. In development mode the sample pictures stand
-in for a camera, which never gives the same file twice: Einsatz sends a sample
+in for a camera, which never gives the same file twice: the field app sends a sample
 it uses again slightly redrawn, so the blurred sample taken three times can be
 kept there. A
 reason sent earlier is ignored and the check fails. A kept photo meets the

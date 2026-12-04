@@ -195,7 +195,7 @@ function accept(job: Job, how: AcceptanceRow["how"], by: AcceptanceRow["by"], ac
   const notice = latestNotice(job.id);
   if (!notice) return;
   db().acceptances[job.id] = { notice_id: notice.id, accepted_on: acceptedOn, how, reserved, by, recorded_at: world.iso(db().now) };
-  record(job, "accepted", "accepted", how === "lapsed" ? "Abgenommen (Frist abgelaufen)" : by === "system" ? "Abgenommen (System des Auftraggebers)" : "Abgenommen (Koordination)", reserved.length ? `Vorbehalten: ${labels(reserved)}` : null);
+  record(job, "accepted", "accepted", "Abgenommen", reserved.length ? `Vorbehalten: ${labels(reserved)}` : null, how === "lapsed" ? "pass" : by);
   for (const flag of db().flags) if (flag.job_id === job.id && (flag.kind === "photo-kept" || flag.kind === "sample") && !flag.seen_at) flag.seen_at = world.iso(db().now);
   world.event("job.accepted", job.reference, { job_id: job.id, accepted_on: acceptedOn, how: { code: how, label: HOW_LABEL[how] }, reserved: coded(reserved), notice_id: notice.id, result: visit.resultRef(job.id) }, job);
 }
@@ -344,6 +344,8 @@ type Item = {
 };
 
 const sealedOf = (key: string) => db().sealed.find((row) => row.lines.some((line) => line.key === key));
+/** Whether a sealed statement holds the failed visit. */
+export const onStatement = (visitId: string) => Boolean(sealedOf(`visit:${visitId}:failed-visit`));
 const sealedWeek = (firm: string, week: C.Week) => db().sealed.find((row) => row.firm === firm && row.week.id === week.id);
 
 /** The items a job owes or will owe: its failed visits before the first submission, and the accepted job. */
@@ -352,7 +354,8 @@ function itemsOf(job: Job): Item[] {
   const first = noticesOf(job.id)[0];
   const ended = job.state === "accepted" || job.state === "settled" || job.state === "failed";
   for (const view of visit.visitViews(job.id)) {
-    if (view.state !== "failed" || (first && view.started_at >= first.submitted_at)) continue;
+    // An open dispute owes nothing until it is resolved.
+    if (view.state !== "failed" || view.dispute?.state === "open" || (first && view.started_at >= first.submitted_at)) continue;
     const party = view.responsible ? { code: view.responsible.code, label: view.responsible.label } : { code: "nobody", label: "niemand" };
     items.push({ key: `visit:${view.id}:failed-visit`, job, kind: "failed-visit", item: "wasted-trip", on: berlinDay(Date.parse(view.started_at)), attempt: view.attempt, party, paid: TERMS.paid.includes(party.code), owed: ended, acceptBy: null, acceptedOn: null, how: null });
   }
@@ -697,10 +700,10 @@ export const listAdditions = (job: Job) => ({ accept_by: job.state === "submitte
 export function listFilter(query: URLSearchParams): (job: Job) => boolean {
   const reference = query.get("reference");
   const onlyMarked = query.get("marked") === "true";
-  const akte = query.get("akte") === "true";
-  return (job) => (!reference || job.reference === reference) && (!onlyMarked || marked(job.id, job.state)) && (!akte || noticesOf(job.id).length > 0);
+  const record = query.get("record") === "true";
+  return (job) => (!reference || job.reference === reference) && (!onlyMarked || marked(job.id, job.state)) && (!record || noticesOf(job.id).length > 0);
 }
-export const akteOrder = (a: Job, b: Job) => (latestNotice(b.id)?.submitted_at ?? "").localeCompare(latestNotice(a.id)?.submitted_at ?? "");
+export const recordOrder = (a: Job, b: Job) => (latestNotice(b.id)?.submitted_at ?? "").localeCompare(latestNotice(a.id)?.submitted_at ?? "");
 
 export function resultOf(jobId: string, visitId: string): Record<string, unknown> {
   jobOf(jobId);
@@ -750,9 +753,9 @@ export function inboxItem(flag: Flag): C.InboxItem | null | undefined {
 
 // ── The Akte ─────────────────────────────────────────────────────────────────
 
-const NO_AKTE = () => new Refusal(404, "not-found", "Für diesen Auftrag gibt es noch keine Akte.");
+const NO_RECORD = () => new Refusal(404, "not-found", "Für diesen Auftrag gibt es noch keine Akte.");
 
-function nachweise(view: Schemas["VisitView"]): C.AkteNachweis[] {
+function nachweise(view: Schemas["VisitView"]): C.RecordNachweis[] {
   return [
     { subject: "firm", kind: "installateurverzeichnis", label: "Eintrag im Installateurverzeichnis", holder: view.firm_name, scope: "Netzbetreiber Musterstadt", valid_from: "2024-01-01", valid_until: "2027-12-31", rule: null },
     { subject: "person", kind: "elektrofachkraft", label: "Elektrofachkraft", holder: view.person?.name ?? "", scope: "Niederspannung", valid_from: "2023-05-01", valid_until: null, rule: "DE-DGUV-V3-3" },
@@ -760,11 +763,11 @@ function nachweise(view: Schemas["VisitView"]): C.AkteNachweis[] {
 }
 
 /** The Akte of a job: `client` with marks, `firm` without. */
-export function akte(jobId: string, view: "client" | "firm"): C.Akte {
+export function jobRecord(jobId: string, view: "client" | "firm"): C.JobRecord {
   const job = jobOf(jobId);
   if (view === "firm" && job.firm !== FIRM.id) throw world.notFound();
   const visits = visit.visitViews(jobId).filter((candidate) => candidate.state === "submitted" || candidate.state === "failed");
-  if (noticesOf(jobId).length === 0 && visits.length === 0) throw NO_AKTE();
+  if (noticesOf(jobId).length === 0 && visits.length === 0) throw NO_RECORD();
   const additions = jobAdditions(job);
   const lines = additions.money.lines;
   const accepted = lines.find((line) => line.kind === "accepted");
@@ -912,7 +915,7 @@ const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g,
 
 /** The bundle of a job's Akte and its server file name. */
 export function bundle(jobId: string): { bytes: Uint8Array<ArrayBuffer>; name: string } {
-  const found = akte(jobId, "client");
+  const found = jobRecord(jobId, "client");
   // The bundle carries no typed note.
   const plain = { ...found, done: { ...found.done, visits: found.done.visits.map((view) => ({ ...view, note: null })), objections: found.done.objections.map((objection) => ({ ...objection, note: null })) } };
   const json = JSON.stringify(plain);
@@ -922,8 +925,8 @@ export function bundle(jobId: string): { bytes: Uint8Array<ArrayBuffer>; name: s
     ...(["allowed", "done", "owed"] as const).map((key) => `<p>${escapeHtml(found.answers[key].sentence)}</p>`),
     "</body></html>",
   ].join("");
-  const manifest = JSON.stringify({ format: "fieldlink-akte/1", kid: KID, development: development(), files: { "akte.html": digestOf(page), "akte.json": digestOf(json) } });
-  const bytes = zip({ "akte.json": json, "akte.html": page, "manifest.json": manifest, signature: btoa(digestOf(manifest)).replace(/=+$/, "") });
+  const manifest = JSON.stringify({ format: "fieldlink-record/1", kid: KID, development: development(), files: { "record.html": digestOf(page), "record.json": digestOf(json) } });
+  const bytes = zip({ "record.json": json, "record.html": page, "manifest.json": manifest, signature: btoa(digestOf(manifest)).replace(/=+$/, "") });
   return { bytes, name: `akte-${found.job.reference.replace(/[^A-Za-z0-9_-]/g, "-")}-${today()}.zip` };
 }
 
@@ -944,7 +947,7 @@ export function play(until: C.PlayStep, hooks: PlayHooks): C.PlayReport {
     if (job && db().sealed.some((row) => row.lines.some((line) => line.job_id === job.id))) return "sealed";
     if (job && (job.state === "accepted" || job.state === "settled")) return "accepted";
     if (job) return "submitted";
-    if (db().pakete.some((paket) => paket.state === "taken")) return "taken";
+    if (db().packages.some((pkg) => pkg.state === "taken")) return "taken";
     return jobs().length > 0 ? "imported" : "none";
   };
   const rank = (state: string) => PLAY_ORDER.indexOf(state as C.PlayStep);
@@ -1051,7 +1054,7 @@ export function seedStatements() {
       const notice: NoticeRow = { id: world.id("ntc"), job_id: job.id, visit_id: world.id("vis"), submitted_at: world.iso(dayStart(addDays(day, -10)) + 9 * 3_600_000), accept_by: day, firm: firm.id, firm_name: firm.name, sentence: noticeSentence(firm.name, reference, day) };
       db().notices.push(notice);
       db().acceptances[job.id] = { notice_id: notice.id, accepted_on: day, how: "lapsed", reserved: [], by: "pass", recorded_at: world.iso(dayStart(addDays(day, 1)) + 300_000) };
-      record(job, "accepted", "accepted", "Abgenommen (Frist abgelaufen)");
+      record(job, "accepted", "accepted", "Abgenommen", null, "pass");
     }
   };
   const sealPast = (firm: string, week: C.Week, paidOn: string | null) => {
@@ -1115,7 +1118,7 @@ function templateJob(): Job {
     due: "2027-01-31",
     firm: FIRM.id,
     firm_name: FIRM.name,
-    paket_id: null,
+    package_id: null,
     covered: true,
     document: { type: "zaehlerwechsel", reference: "", due: "2027-01-31", site: { street: "Am Markt", house_number: "1", postcode: "48143", town: "Musterstadt" }, customer: { name: "A. Muster" }, registers: [{ code: "1.8.0", unit: "kWh" }] },
     catalog_version: visit.CATALOG_VERSION,

@@ -477,9 +477,9 @@ pub fn is_postcode(text: &str) -> bool {
 pub enum JobState {
     /// Arrived and stored.
     Created,
-    /// Its Paket is called off to a firm.
+    /// Its package is called off to a firm.
     Offered,
-    /// A firm has taken its Paket.
+    /// A firm has taken its package.
     Placed,
     /// The firm cannot take it, or did not answer in time.
     Unplaced,
@@ -546,11 +546,11 @@ impl Serialize for JobState {
 pub enum HistoryCause {
     /// The job arrived.
     Arrived,
-    /// Its Paket was called off.
+    /// Its package was called off.
     CalledOff,
-    /// The firm took the Paket.
+    /// The firm took the package.
     Taken,
-    /// The firm reported that it cannot take the Paket.
+    /// The firm reported that it cannot take the package.
     Declined,
     /// The answer deadline passed.
     NoAnswer,
@@ -578,13 +578,17 @@ pub enum HistoryCause {
     LineObjected,
     /// The firm agreed the day of a visit with the customer.
     Agreed,
-    /// An `erasure@1` of the Auftraggeber took the household's data.
+    /// A failed visit was disputed.
+    Disputed,
+    /// A dispute was resolved.
+    Resolved,
+    /// An erasure request of the Auftraggeber took the household's data.
     Erased,
 }
 
 impl HistoryCause {
     /// Every cause.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::Arrived,
         Self::CalledOff,
         Self::Taken,
@@ -602,6 +606,8 @@ impl HistoryCause {
         Self::Settled,
         Self::LineObjected,
         Self::Agreed,
+        Self::Disputed,
+        Self::Resolved,
         Self::Erased,
     ];
 
@@ -625,6 +631,8 @@ impl HistoryCause {
             Self::Settled => "settled",
             Self::LineObjected => "line-objected",
             Self::Agreed => "agreed",
+            Self::Disputed => "disputed",
+            Self::Resolved => "resolved",
             Self::Erased => "erased",
         }
     }

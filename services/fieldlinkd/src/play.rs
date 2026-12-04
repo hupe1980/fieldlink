@@ -233,8 +233,8 @@ pub async fn dev_play(
 
     // Taken.
     if reached_before < 1 {
-        let paket: Option<Uuid> = sqlx::query_scalar(
-            "SELECT p.id FROM paket p JOIN job j ON j.paket_id = p.id
+        let package: Option<Uuid> = sqlx::query_scalar(
+            "SELECT p.id FROM package p JOIN job j ON j.package_id = p.id
              WHERE p.state IN ('proposed', 'unplaced') AND p.firm = $1
              ORDER BY (j.reference = $2) DESC, p.created_at LIMIT 1",
         )
@@ -242,18 +242,18 @@ pub async fn dev_play(
         .bind(REFERENCE)
         .fetch_optional(&state.pool)
         .await?;
-        let paket = paket.ok_or_else(Problem::not_found)?;
+        let package = package.ok_or_else(Problem::not_found)?;
         road.json(
             "POST",
-            &format!("/api/v1/packages/{paket}/call-off"),
+            &format!("/api/v1/packages/{package}/call-off"),
             Some(&coordinator),
             &json!({}),
         )
         .await?;
         let text: String = sqlx::query_scalar(
-            "SELECT text FROM mail WHERE paket_id = $1 ORDER BY id DESC LIMIT 1",
+            "SELECT text FROM mail WHERE package_id = $1 ORDER BY id DESC LIMIT 1",
         )
-        .bind(paket)
+        .bind(package)
         .fetch_one(&state.pool)
         .await?;
         let link = text
@@ -268,8 +268,8 @@ pub async fn dev_play(
             &json!({}),
         )
         .await?;
-        let row = sqlx::query("SELECT count, job_type, summary FROM paket WHERE id = $1")
-            .bind(paket)
+        let row = sqlx::query("SELECT count, job_type, summary FROM package WHERE id = $1")
+            .bind(package)
             .fetch_one(&state.pool)
             .await?;
         let summary: Value = row.try_get("summary")?;

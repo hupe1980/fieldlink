@@ -13,13 +13,13 @@ import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, problemLine } from "../../ui/states";
 import { Status } from "../../ui/Status";
-import { useCallOff } from "../pakete/paket";
+import { useCallOff } from "../packages/package";
 
 type Item = InboxItem;
-type Done = { sentence: string; paketId?: string };
+type Done = { sentence: string; packageId?: string };
 
 const WORD: Record<Item["kind"], MessageKey> = {
-  "paket-unplaced": "status.paketOpen",
+  "package-unplaced": "status.packageOpen",
   "jobs-uncovered": "status.uncovered",
   "photo-kept": "inbox.kinds.photo-kept",
   "job-failed": "inbox.kinds.job-failed",
@@ -32,7 +32,7 @@ const WORD: Record<Item["kind"], MessageKey> = {
 };
 
 /** What tells one row from another, whatever it is about. */
-const rowKey = (item: Item) => `${item.kind}-${item.flag_id ?? item.subscription_id ?? item.paket_id ?? item.statement_id ?? item.firm ?? item.postcodes?.join("-") ?? item.title}`;
+const rowKey = (item: Item) => `${item.kind}-${item.flag_id ?? item.subscription_id ?? item.package_id ?? item.statement_id ?? item.firm ?? item.postcodes?.join("-") ?? item.title}`;
 
 /** A row's one action: something done here, or the place where it is looked at. */
 function Action({ item, onDone, onError }: { item: Item; onDone: (done: Done) => void; onError: (error: unknown) => void }) {
@@ -61,15 +61,15 @@ function Action({ item, onDone, onError }: { item: Item; onDone: (done: Done) =>
       </Link>
     );
   }
-  if (kind === "call-off" && item.paket_id) {
-    const paketId = item.paket_id;
+  if (kind === "call-off" && item.package_id) {
+    const packageId = item.package_id;
     return (
       <Button
         variant="primary"
         isPending={callOff.isPending}
         onPress={() =>
-          callOff.mutate(paketId, {
-            onSuccess: (paket) => onDone({ paketId, sentence: t("inbox.calledOff", { date: formatDate(lastDay(paket.answer_due ?? "")) }) }),
+          callOff.mutate(packageId, {
+            onSuccess: (pkg) => onDone({ packageId, sentence: t("inbox.calledOff", { date: formatDate(lastDay(pkg.answer_due ?? "")) }) }),
             onError,
           })
         }
@@ -156,11 +156,11 @@ export function Inbox() {
           <Yes />
           <span>
             {done.sentence}
-            {done.paketId ? (
+            {done.packageId ? (
               <>
                 {" "}
-                <Link to="/desk/pakete/$id" params={{ id: done.paketId }}>
-                  {t("inbox.seePaket")}
+                <Link to="/desk/pakete/$id" params={{ id: done.packageId }}>
+                  {t("inbox.seePackage")}
                 </Link>
               </>
             ) : null}

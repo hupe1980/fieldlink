@@ -232,13 +232,48 @@ pub struct Me {
     pub clock: Clock,
     /// Whether the service runs in development mode.
     pub development: bool,
+    /// The person the operator's sign-in proxy names, for a coordinator when the
+    /// operator header is configured.
+    #[schema(required = true)]
+    pub operator: Option<Operator>,
 }
 
-/// The answer of a probe.
+/// A person named by the operator's sign-in proxy.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct Health {
-    /// `ok`.
-    pub status: String,
+pub struct Operator {
+    /// The identity provider's id.
+    pub id: String,
+    /// The display name; the id when the proxy sends none.
+    pub name: String,
+}
+
+/// Who did something.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ByKind {
+    /// The Auftraggeber's coordinator in the Desk.
+    Coordinator,
+    /// The Auftraggeber's system, through the API.
+    System,
+    /// A firm: its office, its Monteur or its offer page.
+    Firm,
+    /// fieldlink itself: a deadline, a seal.
+    Pass,
+}
+
+/// Who did something, as the history shows it.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct By {
+    /// The kind of actor.
+    pub kind: ByKind,
+    /// The coordinator's name, or the firm's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub name: Option<String>,
+    /// The firm's id, for `firm`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub firm: Option<String>,
 }
 
 // ── The job document ─────────────────────────────────────────────────────────
@@ -523,10 +558,10 @@ pub struct ArrivalView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub summary: Option<ArrivalSummary>,
-    /// The Pakete of the import as they are now, once committed.
+    /// The packages of the import as they are now, once committed.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
-    pub packages: Option<Vec<Paket>>,
+    pub packages: Option<Vec<Package>>,
 }
 
 /// A mapping to confirm.
@@ -673,10 +708,10 @@ pub struct ArrivalResult {
     /// The postcodes of ready or created jobs no framework covers.
     #[serde(default)]
     pub uncovered: Vec<UncoveredPostcode>,
-    /// The Pakete a commit proposed.
+    /// The packages a commit proposed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
-    pub packages: Option<Vec<Paket>>,
+    pub packages: Option<Vec<Package>>,
 }
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────
@@ -687,9 +722,9 @@ pub struct ArrivalResult {
 pub enum JobState {
     /// Arrived and stored.
     Created,
-    /// Its Paket is called off.
+    /// Its package is called off.
     Offered,
-    /// A firm has taken its Paket.
+    /// A firm has taken its package.
     Placed,
     /// The firm cannot take it, or did not answer in time.
     Unplaced,
@@ -747,9 +782,9 @@ pub struct JobListItem {
     /// The firm's name.
     #[schema(required = true)]
     pub firm_name: Option<String>,
-    /// The job's Paket.
+    /// The job's package.
     #[schema(required = true)]
-    pub paket_id: Option<Uuid>,
+    pub package_id: Option<Uuid>,
     /// Whether a framework covers the job.
     pub covered: bool,
     /// Whether a visit is open.
@@ -757,7 +792,7 @@ pub struct JobListItem {
     /// How many visits ended with an outcome instead of the work.
     pub failed_visits: u32,
     /// When an `erasure@1` took the household's data: name and address are then
-    /// empty, and the Akte and the result documents answer `erased`.
+    /// empty, and the record and the result documents answer `erased`.
     #[schema(required = true)]
     pub erased_at: Option<String>,
     /// The acceptance date of the current notice while the job is submitted.
@@ -791,8 +826,8 @@ pub struct JobQuery {
     /// Only jobs in this state.
     #[param(value_type = Option<JobState>)]
     pub state: Option<String>,
-    /// Only jobs of this Paket.
-    pub paket: Option<Uuid>,
+    /// Only jobs of this package.
+    pub package: Option<Uuid>,
     /// `true`: only jobs a framework covers; `false`: only those none covers.
     pub covered: Option<bool>,
     /// `true`: only jobs a person is asked to look at.
@@ -872,6 +907,8 @@ pub struct HistoryEntry {
     /// else, since no event carries a person's words.
     #[schema(required = true)]
     pub reason: Option<String>,
+    /// Who did it.
+    pub by: By,
 }
 
 /// A job with its document and history.
@@ -1058,9 +1095,9 @@ pub struct Why {
     pub eligibility: Option<Eligibility>,
 }
 
-// ── Pakete ───────────────────────────────────────────────────────────────────
+// ── packages ───────────────────────────────────────────────────────────────────
 
-/// How many jobs of a Paket lie in one street.
+/// How many jobs of a package lie in one street.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Street {
     /// The postcode.
@@ -1082,7 +1119,7 @@ pub struct PriceLine {
     pub amount: String,
 }
 
-/// Why a Paket is unplaced.
+/// Why a package is unplaced.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Reason {
     /// `no-capacity`, `outside-area`, `price`, `other`, `no-answer` or `mail-not-sent`.
@@ -1091,10 +1128,10 @@ pub struct Reason {
     pub label: String,
 }
 
-/// A Paket's state.
+/// A package's state.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
-pub enum PaketState {
+pub enum PackageState {
     /// Formed from an arrival, not yet called off.
     Proposed,
     /// Called off, waiting for the answer.
@@ -1107,11 +1144,11 @@ pub enum PaketState {
 
 /// Jobs of one arrival, one firm and one job type.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct Paket {
-    /// The Paket.
+pub struct Package {
+    /// The package.
     pub id: Uuid,
     /// The state.
-    #[schema(value_type = PaketState)]
+    #[schema(value_type = PackageState)]
     pub state: String,
     /// The German label of the state.
     pub state_label: String,
@@ -1123,7 +1160,7 @@ pub struct Paket {
     pub job_type: String,
     /// The job type's German name.
     pub job_type_name: String,
-    /// The number of jobs that are not cancelled. A Paket without any is not listed.
+    /// The number of jobs that are not cancelled. A package without any is not listed.
     pub count: usize,
     /// The postcodes, each once, in order.
     pub postcodes: Vec<String>,
@@ -1159,11 +1196,11 @@ pub struct Paket {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub note: Option<String>,
-    /// What happened to the Paket, oldest first; only when one Paket is read.
+    /// What happened to the package, oldest first; only when one package is read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
-    pub history: Option<Vec<PaketHistoryEntry>>,
-    /// „Darf die Firma?" on the last due day; only when one Paket is read.
+    pub history: Option<Vec<PackageHistoryEntry>>,
+    /// „Darf die Firma?" on the last due day; only when one package is read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub eligibility: Option<Eligibility>,
@@ -1173,13 +1210,13 @@ pub struct Paket {
     pub framework_version: String,
 }
 
-/// One step of a Paket's life.
+/// One step of a package's life.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct PaketHistoryEntry {
+pub struct PackageHistoryEntry {
     /// When, RFC 3339.
     pub at: String,
-    /// The state the Paket came into.
-    #[schema(value_type = PaketState)]
+    /// The state the package came into.
+    #[schema(value_type = PackageState)]
     pub state: String,
     /// What brought it there: `proposed`, `called-off`, `taken`, `declined`, `no-answer` or
     /// `mail-not-sent`.
@@ -1188,20 +1225,20 @@ pub struct PaketHistoryEntry {
     pub label: String,
 }
 
-/// Pakete.
+/// packages.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct PaketList {
-    /// The Pakete, newest first.
-    pub items: Vec<Paket>,
+pub struct PackageList {
+    /// The packages, newest first.
+    pub items: Vec<Package>,
 }
 
-/// Which Pakete to list.
+/// Which packages to list.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 #[serde(deny_unknown_fields)]
-pub struct PaketQuery {
-    /// Only Pakete in this state.
-    #[param(value_type = Option<PaketState>)]
+pub struct PackageQuery {
+    /// Only packages in this state.
+    #[param(value_type = Option<PackageState>)]
     pub state: Option<String>,
 }
 
@@ -1221,7 +1258,7 @@ pub struct InboxAction {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum InboxActionKind {
-    /// Call the Paket off again.
+    /// Call the package off again.
     CallOff,
     /// Show the jobs.
     ShowJobs,
@@ -1239,8 +1276,8 @@ pub enum InboxActionKind {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum InboxKind {
-    /// A Paket no firm has.
-    PaketUnplaced,
+    /// A package no firm has.
+    PackageUnplaced,
     /// Jobs in a postcode no framework covers.
     JobsUncovered,
     /// A photo that was kept with a reason although it is not sharp.
@@ -1273,10 +1310,10 @@ pub struct InboxItem {
     pub reason: String,
     /// Since when, RFC 3339.
     pub since: String,
-    /// The Paket, for `paket-unplaced`.
+    /// The package, for `package-unplaced`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
-    pub paket_id: Option<Uuid>,
+    pub package_id: Option<Uuid>,
     /// The postcodes, for `jobs-uncovered`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
@@ -1308,7 +1345,7 @@ pub struct InboxItem {
 /// What needs a person.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct Inbox {
-    /// Unplaced Pakete, uncovered jobs by postcode, then flags, paused subscriptions
+    /// Unplaced packages, uncovered jobs by postcode, then flags, paused subscriptions
     /// and links that were not sent.
     pub items: Vec<InboxItem>,
 }
@@ -1348,7 +1385,7 @@ fn event_example() -> Value {
         "data": {
             "job_id": "01938f2e-0000-7000-8000-000000000001", "client_reference": "PM-4711",
             "firm": "elektro-meier",
-            "firm_name": "Elektro Meier GmbH", "paket_id": "01938f2e-0000-7000-8000-000000000002"
+            "firm_name": "Elektro Meier GmbH", "package_id": "01938f2e-0000-7000-8000-000000000002"
         }
     })
 }
@@ -1369,7 +1406,8 @@ pub struct Event {
     pub kind: String,
     /// When, RFC 3339 in UTC, from the service's clock.
     pub time: String,
-    /// The client's reference for a job event, the Paket's id for a Paket event.
+    /// The aggregate: the client's reference for a job event, else the package's,
+    /// statement's, subscription's or erasure's id.
     pub subject: String,
     /// `application/json`.
     pub datacontenttype: String,
@@ -1386,15 +1424,26 @@ pub struct Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub datacategory: Option<String>,
-    /// For a job event: its position among the job's events, from `1` without a
-    /// gap, as the CloudEvents `sequence` extension writes it, a string.
+    /// For a job event: its position among the job's events, from `1` without a gap,
+    /// zero-padded to ten digits so that it sorts as a string (`0000000001`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub sequence: Option<String>,
-    /// For a job event: the client's reference, so a broker keeps a job's events in order.
+    /// The subject, so a broker keeps an aggregate's events in order.
+    pub partitionkey: String,
+    /// One id per command: the events one request caused share it.
+    pub correlationid: Uuid,
+    /// The `id` of the received event that caused this one, such as an erasure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
-    pub partitionkey: Option<String>,
+    pub causationid: Option<String>,
+    /// Who acted (CloudEvents Auth Context): `user`, `app_user`, `service_account` or `system`.
+    pub authtype: String,
+    /// `operator:<id>`, `firm:<id>`, a machine's `sub` or `token:<16 hex>`; absent for `system`.
+    /// A firm's work names the firm, never the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub authid: Option<String>,
     /// The data of the type. It never holds an address, a customer's name or a serial.
     #[schema(value_type = EventData)]
     pub data: Value,
@@ -1419,15 +1468,15 @@ pub struct EventQuery {
     pub after: Option<i64>,
     /// Entries per page: 100 unless stated, at most 500.
     pub limit: Option<i64>,
-    /// Only the events of this subject, matched exactly: a job's or a Paket's id.
+    /// Only the events of this subject, matched exactly: a job's or a package's id.
     pub subject: Option<String>,
 }
 
 // ── The offer ────────────────────────────────────────────────────────────────
 
-/// What a firm may know of a Paket before it takes it.
+/// What a firm may know of a package before it takes it.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct PaketPublic {
+pub struct PackagePublic {
     /// The job type's German name.
     pub job_type_name: String,
     /// The number of jobs.
@@ -1447,7 +1496,7 @@ pub struct PaketPublic {
     pub payment_term: String,
 }
 
-/// A job of a Paket the firm has taken.
+/// A job of a package the firm has taken.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct OfferJob {
     /// The client’s reference on the placed job.
@@ -1507,8 +1556,8 @@ pub struct Offer {
     pub state: String,
     /// Who offers.
     pub auftraggeber: OfferAuftraggeber,
-    /// The Paket, without anything that identifies a customer.
-    pub paket: PaketPublic,
+    /// The package, without anything that identifies a customer.
+    pub package: PackagePublic,
     /// When the answer deadline ends, RFC 3339: the end of the last day to answer in
     /// Europe/Berlin, itself no longer in time.
     pub answer_due: String,
@@ -1524,14 +1573,14 @@ pub struct Offer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub note: Option<String>,
-    /// The jobs by postcode, street and house number; only once the Paket is taken, and
+    /// The jobs by postcode, street and house number; only once the package is taken, and
     /// no longer than 14 days after its last due day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub jobs: Option<Vec<OfferJob>>,
 }
 
-/// Why a firm does not take a Paket.
+/// Why a firm does not take a package.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum DeclineCode {
@@ -1545,7 +1594,7 @@ pub enum DeclineCode {
     Other,
 }
 
-/// That a firm cannot take a Paket.
+/// That a firm cannot take a package.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeclineRequest {
@@ -1911,7 +1960,7 @@ pub struct ChoiceView {
     pub label: String,
 }
 
-/// The kind of a capture that Einsatz records.
+/// The kind of a capture that the field app records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum RecordedKind {
@@ -1996,9 +2045,14 @@ pub struct VisitView {
     /// The outcome's reason.
     #[schema(required = true)]
     pub reason: Option<Label>,
-    /// Who is responsible for a failed visit.
+    /// Who is responsible for a failed visit: as resolved, else as the outcome says.
     #[schema(required = true)]
     pub responsible: Option<Label>,
+    /// The customer's dispute of a failed visit.
+    #[schema(required = true)]
+    pub dispute: Option<VisitDispute>,
+    /// Whether a statement line holds the failed visit: a dispute is then refused.
+    pub on_statement: bool,
     /// What the Monteur wrote to the outcome.
     #[schema(required = true)]
     pub note: Option<String>,
@@ -2033,7 +2087,7 @@ pub struct SubscriptionInput {
     /// host or one the configuration lists.
     pub url: String,
     /// 1 to 10 event types or patterns: a stored type, `de.fieldlink.job.*`,
-    /// `de.fieldlink.paket.*`, `de.fieldlink.visit.*` or `de.fieldlink.*`.
+    /// `de.fieldlink.package.*`, `de.fieldlink.visit.*` or `de.fieldlink.*`.
     pub patterns: Vec<String>,
 }
 
@@ -2590,6 +2644,36 @@ pub struct AgreedInput {
     /// Its end, `HH:MM`, after the start.
     #[serde(default)]
     pub until: Option<String>,
+    /// A half of the day instead of a window.
+    #[serde(default)]
+    pub half_day: Option<HalfDay>,
+}
+
+/// A half of the day in Europe/Berlin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HalfDay {
+    /// Before noon.
+    Morning,
+    /// After noon.
+    Afternoon,
+}
+
+impl HalfDay {
+    /// The wire value.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Morning => "morning",
+            Self::Afternoon => "afternoon",
+        }
+    }
+
+    /// The half of this wire value.
+    pub fn parse(text: &str) -> Option<Self> {
+        [Self::Morning, Self::Afternoon]
+            .into_iter()
+            .find(|half| half.as_str() == text)
+    }
 }
 
 /// The day a firm agreed with the customer.
@@ -2603,6 +2687,9 @@ pub struct AgreedAppointment {
     /// The window's end, `HH:MM`.
     #[schema(required = true)]
     pub until: Option<String>,
+    /// The half of the day, where no window was agreed.
+    #[schema(required = true)]
+    pub half_day: Option<HalfDay>,
 }
 
 /// What an assignment did.
@@ -2635,11 +2722,11 @@ pub struct UnassignResult {
     pub abandoned: u32,
 }
 
-// ── Einsatz ──────────────────────────────────────────────────────────────────
+// ── the field app ──────────────────────────────────────────────────────────────────
 
 /// A day with its open jobs.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct EinsatzDayCount {
+pub struct FieldDayCount {
     /// The day, `YYYY-MM-DD`.
     pub day: String,
     /// The open jobs assigned for it.
@@ -2698,9 +2785,9 @@ pub struct KeepReasonDef {
     pub needs_note: bool,
 }
 
-/// The limits Einsatz holds a photo to before it sends it.
+/// The limits the field app holds a photo to before it sends it.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct EinsatzLimits {
+pub struct FieldLimits {
     /// Most bytes of a photo.
     pub photo_bytes: u32,
     /// Most pixels of a side.
@@ -2713,9 +2800,9 @@ pub struct EinsatzLimits {
     pub dark_below: u32,
 }
 
-/// What Einsatz opens with.
+/// What the field app opens with.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct EinsatzHome {
+pub struct FieldHome {
     /// The Monteur.
     pub person: NameOnly,
     /// His firm.
@@ -2731,19 +2818,19 @@ pub struct EinsatzHome {
     /// Today in Europe/Berlin, `YYYY-MM-DD`.
     pub today: String,
     /// The days with open assigned jobs, ascending.
-    pub days: Vec<EinsatzDayCount>,
+    pub days: Vec<FieldDayCount>,
     /// How a visit can end without the work.
     pub outcomes: Vec<OutcomeDef>,
     /// Why a photo that is not sharp can be kept.
     pub keep_reasons: Vec<KeepReasonDef>,
     /// The limits of a photo.
-    pub limits: EinsatzLimits,
+    pub limits: FieldLimits,
 }
 
-/// A job's state as Einsatz shows it.
+/// A job's state as the field app shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
-pub enum EinsatzJobState {
+pub enum FieldJobState {
     /// Assigned and not begun.
     Open,
     /// His visit is open.
@@ -2763,9 +2850,9 @@ pub struct OpenVisit {
     pub started_at: String,
 }
 
-/// A job as Einsatz lists it.
+/// A job as the field app lists it.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct EinsatzJob {
+pub struct FieldJob {
     /// The job.
     pub id: Uuid,
     /// The job type.
@@ -2786,7 +2873,7 @@ pub struct EinsatzJob {
     /// The day it is assigned for, `YYYY-MM-DD`.
     pub day: String,
     /// The state.
-    pub state: EinsatzJobState,
+    pub state: FieldJobState,
     /// The German label of the state; for a failed visit the outcome's label.
     pub state_label: String,
     /// How many visits ended with an outcome.
@@ -2808,7 +2895,7 @@ pub struct EinsatzJob {
 
 /// A building with its jobs.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct EinsatzBuilding {
+pub struct FieldBuilding {
     /// The street.
     #[schema(required = true)]
     pub street: Option<String>,
@@ -2825,7 +2912,7 @@ pub struct EinsatzBuilding {
     #[schema(required = true)]
     pub town: Option<String>,
     /// The jobs of the building.
-    pub jobs: Vec<EinsatzJob>,
+    pub jobs: Vec<FieldJob>,
     /// The approved location label of a site-reference job.
     #[schema(required = true)]
     pub location_label: Option<String>,
@@ -2833,26 +2920,26 @@ pub struct EinsatzBuilding {
 
 /// A Monteur's day.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct EinsatzDay {
+pub struct FieldDay {
     /// The day, `YYYY-MM-DD`.
     pub day: String,
     /// His jobs assigned for the day and still open, and those he ended on it, by
     /// street and house number.
-    pub buildings: Vec<EinsatzBuilding>,
+    pub buildings: Vec<FieldBuilding>,
 }
 
 /// Which day to show.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 #[serde(deny_unknown_fields)]
-pub struct EinsatzDayQuery {
+pub struct FieldDayQuery {
     /// The day, `YYYY-MM-DD`; today in Europe/Berlin unless stated.
     pub day: Option<String>,
 }
 
 /// The serial of an open assigned job.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct EinsatzSerial {
+pub struct FieldSerial {
     /// The job.
     pub job_id: Uuid,
     /// The device's serial.
@@ -2863,9 +2950,9 @@ pub struct EinsatzSerial {
 
 /// The serials a scan is matched against.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct EinsatzSerialList {
+pub struct FieldSerialList {
     /// The serials of his open assigned jobs that have one.
-    pub items: Vec<EinsatzSerial>,
+    pub items: Vec<FieldSerial>,
 }
 
 /// A fact of the job a scan is compared with.
@@ -3034,12 +3121,12 @@ pub struct Photo {
     pub created_at: String,
 }
 
-/// A job as Einsatz works on it.
+/// A job as the field app works on it.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct EinsatzJobDetail {
+pub struct FieldJobDetail {
     /// What the day shows.
     #[serde(flatten)]
-    pub job: EinsatzJob,
+    pub job: FieldJob,
     /// The street.
     #[schema(required = true)]
     pub street: Option<String>,
@@ -3198,6 +3285,76 @@ pub enum OutcomeCode {
     Aborted,
 }
 
+/// Whose side a failed visit fell on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum PartyCode {
+    /// The customer at the site.
+    Customer,
+    /// The firm.
+    Firm,
+    /// The Auftraggeber.
+    Client,
+    /// Nobody.
+    Nobody,
+}
+
+impl From<PartyCode> for fieldlink_core::Party {
+    fn from(code: PartyCode) -> Self {
+        match code {
+            PartyCode::Customer => Self::Customer,
+            PartyCode::Firm => Self::Firm,
+            PartyCode::Client => Self::Client,
+            PartyCode::Nobody => Self::Nobody,
+        }
+    }
+}
+
+/// A dispute of a failed visit.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DisputeInput {
+    /// What the customer says, at most 500 characters; refused on an erased job.
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// The resolution of a dispute.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResolutionInput {
+    /// Whose side the visit fell on, after all.
+    pub responsible: PartyCode,
+}
+
+/// Whether a dispute is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DisputeState {
+    /// Nothing is settled for the visit until it is resolved.
+    Open,
+    /// Resolved: settlement follows `responsible`.
+    Resolved,
+}
+
+/// The dispute of a failed visit.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct VisitDispute {
+    /// Open or resolved.
+    pub state: DisputeState,
+    /// When it was opened, RFC 3339.
+    pub opened_at: String,
+    /// What the customer says; never shown to a firm, gone once the household's data is erased.
+    #[schema(required = true)]
+    pub note: Option<String>,
+    /// When it was resolved, RFC 3339.
+    #[schema(required = true)]
+    pub resolved_at: Option<String>,
+    /// Whose side it fell on, as resolved.
+    #[schema(required = true)]
+    pub responsible: Option<Label>,
+}
+
 /// How a visit ends without the work.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -3247,7 +3404,7 @@ pub struct VisitEnded {
     /// The visit.
     pub visit: Visit,
     /// The job.
-    pub job: EinsatzJob,
+    pub job: FieldJob,
     /// What was sent.
     pub summary: VisitSummary,
 }
@@ -3256,10 +3413,10 @@ pub struct VisitEnded {
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct VisitAbandoned {
     /// The job, open again.
-    pub job: EinsatzJob,
+    pub job: FieldJob,
 }
 
-// ── Acceptance, money and the Akte ───────────────────────────────────────────
+// ── Acceptance, money and the record ───────────────────────────────────────────
 
 /// An amount in euro cents and as German text.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -3809,7 +3966,7 @@ pub enum AnswerState {
     Open,
 }
 
-/// One of the Akte's three answers.
+/// One of the record's three answers.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Answer {
     /// The state.
@@ -3823,7 +3980,7 @@ pub struct Answer {
 
 /// The three answers.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct AkteAnswers {
+pub struct RecordAnswers {
     /// „Durfte er?"; never open.
     pub allowed: Answer,
     /// „Erledigt?"
@@ -3832,9 +3989,9 @@ pub struct AkteAnswers {
     pub owed: Answer,
 }
 
-/// The job an Akte is about.
+/// The job a record is about.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct AkteJob {
+pub struct RecordJob {
     /// The job.
     pub id: Uuid,
     /// The client's reference.
@@ -3856,7 +4013,7 @@ pub struct AkteJob {
 /// Whose Nachweis.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "kebab-case")]
-pub enum AkteSubject {
+pub enum RecordSubject {
     /// The firm.
     Firm,
     /// The person.
@@ -3865,9 +4022,9 @@ pub enum AkteSubject {
 
 /// A Nachweis record the decision at submission was held against.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct AkteNachweis {
+pub struct RecordNachweis {
     /// Whose it is.
-    pub subject: AkteSubject,
+    pub subject: RecordSubject,
     /// The Nachweis kind.
     pub kind: String,
     /// Its German label.
@@ -3890,7 +4047,7 @@ pub struct AkteNachweis {
 
 /// A visit under „Durfte er?".
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct AkteAllowedVisit {
+pub struct RecordAllowedVisit {
     /// The visit.
     pub visit_id: Uuid,
     /// Which visit, from 1.
@@ -3902,19 +4059,19 @@ pub struct AkteAllowedVisit {
     /// The decision for firm and person, as made when the visit closed.
     pub eligibility: VisitEligibility,
     /// The records it was held against.
-    pub nachweise: Vec<AkteNachweis>,
+    pub nachweise: Vec<RecordNachweis>,
 }
 
 /// „Durfte er?"'s evidence.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct AkteAllowed {
+pub struct RecordAllowed {
     /// The submitted and failed visits.
-    pub visits: Vec<AkteAllowedVisit>,
+    pub visits: Vec<RecordAllowedVisit>,
 }
 
 /// „Erledigt?"'s evidence.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct AkteDone {
+pub struct RecordDone {
     /// The visits.
     pub visits: Vec<VisitView>,
     /// The notices.
@@ -3930,9 +4087,9 @@ pub struct AkteDone {
     pub marks: Vec<Mark>,
 }
 
-/// The statement of an Akte's accepted line.
+/// The statement of a record's accepted line.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct AkteStatement {
+pub struct RecordStatement {
     /// The statement.
     pub id: String,
     /// Its week.
@@ -3957,17 +4114,17 @@ pub struct AkteStatement {
 
 /// „Was ist geschuldet?"'s evidence.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct AkteOwed {
+pub struct RecordOwed {
     /// The lines.
     pub lines: Vec<MoneyLine>,
     /// The statement of the accepted line.
     #[schema(required = true)]
-    pub statement: Option<AkteStatement>,
+    pub statement: Option<RecordStatement>,
 }
 
 /// The deployment's signing key.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct AkteKey {
+pub struct RecordKey {
     /// The fingerprint.
     pub kid: String,
     /// The fingerprint in groups of four.
@@ -3978,23 +4135,23 @@ pub struct AkteKey {
 
 /// A job's three answers with their evidence.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct Akte {
+pub struct JobRecord {
     /// The job.
-    pub job: AkteJob,
+    pub job: RecordJob,
     /// The instant it states, RFC 3339.
     pub as_of: String,
     /// Whether the development key signs for this deployment.
     pub development: bool,
     /// The three answers.
-    pub answers: AkteAnswers,
+    pub answers: RecordAnswers,
     /// „Durfte er?"
-    pub allowed: AkteAllowed,
+    pub allowed: RecordAllowed,
     /// „Erledigt?"
-    pub done: AkteDone,
+    pub done: RecordDone,
     /// „Was ist geschuldet?"
-    pub owed: AkteOwed,
+    pub owed: RecordOwed,
     /// The key.
-    pub key: AkteKey,
+    pub key: RecordKey,
 }
 
 /// The signature algorithm.
@@ -4033,7 +4190,7 @@ pub struct KeysDocument {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "kebab-case")]
 pub enum PlayUntil {
-    /// The Paket is taken.
+    /// The package is taken.
     Taken,
     /// The job is submitted.
     Submitted,
@@ -4078,7 +4235,7 @@ pub struct PlayReport {
     /// Its statement.
     #[schema(required = true)]
     pub statement_id: Option<String>,
-    /// The address of its Akte.
+    /// The address of its record.
     #[schema(required = true)]
     pub record_href: Option<String>,
     /// The state reached.

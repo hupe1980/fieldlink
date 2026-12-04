@@ -1,0 +1,14 @@
+jobs:
+  build:
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: ./.github/actions/local
+      - uses: docker://alpine:3.20
+      # - uses: actions/cache@v4
+      - uses: dtolnay/rust-toolchain@master # 1.94
+      - uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" # v4.6.2
+      - name: pinned
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+  reuse:
+    uses: org/repo/.github/workflows/x.yml@main

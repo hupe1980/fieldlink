@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.package.taken.json",
+  "title": "A Paket was taken",
+  "description": "The firm took the Paket from its link; its jobs are placed. `subject` is the Paket's id.",
+  "type": "object",
+  "properties": {
+    "package_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The Paket."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm's id."
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number of jobs of the Paket that are not cancelled."
+    }
+  },
+  "required": [
+    "package_id",
+    "firm",
+    "count"
+  ],
+  "additionalProperties": false
+}

@@ -31,7 +31,7 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
     };
     let logs = capture_logs();
     let mut bodies = String::new();
-    let (paket, key) = ctx.called_off_sample().await;
+    let (package, key) = ctx.called_off_sample().await;
     // Refusals of several kinds, with personal values in the requests.
     let mut bad = document("PM-X");
     bad["site"]["postcode"] = json!("4814");
@@ -72,7 +72,7 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
         .await,
         ctx.request(
             "POST",
-            &format!("/api/v1/packages/{paket}/call-off"),
+            &format!("/api/v1/packages/{package}/call-off"),
             &[bearer(COORDINATOR)],
             Some(json!({})),
         )
@@ -198,7 +198,7 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
     }
     bodies.push_str(&delivery_log);
 
-    // The Akte's road: a refused objection, an objection, the rework accepted, a line
+    // The record's road: a refused objection, an objection, the rework accepted, a line
     // objection and its answer, a refused statement computation and a failed export.
     let decide = format!("/api/v1/jobs/{job}/acceptance");
     let refused_objection = ctx
@@ -292,12 +292,12 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
         .await
         .unwrap();
     assert_eq!(refused, 0);
-    let akte_text = ctx
+    let record_text = ctx
         .get(&format!("/api/v1/jobs/{job}/record"))
         .await
         .to_string();
     assert!(
-        akte_text.contains("Ypsilanti"),
+        record_text.contains("Ypsilanti"),
         "the Akte names the objection's note"
     );
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { Checkbox } from "react-aria-components";
+import { Checkbox, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import { call, type Schemas } from "../../api/lite";
 import { ApiProblem } from "../../api/problem";
 import { useT, type T } from "../../i18n";
@@ -41,9 +41,15 @@ function sharedAgreedDay(targets: readonly FirmJob[]): string | null {
   return days.size === 1 && only ? only : null;
 }
 
-/** Both times or neither, the end after the start; `HH:MM` compares as text. */
-export function windowFits(from: string, until: string): boolean {
-  return (!from && !until) || (Boolean(from) && Boolean(until) && from < until);
+/** How precisely the day was agreed: the whole day, a half, or a window. */
+type Slot = "day" | "morning" | "afternoon" | "time";
+const SLOTS: readonly Slot[] = ["day", "morning", "afternoon", "time"];
+
+/** The agreement to send, or `null` for a window without both times or with the end not after the start; `HH:MM` compares as text. */
+export function agreedInput(slot: Slot, from: string, until: string): Schemas["AgreedInput"] | null {
+  if (slot === "day") return {};
+  if (slot === "time") return from && until && from < until ? { from, until } : null;
+  return { half_day: slot };
 }
 
 /** Every sentence of a refused assignment, each once. Nothing was assigned. */
@@ -76,10 +82,12 @@ function AssignForm({ targets, street, onClose, onDone }: Omit<Props, "isOpen">)
   const [person, setPerson] = useState("");
   const [day, setDay] = useState(() => sharedAgreedDay(targets) ?? nextWorkingDay(home.clock.now));
   const [agreed, setAgreed] = useState(false);
+  const [slot, setSlot] = useState<Slot>("day");
   const [from, setFrom] = useState("");
   const [until, setUntil] = useState("");
   const [tried, setTried] = useState(false);
-  const windowOk = !agreed || windowFits(from, until);
+  const chosen = agreedInput(slot, from, until);
+  const windowOk = !agreed || chosen !== null;
   const linked = (people.data?.items ?? []).filter((candidate) => candidate.link.state === "active");
   const name = linked.find((candidate) => candidate.person === person)?.name ?? "";
   const type = targets[0]?.job_type_name ?? "";
@@ -88,7 +96,7 @@ function AssignForm({ targets, street, onClose, onDone }: Omit<Props, "isOpen">)
     mutationFn: () =>
       call(
         firmApi.POST("/api/v1/firm/assignments", {
-          body: { person, day, jobs: street ? null : targets.map((job) => job.id), street, agreed: agreed ? { from: from || null, until: until || null } : null },
+          body: { person, day, jobs: street ? null : targets.map((job) => job.id), street, agreed: agreed ? chosen : null },
         }),
       ),
     onSuccess: async (done) => {
@@ -179,10 +187,32 @@ function AssignForm({ targets, street, onClose, onDone }: Omit<Props, "isOpen">)
       </Checkbox>
       {agreed ? (
         <div className="stack gap-2">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t("firm.assign.windowFrom")} type="time" value={from} onChange={setFrom} error={tried && !windowOk ? t("firm.assign.windowWrong") : undefined} />
-            <Field label={t("firm.assign.windowUntil")} type="time" value={until} onChange={setUntil} />
-          </div>
+          <span className="field-label" id="assign-slot">
+            {t("firm.assign.slot")}
+          </span>
+          <ToggleButtonGroup
+            aria-labelledby="assign-slot"
+            className="chips"
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={[slot]}
+            onSelectionChange={(keys) => {
+              setSlot(SLOTS.find((candidate) => keys.has(candidate)) ?? "day");
+              assign.reset();
+            }}
+          >
+            {SLOTS.map((candidate) => (
+              <ToggleButton key={candidate} id={candidate} className="chip">
+                {t(`firm.assign.slots.${candidate}`)}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+          {slot === "time" ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t("firm.assign.windowFrom")} type="time" value={from} onChange={setFrom} error={tried && !windowOk ? t("firm.assign.windowWrong") : undefined} />
+              <Field label={t("firm.assign.windowUntil")} type="time" value={until} onChange={setUntil} />
+            </div>
+          ) : null}
           <p className="field-hint m-0">{t("firm.assign.agreedHint")}</p>
         </div>
       ) : null}

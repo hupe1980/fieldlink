@@ -3,6 +3,7 @@ import type { Schemas } from "../../api/lite";
 import { useT } from "../../i18n";
 import { formatDate, formatDateTime } from "../../i18n/format";
 import { Photo } from "../../ui/Photo";
+import { Status } from "../../ui/Status";
 import { firmPhotoQuery } from "../queries";
 
 type Visit = Schemas["VisitView"];
@@ -26,6 +27,13 @@ export function VisitBlock({ job, visit }: { job: string; visit: Visit }) {
           {visit.reason ? t("firm.job.outcome", { outcome: visit.outcome.label, reason: visit.reason.label }) : t("firm.job.outcomePlain", { outcome: visit.outcome.label })}
           {visit.responsible ? ` ${t("firm.job.responsible", { party: visit.responsible.label })}` : null}
         </p>
+      ) : null}
+      {visit.dispute?.state === "open" ? (
+        <p>
+          <Status kind="mark">{t("firm.job.disputed")}</Status>
+        </p>
+      ) : visit.dispute?.resolved_at ? (
+        <p className="soft">{t("firm.job.resolved", { date: formatDate(visit.dispute.resolved_at) })}</p>
       ) : null}
       {visit.note ? <p>{t("firm.job.note", { note: visit.note })}</p> : null}
       {visit.outcome_photo ? (

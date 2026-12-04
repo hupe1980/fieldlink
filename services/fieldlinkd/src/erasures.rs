@@ -8,7 +8,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use fieldlink_core::{HistoryCause, JobState, explain};
 use fieldlink_service::auth::{CoordinatorOrSystem, Credential};
-use fieldlink_service::events::{self, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent, catalog};
 use fieldlink_service::{Fault, Problem, ProblemCode, blobs, tx};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -27,7 +27,8 @@ pub const BODY_LIMIT: usize = 64 * 1024;
 pub const MAX_REFERENCES: usize = 100;
 /// The confirming system, as the Confirmation names it.
 const CONSUMER: &str = "fieldlink";
-/// A Gutschrift is a self-billed invoice and an accounting voucher.
+/// A statement backs the Auftraggeber's Gutschrift, a self-billed invoice: both are
+/// accounting vouchers.
 const VOUCHER_BASIS: &str = "Art. 17(3)(b) GDPR with § 147 Abs. 1 Nr. 4 AO, § 14b UStG";
 /// Years a voucher is kept after the end of the year it was made in
 /// (§ 147 Abs. 3, 4 AO; `common/retention.md` of the stack).
@@ -98,6 +99,9 @@ struct Erasure {
     source: String,
     subject: Value,
     references: Vec<Reference>,
+    /// When the person was erased: a reference that outlives the person (a device,
+    /// an asset) names only the jobs that arrived up to it.
+    erased_at: OffsetDateTime,
     basis: String,
     /// The digest of `data`: a repetition must carry the same.
     digest: String,
@@ -108,7 +112,7 @@ struct Erasure {
     post, path = "/api/v1/erasures", operation_id = "erasure_receive", tag = "erasures",
     request_body(content = api::ErasureEvent, content_type = "application/cloudevents+json", description = "The CloudEvent, structured mode, at most 64 KiB, with `dataschema` `urn:open-utility-stack:erasure:1`."),
     responses(
-        (status = 200, description = "The Confirmation: `none-held`, `anonymised`, or `retained` with the Gutschriften kept. The same `source` and `id` again answers the same. `invalid-input` for an event the profile refuses; `limit` beyond 64 KiB or 100 references; `conflict` for a used `source` and `id` with another body or from another caller.", body = api::ErasureConfirmation),
+        (status = 200, description = "The Confirmation: `none-held`, `anonymised`, or `retained` with the statements kept. The same `source` and `id` again answers the same. `invalid-input` for an event the profile refuses; `limit` beyond 64 KiB or 100 references; `conflict` for a used `source` and `id` with another body or from another caller.", body = api::ErasureConfirmation),
         (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
     ),
     security(("bearer" = []))
@@ -117,6 +121,7 @@ pub async fn receive(
     State(state): State<AppState>,
     _: CoordinatorOrSystem,
     Credential(credential): Credential,
+    by: Command,
     body: Bytes,
 ) -> ApiResult<Json<Value>> {
     if body.len() > BODY_LIMIT {
@@ -146,15 +151,13 @@ pub async fn receive(
         let same = seen.try_get::<String, _>("credential")? == credential
             && seen.try_get::<String, _>("body_digest")? == erasure.digest;
         if !same {
-            return Err(Problem::new(
-                ProblemCode::Conflict,
-                explain::erasure_conflict(),
-            ));
+            return Err(Problem::new(ProblemCode::Conflict, message::conflict()));
         }
         return Ok(Json(seen.try_get("confirmation")?));
     }
     let now = state.clock.now();
-    let (jobs, removed) = erase(&mut tx, &state, now, &erasure).await?;
+    let by = by.caused_by(&erasure.event_id);
+    let (jobs, removed) = erase(&mut tx, &state, now, &erasure, &by).await?;
     let confirmation = confirmation(&mut tx, now, &erasure, &jobs).await?;
     sqlx::query(
         "INSERT INTO erasure (source, event_id, credential, body_digest, jobs, confirmation, received_at)
@@ -179,7 +182,7 @@ pub async fn receive(
             .to_owned(),
         data: confirmation.clone(),
     };
-    events::append(&mut tx, &state.source(), now, &[event]).await?;
+    events::append(&mut tx, &state.source(), now, &by, &[event]).await?;
     tx.commit().await?;
     crate::delivery::wake(&state);
     for digest in removed {
@@ -197,7 +200,7 @@ pub async fn receive(
 
 /// The erasure the body states, or the refusal naming what does not fit.
 fn read(state: &AppState, body: &[u8]) -> ApiResult<Erasure> {
-    let not_profile = || Problem::invalid(explain::erasure_not_profile());
+    let not_profile = || Problem::invalid(message::not_profile());
     let envelope: Envelope = serde_json::from_slice(body).map_err(|_| not_profile())?;
     let bounded = |text: &str, most: usize| !text.trim().is_empty() && text.len() <= most;
     if envelope.specversion != "1.0"
@@ -216,24 +219,31 @@ fn read(state: &AppState, body: &[u8]) -> ApiResult<Erasure> {
         .map(|error| {
             let pointer = error.instance_path().to_string();
             Fault {
-                sentence: explain::erasure_data(&pointer),
+                sentence: message::data(&pointer),
                 field: format!("/data{pointer}"),
                 code: "profile".to_owned(),
             }
         })
         .collect();
     if !faults.is_empty() {
-        return Err(Problem::invalid(explain::erasure_not_profile()).faults(faults));
+        return Err(Problem::invalid(message::not_profile()).faults(faults));
     }
     let also = data.get("also_known_as").cloned().unwrap_or(json!([]));
     let mut references: Vec<Reference> = serde_json::from_value(also).map_err(|_| not_profile())?;
     references.push(serde_json::from_value(data["subject"].clone()).map_err(|_| not_profile())?);
     if references.len() > MAX_REFERENCES {
-        let detail = explain::erasure_references(references.len(), MAX_REFERENCES);
+        let detail = message::references(references.len(), MAX_REFERENCES);
         return Err(Problem::new(ProblemCode::Limit, detail));
     }
+    let erased_at = data["erased_at"]
+        .as_str()
+        .and_then(|text| {
+            OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).ok()
+        })
+        .ok_or_else(not_profile)?;
     Ok(Erasure {
         event_id: envelope.id,
+        erased_at,
         source: envelope.source,
         subject: data["subject"].clone(),
         references,
@@ -249,6 +259,7 @@ async fn erase(
     state: &AppState,
     now: OffsetDateTime,
     erasure: &Erasure,
+    by: &Command,
 ) -> ApiResult<(Vec<Uuid>, Vec<String>)> {
     let ids = |kinds: &[&str]| -> Vec<String> {
         erasure
@@ -259,37 +270,41 @@ async fn erase(
             .collect()
     };
     // Equality only: a reference names one thing, never a prefix of others.
-    let pakete: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT DISTINCT paket_id FROM job
-         WHERE (reference = ANY($1) OR serial = ANY($2) OR document -> 'assets' ?| $3)
-           AND paket_id IS NOT NULL
+    let packages: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT package_id FROM job
+         WHERE (reference = ANY($1)
+                OR ((serial = ANY($2) OR document -> 'assets' ?| $3) AND created_at <= $4))
+           AND package_id IS NOT NULL
          ORDER BY 1",
     )
     .bind(ids(&["job"]))
     .bind(ids(&["device"]))
     .bind(ids(&[]))
+    .bind(erasure.erased_at)
     .fetch_all(&mut *conn)
     .await?;
-    // A cancel locks the Paket before its job; so does this.
-    sqlx::query("SELECT id FROM paket WHERE id = ANY($1) ORDER BY id FOR UPDATE")
-        .bind(&pakete)
+    // A cancel locks the package before its job; so does this.
+    sqlx::query("SELECT id FROM package WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+        .bind(&packages)
         .execute(&mut *conn)
         .await?;
     let rows = sqlx::query(
-        "SELECT id, reference, state, firm, paket_id FROM job
-         WHERE reference = ANY($1) OR serial = ANY($2) OR document -> 'assets' ?| $3
+        "SELECT id, reference, state, firm, package_id FROM job
+         WHERE reference = ANY($1)
+            OR ((serial = ANY($2) OR document -> 'assets' ?| $3) AND created_at <= $4)
          ORDER BY id FOR UPDATE",
     )
     .bind(ids(&["job"]))
     .bind(ids(&["device"]))
     .bind(ids(&[]))
+    .bind(erasure.erased_at)
     .fetch_all(&mut *conn)
     .await?;
     let jobs: Vec<Uuid> = rows
         .iter()
         .map(|row| row.try_get("id"))
         .collect::<Result<_, _>>()?;
-    visits::abandon_for_firm(&mut *conn, now, &jobs, None, "erasure").await?;
+    visits::abandon_for_firm(&mut *conn, now, &jobs, None, "erasure", by).await?;
     let detail = json!({ "erasure": erasure.event_id, "basis": erasure.basis });
     let mut removed = Vec::new();
     for row in &rows {
@@ -302,7 +317,7 @@ async fn erase(
         let firm: Option<String> = row.try_get("firm")?;
         let mut after = job.from;
         if open {
-            let paket = row.try_get("paket_id")?;
+            let package = row.try_get("package_id")?;
             let cause = HistoryCause::Erased;
             jobs::cancel_locked(
                 conn,
@@ -310,9 +325,10 @@ async fn erase(
                 now,
                 job,
                 firm.as_deref(),
-                paket,
+                package,
                 cause,
                 &detail,
+                by,
             )
             .await?;
             after = JobState::Cancelled;
@@ -324,7 +340,16 @@ async fn erase(
             .await?;
         removed.extend(digests);
         if !open {
-            visits::history(&mut *conn, id, now, after, HistoryCause::Erased, &detail).await?;
+            visits::history(
+                &mut *conn,
+                id,
+                now,
+                after,
+                HistoryCause::Erased,
+                &detail,
+                by,
+            )
+            .await?;
         }
     }
     removed.sort();
@@ -332,7 +357,7 @@ async fn erase(
     Ok((jobs, removed))
 }
 
-/// The Confirmation: `none-held` without a job, `retained` while a Gutschrift line
+/// The Confirmation: `none-held` without a job, `retained` while a statement line
 /// keeps a job's reference, `anonymised` otherwise.
 async fn confirmation(
     conn: &mut PgConnection,
@@ -384,4 +409,35 @@ async fn confirmation(
         }]);
     }
     Ok(confirmation)
+}
+
+/// The refusals of an erasure; they name the profile, so they live with its mapping.
+mod message {
+    use fieldlink_service::events::catalog;
+
+    /// `invalid-input`: an erasure that is no `erasure@1` event.
+    pub fn not_profile() -> String {
+        format!(
+            "Bitte ein CloudEvent 1.0 mit `id`, `source`, `type` und `dataschema` {} senden.",
+            catalog::ERASURE
+        )
+    }
+
+    /// `invalid-input`: `data` the profile refuses at `pointer`.
+    pub fn data(pointer: &str) -> String {
+        let at = if pointer.is_empty() { "/" } else { pointer };
+        format!("`data{at}` passt nicht zum Profil erasure@1.")
+    }
+
+    /// `limit`: more references than one erasure may name.
+    pub fn references(count: usize, most: usize) -> String {
+        format!("Eine Löschung nennt höchstens {most} Verweise, diese nennt {count}.")
+    }
+
+    /// `conflict`: the same `source` and `id` with another body or from another caller.
+    pub fn conflict() -> String {
+        "Eine Löschung mit dieser `source` und `id` kam schon, mit anderem Inhalt oder von \
+         einem anderen Absender. Bitte eine neue `id` verwenden."
+            .to_owned()
+    }
 }

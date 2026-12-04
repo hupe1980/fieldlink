@@ -36,8 +36,8 @@ test("the source as it stands has no finding", () => {
 });
 
 test("the Akte and statement screens are held to the stricter rule, and exist", () => {
-  assert.deepEqual(STRICT_DIRS, ["src/ui/akte", "src/ui/statement", "src/desk/abrechnung", "src/firm/abrechnung"]);
-  const findings = fixture("akte-markup.txt").split("\n").filter(Boolean).map((line) => scan(line).length);
+  assert.deepEqual(STRICT_DIRS, ["src/ui/record", "src/ui/statement", "src/desk/abrechnung", "src/firm/abrechnung"]);
+  const findings = fixture("record-markup.txt").split("\n").filter(Boolean).map((line) => scan(line).length);
   // The general rules miss reading markup and a parser; the stricter rule is what refuses those.
   assert.ok(findings.some((count) => count === 0));
 });

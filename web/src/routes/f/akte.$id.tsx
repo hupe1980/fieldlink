@@ -1,4 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FirmAkte } from "../../ui/akte/FirmAkte";
+import { FirmRecord } from "../../ui/record/FirmRecord";
 
-export const Route = createFileRoute("/f/akte/$id")({ component: FirmAkte });
+export const Route = createFileRoute("/f/akte/$id")({ component: FirmRecord });

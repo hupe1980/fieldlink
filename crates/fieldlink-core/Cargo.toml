@@ -1,6 +1,6 @@
 [package]
 name         = "fieldlink-core"
-description  = "Field service core: a tested TOML catalogue of job types and pure, deterministic decisions that say why — may this firm do the job on this day, is the visit complete, what is owed — and the signed Akte anyone can verify offline."
+description  = "Field service core: a tested TOML catalogue of job types and pure, deterministic decisions that say why — may this firm do the job on this day, is the visit complete, what is owed — and the signed record anyone can verify offline."
 readme       = "README.md"
 keywords     = ["field-service", "metering", "catalogue", "eligibility", "evidence"]
 categories   = ["parser-implementations"]

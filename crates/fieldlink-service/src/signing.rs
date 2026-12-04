@@ -1,6 +1,6 @@
 //! The deployment's signing key file: its 32-byte seed read from a file of its own,
 //! never shown in a log or a refusal. What signs is the domain's key, which the daemon
-//! makes from the seed; `fieldlink akte keygen` writes the file. No domain here.
+//! makes from the seed; `fieldlink record keygen` writes the file. No domain here.
 
 use std::fmt;
 use std::io;
@@ -38,7 +38,7 @@ impl KeyFault {
     pub const fn reason(self) -> &'static str {
         match self {
             Self::Missing => {
-                "the signing key file does not exist; `fieldlink akte keygen` makes one"
+                "the signing key file does not exist; `fieldlink record keygen` makes one"
             }
             Self::Unreadable => "the signing key file cannot be read",
             Self::Malformed => "the signing key file holds not exactly 64 hex digits",

@@ -2,7 +2,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use fieldlink_core::paket::{DeclineReason, MAIL_NOT_SENT};
+use fieldlink_core::package::{DeclineReason, MAIL_NOT_SENT};
 use fieldlink_core::subscription::PauseReason;
 use fieldlink_core::{FlagKind, JobState, Outcome, Party, explain};
 use fieldlink_service::Problem;
@@ -16,7 +16,7 @@ use crate::api;
 use crate::jobs::decline_label;
 use crate::state::{ApiResult, AppState, berlin_day, rfc3339};
 
-/// Lists what needs a person: unplaced Pakete, jobs no framework covers, kept
+/// Lists what needs a person: unplaced packages, jobs no framework covers, kept
 /// photos, failed jobs, workspace links that were not sent and subscriptions that
 /// stopped.
 #[utoipa::path(
@@ -31,7 +31,7 @@ pub async fn inbox(State(state): State<AppState>, _: Coordinator) -> ApiResult<J
     let mut items = Vec::new();
     let unplaced = sqlx::query(
         "SELECT id, firm, job_type, catalog_version, count, answer_due, answered_at, reason, created_at
-         FROM paket WHERE state = 'unplaced' AND count > 0 ORDER BY answered_at, id",
+         FROM package WHERE state = 'unplaced' AND count > 0 ORDER BY answered_at, id",
     )
     .fetch_all(&state.pool)
     .await?;
@@ -53,8 +53,8 @@ pub async fn inbox(State(state): State<AppState>, _: Coordinator) -> ApiResult<J
             None => row.try_get("created_at")?,
         };
         items.push(api::InboxItem {
-            kind: "paket-unplaced".to_owned(),
-            title: explain::paket_title(
+            kind: "package-unplaced".to_owned(),
+            title: explain::package_title(
                 count,
                 &state
                     .job_type_name_at(row.try_get("catalog_version")?, &job_type)
@@ -63,7 +63,7 @@ pub async fn inbox(State(state): State<AppState>, _: Coordinator) -> ApiResult<J
             ),
             reason,
             since: rfc3339(since),
-            paket_id: Some(row.try_get("id")?),
+            package_id: Some(row.try_get("id")?),
             postcodes: None,
             count,
             job_id: None,
@@ -96,7 +96,7 @@ pub async fn inbox(State(state): State<AppState>, _: Coordinator) -> ApiResult<J
                 explain::uncovered,
             ),
             since: rfc3339(row.try_get("since")?),
-            paket_id: None,
+            package_id: None,
             postcodes: postcode.map(|value| vec![value]),
             count,
             job_id: None,
@@ -141,7 +141,7 @@ fn row(
         title,
         reason,
         since: rfc3339(since),
-        paket_id: None,
+        package_id: None,
         postcodes: None,
         count: 1,
         job_id: about.job,

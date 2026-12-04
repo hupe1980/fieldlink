@@ -36,13 +36,13 @@ impl Status {
     }
 }
 
-/// A window agreed within the day, local wall-clock time `HH:MM`.
+/// The part of the day agreed: a window in local wall-clock time `HH:MM`, or a half.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Window {
-    /// Its start.
-    pub from: String,
-    /// Its end.
-    pub until: String,
+pub enum Slot {
+    /// From, until.
+    Window(String, String),
+    /// `morning` or `afternoon`.
+    Half(&'static str),
 }
 
 /// One visit fact.
@@ -56,8 +56,8 @@ pub struct Appointment<'a> {
     pub status: Status,
     /// The day in Europe/Berlin.
     pub on: Date,
-    /// The agreed window: only on `confirmed`.
-    pub window: Option<Window>,
+    /// The agreed part of the day: only on `confirmed`.
+    pub slot: Option<Slot>,
     /// The firm's name, where a firm has the job.
     pub performer: Option<&'a str>,
     /// A fixed German label: why it failed or was called off.
@@ -81,13 +81,19 @@ impl Appointment<'_> {
             json!({ "date": self.on.iso(), "zone": ZONE }),
         );
         // The profile allows a slot only on a confirmed appointment.
-        if let Some(window) = self
-            .window
+        match self
+            .slot
             .as_ref()
             .filter(|_| self.status == Status::Confirmed)
         {
-            data.insert("from".to_owned(), json!(window.from));
-            data.insert("until".to_owned(), json!(window.until));
+            Some(Slot::Window(from, until)) => {
+                data.insert("from".to_owned(), json!(from));
+                data.insert("until".to_owned(), json!(until));
+            }
+            Some(Slot::Half(half)) => {
+                data.insert("half_day".to_owned(), json!(half));
+            }
+            None => {}
         }
         if let Some(performer) = self.performer {
             data.insert("performer".to_owned(), json!(performer));
@@ -118,10 +124,7 @@ mod tests {
             id: "v-1".to_owned(),
             status: Status::Failed,
             on: Date::parse("2026-11-04").unwrap(),
-            window: Some(Window {
-                from: "08:00".to_owned(),
-                until: "10:00".to_owned(),
-            }),
+            slot: Some(Slot::Window("08:00".to_owned(), "10:00".to_owned())),
             performer: Some("Elektro Meier GmbH"),
             reason: Some("Niemand angetroffen".to_owned()),
             responsible: Some("customer"),
@@ -154,5 +157,13 @@ mod tests {
         assert_eq!(confirmed["from"], "08:00");
         assert_eq!(confirmed["until"], "10:00");
         assert!(confirmed.get("reason").is_none() && confirmed.get("responsible").is_none());
+        let half = Appointment {
+            status: Status::Confirmed,
+            slot: Some(Slot::Half("morning")),
+            ..failed()
+        }
+        .document();
+        assert_eq!(half["half_day"], "morning");
+        assert!(half.get("from").is_none() && half.get("until").is_none());
     }
 }

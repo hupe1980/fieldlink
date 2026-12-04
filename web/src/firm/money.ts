@@ -30,6 +30,6 @@ export const firmStatementLinesQuery = (id: string) =>
     },
   });
 
-export const firmAkteQuery = (id: string) => queryOptions({ queryKey: ["firm", "akte", id], queryFn: () => call(firmApi.GET("/api/v1/firm/jobs/{id}/record", { params: { path: { id } } })) });
+export const firmRecordQuery = (id: string) => queryOptions({ queryKey: ["firm", "record", id], queryFn: () => call(firmApi.GET("/api/v1/firm/jobs/{id}/record", { params: { path: { id } } })) });
 
 export type { FirmJobDetail };

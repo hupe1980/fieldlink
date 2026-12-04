@@ -130,7 +130,7 @@ async fn an_event_arrives_signed_with_the_bytes_of_the_log_and_verifies() {
     delivery::run(&ctx.state).await;
     delivery::run(&ctx.state).await;
     let got = receiver.got();
-    // The job is created; its Paket's events are of another aggregate.
+    // The job is created; its package's events are of another aggregate.
     assert_eq!(
         types(&got),
         [("PM-0002".to_owned(), catalog::JOB_CREATED.to_owned())]
@@ -155,7 +155,7 @@ async fn an_event_arrives_signed_with_the_bytes_of_the_log_and_verifies() {
         "the bytes of the event read"
     );
     assert_eq!(got.header("webhook-id"), stored["id"].as_str().unwrap());
-    assert_eq!(got.json()["sequence"], "1");
+    assert_eq!(got.json()["sequence"], "0000000001");
 
     // The published check accepts it, and nothing that was changed.
     let now = ctx.state.clock.now();
@@ -309,8 +309,8 @@ async fn the_events_of_a_job_wait_for_one_another_and_no_other_job_waits() {
             ("PM-0001".to_owned(), cancelled)
         ]
     );
-    assert_eq!(got[2].json()["sequence"], "1");
-    assert_eq!(got[3].json()["sequence"], "2");
+    assert_eq!(got[2].json()["sequence"], "0000000001");
+    assert_eq!(got[3].json()["sequence"], "0000000002");
     // The retry is the same message: same id, same bytes, a new timestamp and signature.
     assert_eq!(got[2].header("webhook-id"), got[0].header("webhook-id"));
     assert_eq!(got[2].body, got[0].body);
@@ -671,7 +671,7 @@ fn self_signed_server() -> Option<(std::net::SocketAddr, Arc<Mutex<Vec<u8>>>)> {
     }
     let certs = vec![CertificateDer::from_pem_file(&cert).ok()?];
     let key = PrivateKeyDer::from_pem_file(&key).ok()?;
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let config = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(certs, key)
@@ -980,8 +980,8 @@ async fn a_replay_of_10000_events_is_enqueued_and_one_of_10001_refused() {
         .unwrap();
     let store = async |count: i32| {
         sqlx::query(
-            "INSERT INTO event (id, source, type, subject, at, data)
-             SELECT gen_random_uuid(), 'test', $1, 'PM-R' || n, $2, '{}'
+            "INSERT INTO event (id, source, type, subject, at, data, correlation_id, authtype)
+             SELECT gen_random_uuid(), 'test', $1, 'PM-R' || n, $2, '{}', gen_random_uuid(), 'system'
              FROM generate_series(1, $3) n",
         )
         .bind(catalog::JOB_CREATED)

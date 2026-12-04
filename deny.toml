@@ -36,6 +36,8 @@ deny = [
     # Before 2.0 a public key was not checked for small order: a forged signature
     # could verify.
     { name = "ed25519-dalek", version = "<2.0" },
+    # One TLS provider, aws-lc-rs, which offers X25519MLKEM768 first.
+    { name = "ring" },
 ]
 
 [sources]

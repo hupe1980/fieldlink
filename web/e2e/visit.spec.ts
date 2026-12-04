@@ -4,7 +4,7 @@
 // office is refused a person without a valid record, and a subscription that keeps
 // failing is paused. Every new screen is read by axe in both colour schemes.
 import { expect, test, type Page } from "@playwright/test";
-import { assignHauptstrasse, DESK, devKey, expectAccessible, expectNoSidewaysScroll, PHONE, samplePhoto, settle, step, tabTo, takePaket, watch, watchLocation } from "./support";
+import { assignHauptstrasse, DESK, devKey, expectAccessible, expectNoSidewaysScroll, PHONE, samplePhoto, settle, step, tabTo, takePackage, watch, watchLocation } from "./support";
 
 // Each test walks a whole road and reads every screen with axe in both schemes.
 test.setTimeout(180_000);
@@ -23,7 +23,7 @@ test("a meter is exchanged on a 360 px phone, the result leaves, and the kept ph
   const watched = watch(page);
   const neverAsked = await watchLocation(page);
   await page.setViewportSize(DESK);
-  await takePaket(page);
+  await takePackage(page);
 
   // The start page keeps its order: the e-mail is read and the coordinator is back before step 7.
   await page.goto("/dev");
@@ -193,7 +193,7 @@ test("a meter is exchanged on a 360 px phone, the result leaves, and the kept ph
 test("„Kein Zugang“ twice fails the job, and Eingang says so", async ({ page }) => {
   const watched = watch(page);
   await page.setViewportSize(DESK);
-  await takePaket(page);
+  await takePackage(page);
   const key = await assignHauptstrasse(page);
   await page.setViewportSize(PHONE);
   await page.goto(`/einsatz#${key}`);
@@ -248,7 +248,7 @@ test("„Kein Zugang“ twice fails the job, and Eingang says so", async ({ page
 test("the firm's workspace by keyboard: a link shown once, and a person without a valid record is refused", async ({ page }) => {
   const watched = watch(page);
   await page.setViewportSize(DESK);
-  await takePaket(page);
+  await takePackage(page);
   await page.goto("/dev");
   const key = await devKey(page, "firm");
   await page.goto(`/f#${key}`);
@@ -304,7 +304,7 @@ test("the firm's workspace by keyboard: a link shown once, and a person without 
 test("Abos by keyboard: a refused address, a secret shown once, and a subscription paused after failing", async ({ page }) => {
   const watched = watch(page);
   await page.setViewportSize(DESK);
-  await takePaket(page);
+  await takePackage(page);
   await page.goto("/desk");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.keyboard.press("g");

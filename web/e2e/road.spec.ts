@@ -213,8 +213,8 @@ test("the Desk by keyboard: import, a second import that creates nothing, a dead
   await expectAccessible(page, "Paket, proposed");
   await tabTo(page, page.getByRole("button", { name: "Abrufen" }));
   await page.keyboard.press("Enter");
-  await expect(page.locator("#paket-state")).toContainText("Abgerufen am 19.11.2026 · Antwort bis 26.11.2026");
-  await expect(page.locator("#paket-state")).toBeFocused();
+  await expect(page.locator("#package-state")).toContainText("Abgerufen am 19.11.2026 · Antwort bis 26.11.2026");
+  await expect(page.locator("#package-state")).toBeFocused();
   await expect(page.getByRole("button", { name: "Abrufen" })).toHaveCount(0);
   await expectAccessible(page, "Paket, offered");
 

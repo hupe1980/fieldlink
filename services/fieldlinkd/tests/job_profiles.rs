@@ -150,8 +150,8 @@ async fn mixed_jobs_pin_their_fields_and_replay_each_visit() {
             json!({"documents":[meter,repair,commissioning,failed_repair,failed_commissioning]}),
         )
         .await;
-    for paket in intake["packages"].as_array().unwrap() {
-        ctx.take(paket["id"].as_str().unwrap()).await;
+    for package in intake["packages"].as_array().unwrap() {
+        ctx.take(package["id"].as_str().unwrap()).await;
     }
     let repair = ctx.job_of("W-001").await;
     let commissioning = ctx.job_of("W-002").await;

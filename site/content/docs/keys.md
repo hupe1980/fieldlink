@@ -11,15 +11,15 @@ A deployment signs its bundles and statements with one Ed25519 key.
 
 ## The key file
 
-`akte.signing_key_file` names a file that holds the 32-byte seed as 64 hex digits
+`record.signing_key_file` names a file that holds the 32-byte seed as 64 hex digits
 and nothing else, readable by the service's user alone (mode 0600).
-`akte.signing_key_valid_from` states the first day it signs. Outside development
+`record.signing_key_valid_from` states the first day it signs. Outside development
 mode the service refuses to start when the file is missing, unreadable, not 64 hex
 digits, readable by group or others, or the development key. The key never leaves
 the service: no answer, log, event or bundle holds it.
 
 ```sh
-fieldlink akte keygen --out /etc/fieldlink/signing.key
+fieldlink record keygen --out /etc/fieldlink/signing.key
 ```
 
 writes a new file with mode 0600 from the operating system's random source, never
@@ -43,11 +43,11 @@ this document, or only the fingerprint, into the [verifier](@/pruefen.md).
 
 ## Rotating
 
-Make a new key file, set `akte.signing_key_valid_from` to its first day, and list
-the old public key under `akte.retired_keys` with `valid_from` and `valid_until`:
+Make a new key file, set `record.signing_key_valid_from` to its first day, and list
+the old public key under `record.retired_keys` with `valid_from` and `valid_until`:
 
 ```toml
-[[akte.retired_keys]]
+[[record.retired_keys]]
 public_key  = "base64url of the 32 bytes"
 valid_from  = "2027-01-01"
 valid_until = "2027-12-31"

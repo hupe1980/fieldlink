@@ -12,7 +12,7 @@ use uuid::Uuid;
 const KINDS: [&str; 5] = ["C", "S", "U", "F", "M"];
 
 /// Every protected route with the kinds that may use it.
-const TABLE: [(&str, &str, &str); 73] = [
+const TABLE: [(&str, &str, &str); 75] = [
     ("GET", "/api/v1/me", "CSU"),
     ("GET", "/api/v1/events", "CSU"),
     ("POST", "/api/v1/jobs", "CS"),
@@ -20,6 +20,8 @@ const TABLE: [(&str, &str, &str); 73] = [
     ("GET", "/api/v1/jobs/{id}", "CS"),
     ("GET", "/api/v1/jobs/{id}/why", "CS"),
     ("POST", "/api/v1/jobs/{id}/cancel", "CS"),
+    ("POST", "/api/v1/visits/{id}/dispute", "CS"),
+    ("POST", "/api/v1/visits/{id}/resolution", "CS"),
     ("POST", "/api/v1/erasures", "CS"),
     ("GET", "/api/v1/jobs/{id}/result", "CS"),
     ("GET", "/api/v1/jobs/{id}/results/{visit_id}", "CS"),
@@ -100,11 +102,10 @@ const TABLE: [(&str, &str, &str); 73] = [
     ("POST", "/api/v1/field/visits/{id}/abandon", "M"),
 ];
 
-/// Routes that take no credential: the probes, the offers, whose key is the
-/// capability, the document in development mode and the development routes.
+/// Routes that take no credential: the offers, whose key is the capability, the
+/// document in development mode and the development routes.
 fn is_open(path: &str) -> bool {
-    path.starts_with("/health/")
-        || path.starts_with("/api/v1/offers/")
+    path.starts_with("/api/v1/offers/")
         || path.starts_with("/api/v1/dev/")
         || path == "/openapi.json"
         || path == "/.well-known/fieldlink-keys.json"
@@ -308,7 +309,7 @@ async fn a_subscriber_reads_events_and_says_who_it_is() {
 #[tokio::test]
 async fn no_answer_to_the_auftraggeber_tells_who_does_an_assigned_job() {
     let Some(ctx) = ctx().await else { return };
-    let paket = ctx.taken_sample().await;
+    let package = ctx.taken_sample().await;
     let (key, monteur, _) = ctx.monteur_key("elektro-meier", "jonas-keller").await;
     let jobs = ctx.street_jobs("Hauptstraße").await;
     // A day that occurs in nothing else of the road.
@@ -324,7 +325,7 @@ async fn no_answer_to_the_auftraggeber_tells_who_does_an_assigned_job() {
         format!("/api/v1/jobs/{}", jobs[0]),
         format!("/api/v1/jobs/{}", jobs[1]),
         format!("/api/v1/jobs/{}/why", jobs[0]),
-        format!("/api/v1/packages/{paket}"),
+        format!("/api/v1/packages/{package}"),
         "/api/v1/packages".to_owned(),
         "/api/v1/inbox".to_owned(),
     ];

@@ -170,7 +170,7 @@ pub fn run(root: &Path, budget: u64) -> Result<String, Vec<String>> {
     }
     times.push(("start".to_owned(), started.elapsed().as_secs_f64()));
     let _ = std::fs::create_dir_all(&scratch);
-    let bundle = scratch.join("akte.zip");
+    let bundle = scratch.join("record.zip");
     let bundle = bundle.to_string_lossy().into_owned();
     step(
         root,
@@ -194,11 +194,11 @@ pub fn run(root: &Path, budget: u64) -> Result<String, Vec<String>> {
         root,
         "export",
         &[
-            "akte", "export", "--last", "--server", &server, "--out", &bundle,
+            "record", "export", "--last", "--server", &server, "--out", &bundle,
         ],
         &mut times,
     )?;
-    let verdict = step(root, "verify", &["akte", "verify", &bundle], &mut times)?;
+    let verdict = step(root, "verify", &["record", "verify", &bundle], &mut times)?;
     if !verdict.contains("Entwicklungsschlüssel") {
         return Err(vec![format!(
             "verify: the development key is not named: {verdict}"

@@ -17,7 +17,7 @@ A **Nachweis** is a dated proof that a firm or a person holds a qualification,
 such as a firm's entry in a Netzbetreiber's Installateurverzeichnis. The
 [catalogue](@/docs/catalogue.md#catalog-toml) declares the kinds and which of
 them a job type requires. The service asks the same question
-[before a Paket is called off](@/docs/pakete.md#the-call-off), with the firm's
+[before a package is called off](@/docs/packages.md#the-call-off), with the firm's
 records from the [data directory](@/docs/frameworks.md#firms-id-toml).
 
 ## The records

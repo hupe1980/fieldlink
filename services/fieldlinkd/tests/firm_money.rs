@@ -280,7 +280,7 @@ async fn twenty_objections_per_firm_and_statement_and_one_of_two_at_the_limit() 
     .await
     .unwrap();
     sqlx::query(
-        "UPDATE paket SET state = 'taken' WHERE id = (SELECT paket_id FROM job WHERE id = $1)",
+        "UPDATE package SET state = 'taken' WHERE id = (SELECT package_id FROM job WHERE id = $1)",
     )
     .bind(theirs)
     .execute(&ctx.owner)
@@ -404,7 +404,7 @@ async fn another_firm_s_money_answers_as_unknown_and_changes_nothing() {
     .await
     .unwrap();
     sqlx::query(
-        "UPDATE paket SET state = 'taken' WHERE id = (SELECT paket_id FROM job WHERE id = $1)",
+        "UPDATE package SET state = 'taken' WHERE id = (SELECT package_id FROM job WHERE id = $1)",
     )
     .bind(theirs)
     .execute(&ctx.owner)

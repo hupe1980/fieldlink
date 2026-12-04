@@ -6,14 +6,14 @@ use std::time::Duration;
 use fieldlink_service::idempotency;
 
 use crate::state::AppState;
-use crate::{acceptance, arrivals, delivery, firm, pakete, statements};
+use crate::{acceptance, arrivals, delivery, firm, packages, statements};
 
 /// What time does besides the deliveries. Each pass is safe to run again at any time.
 async fn timed(state: &AppState) {
     if state.clock.refresh(&state.pool).await.is_err() {
         tracing::error!(pass = "clock", "pass failed");
     }
-    if pakete::lapse(state).await.is_err() {
+    if packages::lapse(state).await.is_err() {
         tracing::error!(pass = "deadline", "pass failed");
     }
     if acceptance::lapse(state).await.is_err() {

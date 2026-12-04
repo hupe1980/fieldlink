@@ -110,7 +110,7 @@ async fn the_sample_list_checks_the_same_as_csv_and_as_xlsx_and_stores_nothing()
         results.push(result["rows"].clone());
     }
     assert_eq!(results[0], results[1]);
-    for table in ["job", "paket", "event", "job_history", "mail"] {
+    for table in ["job", "package", "event", "job_history", "mail"] {
         assert_eq!(ctx.count(table).await, 0, "{table}");
     }
     ctx.close().await;
@@ -142,38 +142,41 @@ async fn a_commit_creates_the_jobs_once_however_often_and_however_simultaneously
         assert_eq!(result["packages"].as_array().unwrap().len(), 1);
     }
     assert_eq!(ctx.count("job").await, 37);
-    assert_eq!(ctx.count("paket").await, 1);
+    assert_eq!(ctx.count("package").await, 1);
     assert_eq!(ctx.count("event").await, 37);
     assert_eq!(ctx.count("job_history").await, 37);
     let covered: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM job WHERE firm = 'elektro-meier' AND paket_id IS NOT NULL",
+        "SELECT COUNT(*) FROM job WHERE firm = 'elektro-meier' AND package_id IS NOT NULL",
     )
     .fetch_one(&ctx.pool)
     .await
     .unwrap();
     assert_eq!(covered, 36);
 
-    let paket = &a["packages"][0];
+    let package = &a["packages"][0];
     assert_eq!(
-        (paket["state"].as_str(), paket["count"].as_u64()),
+        (package["state"].as_str(), package["count"].as_u64()),
         (Some("proposed"), Some(36))
     );
-    assert_eq!(paket["firm_name"], "Elektro Meier GmbH");
+    assert_eq!(package["firm_name"], "Elektro Meier GmbH");
     assert_eq!(
-        paket["postcodes"],
+        package["postcodes"],
         json!(["48143", "48145", "48147", "48149", "48151"])
     );
-    assert_eq!(paket["streets"].as_array().unwrap().len(), 14);
+    assert_eq!(package["streets"].as_array().unwrap().len(), 14);
     assert_eq!(
-        paket["streets"][0],
+        package["streets"][0],
         json!({ "postcode": "48143", "street": "Am Markt", "count": 3 })
     );
     assert_eq!(
-        (paket["last_due"].as_str(), paket["not_before"].is_null()),
+        (
+            package["last_due"].as_str(),
+            package["not_before"].is_null()
+        ),
         (Some("2027-01-31"), true)
     );
     assert_eq!(
-        paket["prices"],
+        package["prices"],
         json!([
             { "item": "done", "label": "je erledigtem Auftrag", "amount": "38.50" },
             { "item": "wasted-trip", "label": "je Fehlfahrt", "amount": "12.00" }
@@ -189,7 +192,7 @@ async fn a_commit_creates_the_jobs_once_however_often_and_however_simultaneously
     let view = ctx.get(&format!("/api/v1/arrivals/{id}")).await;
     assert_eq!(view["state"], "committed");
     assert_eq!(view["summary"]["created"], 37);
-    assert_eq!(view["packages"][0]["id"], paket["id"]);
+    assert_eq!(view["packages"][0]["id"], package["id"]);
     for action in ["check", "errors.csv"] {
         let method = if action == "check" { "POST" } else { "GET" };
         let (status, problem) = ctx
@@ -215,7 +218,7 @@ async fn a_commit_creates_the_jobs_once_however_often_and_however_simultaneously
     assert_eq!(summary(&commit), (0, 0, 37, 0, 3, 0));
     assert_eq!(commit["packages"], json!([]));
     assert_eq!(ctx.count("job").await, 37);
-    assert_eq!(ctx.count("paket").await, 1);
+    assert_eq!(ctx.count("package").await, 1);
     assert_eq!(ctx.count("event").await, 37);
     // And as a workbook it is still the same 37.
     let xlsx = ctx.import("liste.xlsx", &sample("liste.xlsx")).await;

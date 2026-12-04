@@ -53,7 +53,7 @@ The three faulty rows stay out; correct them in the list and import it again.
 | Map | `PUT /api/v1/arrivals/{id}/mapping` | Confirms which column holds which field. |
 | Check | `POST /api/v1/arrivals/{id}/check` | The dry run: says what would become of each row and stores nothing. |
 | Error list | `GET /api/v1/arrivals/{id}/errors.csv` | The rows that need attention, as a spreadsheet. |
-| Commit | `POST /api/v1/arrivals/{id}/commit` | Imports the rows that are ready, in one transaction, and proposes [Pakete](@/docs/pakete.md). |
+| Commit | `POST /api/v1/arrivals/{id}/commit` | Imports the rows that are ready, in one transaction, and proposes [packages](@/docs/packages.md). |
 
 All of them need the coordinator's
 [role](@/docs/api.md#credentials-and-roles). `fieldlink job import` uploads, then
@@ -164,7 +164,7 @@ names its `row`, and each fault the column it comes from:
 ```
 
 `column` counts from 0, and `value` is the cell, shortened to 60 characters. After
-a check no job, Paket or event exists.
+a check no job, package or event exists.
 
 ## The error list
 
@@ -196,7 +196,7 @@ Besides the [faults of a document](@/docs/job-document.md#faults), a row can hav
 ## The commit
 
 The commit imports the rows that are ready in one transaction: the jobs, their
-history, their events and the proposed Pakete exist together or not at all. Rows
+history, their events and the proposed packages exist together or not at all. Rows
 with faults stay out and do not hold back the others.
 
 **Importing twice creates nothing twice.** The job's key is the client's

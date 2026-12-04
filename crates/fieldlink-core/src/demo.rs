@@ -1,18 +1,18 @@
-//! The sample road's Akte: the facts of a job of the Musterstadt example after it was
+//! The sample road's record: the facts of a job of the Musterstadt example after it was
 //! submitted, accepted by lapse and sealed. The docs site's sample bundle, the
 //! verifier's fixtures and the tests are made from it, so they agree byte for byte.
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::akte::{
-    Acceptance, Akte, AkteInput, AkteJob, AkteVisit, Coded, Mark, Notice, ResultEntry,
-    StatementRef, View, build,
-};
 use crate::bundle::BundleFiles;
 use crate::date::Date;
 use crate::keys::{self, Signing};
 use crate::money::Cents;
+use crate::record::{
+    Acceptance, Coded, JobRecord, Mark, Notice, RecordInput, RecordJob, RecordVisit, ResultEntry,
+    StatementRef, View, build,
+};
 use crate::settle::{LineState, MoneyLine};
 use crate::week::Week;
 
@@ -35,7 +35,7 @@ fn digest(bytes: &[u8]) -> String {
 /// The sample's facts with `photos` as the visit's photos, signed by `key`; with
 /// `markup` its reference and labels hold [`MARKUP`].
 #[allow(clippy::too_many_lines, reason = "the facts of one job, written out")]
-pub fn road(photos: &[Vec<u8>], key: &Signing, markup: bool) -> (Akte, BundleFiles) {
+pub fn road(photos: &[Vec<u8>], key: &Signing, markup: bool) -> (JobRecord, BundleFiles) {
     let text = |plain: &str| {
         if markup {
             format!("{plain} {MARKUP}")
@@ -78,8 +78,8 @@ pub fn road(photos: &[Vec<u8>], key: &Signing, markup: bool) -> (Akte, BundleFil
     .unwrap_or_default();
     let result_digest = digest(&result);
     let firm_eligible = json!({ "eligible": true, "reasons": [], "on": "2026-11-19" });
-    let input = AkteInput {
-        job: AkteJob {
+    let input = RecordInput {
+        job: RecordJob {
             id: "0193f0a0-0000-7000-8000-000000000001".to_owned(),
             reference: text("PM-4712"),
             job_type: "zaehlerwechsel".to_owned(),
@@ -91,7 +91,7 @@ pub fn road(photos: &[Vec<u8>], key: &Signing, markup: bool) -> (Akte, BundleFil
         },
         as_of: CREATED_AT.to_owned(),
         today: day("2026-12-18"),
-        visits: vec![AkteVisit {
+        visits: vec![RecordVisit {
             visit_id: "0193f0a0-0000-7000-8000-000000000002".to_owned(),
             attempt: 1,
             day: day("2026-11-19"),
@@ -179,18 +179,18 @@ pub fn road(photos: &[Vec<u8>], key: &Signing, markup: bool) -> (Akte, BundleFil
         kid: key.kid().to_owned(),
         development: key.is_development(),
     };
-    let akte = build(&input, View::Bundle);
+    let record = build(&input, View::Bundle);
     let files = BundleFiles {
         results: vec![(result_digest, result)],
         photos: digests.into_iter().zip(photos.iter().cloned()).collect(),
-        line: line_file(&akte),
+        line: line_file(&record),
     };
-    (akte, files)
+    (record, files)
 }
 
-/// `statement-line.json` of an Akte whose line is sealed.
-fn line_file(akte: &Akte) -> Value {
-    let lines: Vec<Value> = akte
+/// `statement-line.json` of a record whose line is sealed.
+fn line_file(record: &JobRecord) -> Value {
+    let lines: Vec<Value> = record
         .owed
         .lines
         .iter()
@@ -199,15 +199,15 @@ fn line_file(akte: &Akte) -> Value {
                     "state": line.state.as_str(), "statement_id": line.statement_id })
         })
         .collect();
-    let statement = akte.owed.statement.as_ref().map(|statement| {
+    let statement = record.owed.statement.as_ref().map(|statement| {
         json!({ "id": statement.id, "digest": statement.digest, "signature": null,
-                "kid": statement.kid, "development": akte.development })
+                "kid": statement.kid, "development": record.development })
     });
     json!({ "lines": lines, "statement": statement })
 }
 
 /// The sample bundle, signed by `key` at [`CREATED_AT`].
 pub fn bundle(photos: &[Vec<u8>], key: &Signing, markup: bool) -> Vec<u8> {
-    let (akte, files) = road(photos, key, markup);
-    crate::bundle::write(&akte, files, key, CREATED_AT, SOURCE).unwrap_or_default()
+    let (record, files) = road(photos, key, markup);
+    crate::bundle::write(&record, files, key, CREATED_AT, SOURCE).unwrap_or_default()
 }

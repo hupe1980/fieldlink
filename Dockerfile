@@ -57,5 +57,10 @@ ENV FIELDLINK_LISTEN=0.0.0.0:8080 \
     FIELDLINK_DATA_DIR=/usr/share/fieldlink/examples/musterstadt \
     FIELDLINK_CATALOG_DIR=/usr/share/fieldlink/catalog/example-msb
 EXPOSE 8080
+# Probes and metrics listen on 127.0.0.1:8081 inside the container; to scrape them
+# from outside, set FIELDLINK_OPS_LISTEN=0.0.0.0:8081 and publish that port privately.
+# The image has no shell and no HTTP client: the binary probes itself.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["/usr/local/bin/fieldlinkd", "healthcheck"]
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/fieldlinkd"]

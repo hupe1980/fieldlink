@@ -21,7 +21,7 @@ export type Job = Omit<C.Job, "visits" | "result" | "flags" | "visit_open" | "ac
   street: string; house_number: string; postcode: string; town: string; customer_name: string;
   document: C.Job["document"] & { site: Schemas["Site"]; customer: Schemas["Customer"] };
 };
-type Paket = Schemas["Paket"];
+type Package = Schemas["Package"];
 type Field = Schemas["Field"];
 type Mapping = Schemas["MappingChoices"];
 type Arrival = { view: Schemas["ArrivalView"]; committed: boolean };
@@ -33,7 +33,7 @@ export type Db = {
   arrivals: Record<string, Arrival>;
   remembered: Mapping | null;
   jobs: Job[];
-  pakete: Paket[];
+  packages: Package[];
   offers: Record<string, string>;
   mail: Mail[];
   events: Schemas["Event"][];
@@ -44,6 +44,8 @@ export type Db = {
 export const AUFTRAGGEBER = { id: "stadtwerke-musterstadt", name: "Stadtwerke Musterstadt" };
 export const TOKEN = "dev-coordinator-0123456789abcdef0123456789abcdef";
 export const FIRM = { id: "elektro-meier", name: "Elektro Meier GmbH", lot: "musterstadt-mitte" };
+/** The coordinator the sign-in proxy names. */
+export const OPERATOR = { id: "maria.hoffmann", name: "Maria Hoffmann" };
 const JOB_TYPE = { id: "zaehlerwechsel", name: "Zählerwechsel" };
 const START = Date.parse("2026-11-19T08:00:00+01:00");
 const STORE = "fieldlink.mock";
@@ -62,11 +64,11 @@ const JOB_LABEL: Record<Job["state"], string> = {
   accepted: "Abgenommen",
   settled: "Abgerechnet",
 };
-const PAKET_LABEL: Record<Paket["state"], string> = { proposed: "Vorgeschlagen", offered: "Abgerufen", taken: "Angenommen", unplaced: "Offen" };
+const PACKAGE_LABEL: Record<Package["state"], string> = { proposed: "Vorgeschlagen", offered: "Abgerufen", taken: "Angenommen", unplaced: "Offen" };
 const setJob = (job: Job, state: Job["state"]) => Object.assign(job, { state, state_label: JOB_LABEL[state] });
-const setPaket = (paket: Paket, state: Paket["state"]) => Object.assign(paket, { state, state_label: PAKET_LABEL[state] });
+const setPackage = (pkg: Package, state: Package["state"]) => Object.assign(pkg, { state, state_label: PACKAGE_LABEL[state] });
 
-const fresh = (): Db => ({ now: START, ids: 0, arrivals: {}, remembered: null, jobs: [], pakete: [], offers: {}, mail: [], events: [], ...visit.fresh(), ...hooks.fresh(), ...money.fresh() });
+const fresh = (): Db => ({ now: START, ids: 0, arrivals: {}, remembered: null, jobs: [], packages: [], offers: {}, mail: [], events: [], ...visit.fresh(), ...hooks.fresh(), ...money.fresh() });
 
 const store = (): Storage | null => {
   try {
@@ -130,8 +132,11 @@ const event = (type: string, subject: string, data: Record<string, unknown>, job
     datacontenttype: "application/json",
     dataschema: APPOINTMENT_TYPES.has(type) ? "urn:open-utility-stack:appointment:1" : `${EVENT_SCHEMA}de.fieldlink.${type}.json`,
     dataclassification: "confidential",
-    ...(type.startsWith("paket.") ? {} : { dataregulation: "GDPR", datacategory: "standard" }),
-    ...(job ? { sequence: String(db.sequences[job.id]), partitionkey: subject } : {}),
+    authtype: "system",
+    correlationid: `00000000-0000-7000-8000-${String(db.ids).padStart(12, "0")}`,
+    ...(type.startsWith("package.") ? {} : { dataregulation: "GDPR", datacategory: "standard" }),
+    partitionkey: subject,
+    ...(job ? { sequence: String(db.sequences[job.id]).padStart(10, "0") } : {}),
     data: job ? { ...data, client_reference: subject } : data,
   });
   hooks.enqueue(db.events.length);
@@ -315,7 +320,7 @@ function checkRows(found: Arrival): Checked[] {
       due,
       firm: covered ? FIRM.id : null,
       firm_name: covered ? FIRM.name : null,
-      paket_id: null,
+      package_id: null,
       covered,
       document: {
         type: JOB_TYPE.id,
@@ -408,14 +413,14 @@ export function commit(arrivalId: string): Schemas["ArrivalResult"] {
   for (const entry of checked) {
     if (entry.result.outcome !== "ready" || !entry.job) continue;
     const job = { ...entry.job, id: id("job") };
-    job.history.push({ seq: 1, at: iso(db.now), from: null, to: "created", cause: "arrival", label: "Angelegt aus einer Liste", reason: null });
+    job.history.push({ seq: 1, at: iso(db.now), by: byOf("coordinator"), from: null, to: "created", cause: "arrival", label: "Angelegt aus einer Liste", reason: null });
     entry.result.outcome = "created";
     created.push(job);
     db.jobs.push(job);
     event("job.created", job.reference, { job_id: job.id, job_type: job.job_type, covered: job.covered, ...(job.firm ? { firm: job.firm } : {}) }, job);
   }
   const covered = created.filter((job) => job.covered);
-  const pakete: Paket[] = [];
+  const packages: Package[] = [];
   if (covered.length > 0) {
     const streets = new Map<string, Schemas["Street"]>();
     for (const job of covered) {
@@ -424,10 +429,10 @@ export function commit(arrivalId: string): Schemas["ArrivalResult"] {
       street.count += 1;
       streets.set(key, street);
     }
-    const paket: Paket = {
+    const pkg: Package = {
       id: id("pak"),
       state: "proposed",
-      state_label: PAKET_LABEL.proposed,
+      state_label: PACKAGE_LABEL.proposed,
       firm: FIRM.id,
       firm_name: FIRM.name,
       job_type: JOB_TYPE.id,
@@ -445,14 +450,14 @@ export function commit(arrivalId: string): Schemas["ArrivalResult"] {
       catalog_version: "2026.11.1",
       framework_version: "2026.11.1",
     };
-    for (const job of covered) job.paket_id = paket.id;
-    db.pakete.push(paket);
-    pakete.push(paket);
+    for (const job of covered) job.package_id = pkg.id;
+    db.packages.push(pkg);
+    packages.push(pkg);
   }
   found.committed = true;
   found.view = { ...found.view, state: "committed" };
   save();
-  return { arrival_id: arrivalId, dry_run: false, summary: summarise(checked), rows: attention(checked), uncovered: uncoveredPostcodes(checked), packages: pakete };
+  return { arrival_id: arrivalId, dry_run: false, summary: summarise(checked), rows: attention(checked), uncovered: uncoveredPostcodes(checked), packages: packages };
 }
 
 export function errorsCsv(arrivalId: string): string {
@@ -463,25 +468,42 @@ export function errorsCsv(arrivalId: string): string {
 
 // ── Pakete ───────────────────────────────────────────────────────────────────
 
-const paketOf = (paketId: string): Paket => {
-  const paket = db.pakete.find((candidate) => candidate.id === paketId);
-  if (!paket) throw notFound();
-  return paket;
+const packageOf = (packageId: string): Package => {
+  const pkg = db.packages.find((candidate) => candidate.id === packageId);
+  if (!pkg) throw notFound();
+  return pkg;
 };
 
-export const pakete = (state?: string | null) => db.pakete.filter((paket) => !state || paket.state === state);
-export const paket = (paketId: string): Paket => ({ ...paketOf(paketId), eligibility: eligibility() });
+export const packages = (state?: string | null) => db.packages.filter((pkg) => !state || pkg.state === state);
+export const packageRead = (packageId: string): Package => ({ ...packageOf(packageId), eligibility: eligibility() });
+
+/** Who causes what, unless the caller says otherwise; the rest is the coordinator's. */
+const ACTOR: Record<string, Schemas["ByKind"]> = {
+  taken: "firm",
+  declined: "firm",
+  submitted: "firm",
+  "visit-failed": "firm",
+  "visit-abandoned": "firm",
+  "line-objected": "firm",
+  agreed: "firm",
+  "no-answer": "pass",
+  failed: "pass",
+  settled: "pass",
+};
+
+const byOf = (kind: Schemas["ByKind"]): Schemas["By"] =>
+  kind === "coordinator" ? { kind, name: OPERATOR.name } : kind === "firm" ? { kind, name: FIRM.name, firm: FIRM.id } : { kind };
 
 /** Write a job's history entry and move it to `to`; the same state twice records what happened without a change. */
-export const record = (job: Job, to: Job["state"], cause: string, label: string, reason: string | null = null) => {
-  job.history.push({ seq: job.history.length + 1, at: iso(db.now), from: job.state, to, cause, label, reason } as Schemas["HistoryEntry"]);
+export const record = (job: Job, to: Job["state"], cause: string, label: string, reason: string | null = null, by: Schemas["ByKind"] = ACTOR[cause] ?? "coordinator") => {
+  job.history.push({ seq: job.history.length + 1, at: iso(db.now), by: byOf(by), from: job.state, to, cause, label, reason } as Schemas["HistoryEntry"]);
   setJob(job, to);
 };
 
-const move = (paketId: string, to: Job["state"], cause: string, label: string) => {
-  for (const job of db.jobs.filter((candidate) => candidate.paket_id === paketId && candidate.state !== "cancelled")) {
-    record(job, to, cause, label);
-    if (to === "placed") event("job.placed", job.reference, { job_id: job.id, firm: FIRM.id, firm_name: FIRM.name, paket_id: paketId }, job);
+const move = (packageId: string, to: Job["state"], cause: string, label: string, by?: Schemas["ByKind"]) => {
+  for (const job of db.jobs.filter((candidate) => candidate.package_id === packageId && candidate.state !== "cancelled")) {
+    record(job, to, cause, label, null, by);
+    if (to === "placed") event("job.placed", job.reference, { job_id: job.id, firm: FIRM.id, firm_name: FIRM.name, package_id: packageId }, job);
   }
 };
 
@@ -497,7 +519,7 @@ function answerDue(): string {
 
 const dueLine = (summary: { postcodes: string[]; last_due: string }) => `${formatPostcodes(summary.postcodes)} · bis ${formatDate(summary.last_due)}`;
 
-function offerMail(target: Paket, link: string): Mail {
+function offerMail(target: Package, link: string): Mail {
   const title = `${target.count} ${target.job_type_name}`;
   const prices = target.prices.map((price) => `${formatMoney(price.amount)} ${price.label}`);
   const streets = target.streets.map((street) => `${street.postcode}  ${street.street}  ${street.count}`);
@@ -528,43 +550,43 @@ function offerMail(target: Paket, link: string): Mail {
   };
 }
 
-export function callOff(paketId: string, origin: string): Paket {
-  const target = paketOf(paketId);
+export function callOff(packageId: string, origin: string): Package {
+  const target = packageOf(packageId);
   if (target.state !== "proposed" && target.state !== "unplaced") throw new Refusal(409, "wrong-state", "Dieses Paket ist schon abgerufen.");
   const answer = eligibility();
   if (!answer.eligible) {
     throw new Refusal(422, "not-eligible", "Die Firma darf dieses Paket nicht übernehmen.", answer.reasons.map((reason) => ({ field: "/firm", code: reason.code, sentence: reason.sentence })));
   }
-  setPaket(target, "offered");
+  setPackage(target, "offered");
   target.answer_due = answerDue();
   delete target.answered_at;
   delete target.reason;
   delete target.note;
-  move(paketId, "offered", "call-off", "Im Paket abgerufen");
+  move(packageId, "offered", "call-off", "Im Paket abgerufen");
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const key = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  for (const old of Object.keys(db.offers)) if (db.offers[old] === paketId) delete db.offers[old];
-  db.offers[key] = paketId;
+  for (const old of Object.keys(db.offers)) if (db.offers[old] === packageId) delete db.offers[old];
+  db.offers[key] = packageId;
   db.mail.unshift(offerMail(target, `${origin}/a/${key}`));
-  event("paket.offered", target.id, { paket_id: target.id, firm: target.firm, count: target.count, answer_due: target.answer_due });
+  event("package.offered", target.id, { package_id: target.id, firm: target.firm, count: target.count, answer_due: target.answer_due });
   save();
-  return paket(paketId);
+  return packageRead(packageId);
 }
 
-function unplace(target: Paket, reason: Schemas["Reason"], note?: string) {
-  setPaket(target, "unplaced");
+function unplace(target: Package, reason: Schemas["Reason"], note?: string) {
+  setPackage(target, "unplaced");
   target.answered_at = iso(db.now);
   target.reason = reason;
   if (note) target.note = note;
-  move(target.id, "unplaced", reason.code, `Offen: ${reason.label}`);
-  event("paket.unplaced", target.id, { paket_id: target.id, firm: target.firm, count: target.count, reason });
+  move(target.id, "unplaced", reason.code, `Offen: ${reason.label}`, reason.code === "no-answer" ? "pass" : "firm");
+  event("package.unplaced", target.id, { package_id: target.id, firm: target.firm, count: target.count, reason });
 }
 
 /** The deadline pass: an offered Paket past its answer day becomes unplaced; then what waits for a subscriber is sent. */
 function pass() {
   money.pass();
   hooks.pass();
-  for (const target of db.pakete) {
+  for (const target of db.packages) {
     if (target.state !== "offered" || !target.answer_due) continue;
     if (db.now > Date.parse(`${target.answer_due}T23:59:59+01:00`)) {
       unplace(target, { code: "no-answer", label: `Keine Antwort bis ${formatDate(target.answer_due)}` });
@@ -581,10 +603,10 @@ const DECLINE: Record<Schemas["DeclineCode"], string> = {
   other: "Anderes",
 };
 
-const offered = (key: string): Paket => {
-  const paketId = db.offers[key];
-  if (!paketId) throw new Refusal(404, "not-found", "Diesen Link gibt es nicht (mehr).");
-  return paketOf(paketId);
+const offered = (key: string): Package => {
+  const packageId = db.offers[key];
+  if (!packageId) throw new Refusal(404, "not-found", "Diesen Link gibt es nicht (mehr).");
+  return packageOf(packageId);
 };
 
 export function offer(key: string): Schemas["Offer"] {
@@ -593,14 +615,14 @@ export function offer(key: string): Schemas["Offer"] {
   return {
     state: target.state === "proposed" ? "unplaced" : target.state,
     auftraggeber: { name: AUFTRAGGEBER.name },
-    paket: { job_type_name, count, postcodes, streets, not_before, last_due, prices, payment_term },
+    package: { job_type_name, count, postcodes, streets, not_before, last_due, prices, payment_term },
     answer_due: target.answer_due ?? "",
     ...(target.answered_at ? { answered_at: target.answered_at } : {}),
     ...(target.reason ? { reason: target.reason } : {}),
     ...(target.state === "taken"
       ? {
           jobs: db.jobs
-            .filter((job) => job.paket_id === target.id && job.state === "placed")
+            .filter((job) => job.package_id === target.id && job.state === "placed")
             .map((job) => ({
               location_label: job.location_label,
               reference: job.reference,
@@ -618,17 +640,17 @@ export function offer(key: string): Schemas["Offer"] {
   };
 }
 
-const stillOffered = (target: Paket) => {
+const stillOffered = (target: Package) => {
   if (target.state !== "offered") throw new Refusal(409, "wrong-state", "Dieses Paket ist nicht mehr offen.");
 };
 
 export function take(key: string): Schemas["Offer"] {
   const target = offered(key);
   stillOffered(target);
-  setPaket(target, "taken");
+  setPackage(target, "taken");
   target.answered_at = iso(db.now);
   move(target.id, "placed", "taken", `Vergeben an ${FIRM.name}`);
-  event("paket.taken", target.id, { paket_id: target.id, firm: target.firm, count: target.count });
+  event("package.taken", target.id, { package_id: target.id, firm: target.firm, count: target.count });
   visit.sendFirmLink(location.origin, target);
   save();
   return offer(key);
@@ -652,14 +674,14 @@ export function decline(key: string, reason: Schemas["DeclineCode"], note?: stri
 export const NO_TARGET = { job_id: null, flag_id: null, subscription_id: null, firm: null, firm_name: null, statement_id: null };
 
 export function inbox(): { items: C.InboxItem[] } {
-  const items: C.InboxItem[] = db.pakete
+  const items: C.InboxItem[] = db.packages
     .filter((target) => target.state === "unplaced")
     .map((target) => ({
-      kind: "paket-unplaced",
+      kind: "package-unplaced",
       title: `${target.count} ${target.job_type_name} · ${target.firm_name}`,
       reason: target.reason?.code === "no-answer" ? `${target.reason.label}.` : `Die Firma schafft es nicht: ${target.reason?.label ?? ""}.`,
       since: target.answered_at ?? iso(db.now),
-      paket_id: target.id,
+      package_id: target.id,
       postcodes: target.postcodes,
       count: target.count,
       action: { label: "Erneut abrufen", kind: "call-off" },
@@ -686,18 +708,18 @@ export function inbox(): { items: C.InboxItem[] } {
 export function jobs(query: URLSearchParams): C.Page<C.JobListItem> {
   const q = (query.get("q") ?? "").trim().toLowerCase();
   const state = query.get("state");
-  const paketId = query.get("paket");
+  const packageId = query.get("package");
   const covered = query.get("covered");
   const more = money.listFilter(query);
   const found = db.jobs.filter(
     (job) =>
       (!q || [job.reference, job.serial ?? "", job.street, job.postcode, job.customer_name].some((value) => value.toLowerCase().startsWith(q))) &&
       (!state || job.state === state) &&
-      (!paketId || job.paket_id === paketId) &&
+      (!packageId || job.package_id === packageId) &&
       (covered === null || String(job.covered) === covered) &&
       more(job),
   );
-  if (query.get("akte") === "true") found.sort(money.akteOrder);
+  if (query.get("record") === "true") found.sort(money.recordOrder);
   const start = Number(query.get("cursor") ?? 0);
   const limit = Math.min(Number(query.get("limit") ?? 100), 500);
   const items = found
@@ -808,11 +830,11 @@ export const mail = (mailId: string): Mail => {
 };
 
 /** Walk the road up to an open offer and give its key; for tests. */
-export function seedOffer(origin = location.origin): { key: string; paketId: string } {
+export function seedOffer(origin = location.origin): { key: string; packageId: string } {
   const view = upload("liste.csv");
   const result = commit(view.id);
-  const paketId = result.packages?.[0]?.id ?? "";
-  callOff(paketId, origin);
-  const key = Object.keys(db.offers).find((candidate) => db.offers[candidate] === paketId) ?? "";
-  return { key, paketId };
+  const packageId = result.packages?.[0]?.id ?? "";
+  callOff(packageId, origin);
+  const key = Object.keys(db.offers).find((candidate) => db.offers[candidate] === packageId) ?? "";
+  return { key, packageId };
 }

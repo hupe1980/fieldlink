@@ -160,8 +160,8 @@ fn one_changed_byte_at_each_of_200_positions_is_invalid_and_named() {
 #[test]
 fn a_byte_changed_in_each_file_names_that_file() {
     for target in [
-        "akte.json",
-        "akte.html",
+        "record.json",
+        "record.html",
         "statement-line.json",
         "photos/",
         "results/",
@@ -248,7 +248,7 @@ fn added_removed_renamed_and_duplicate_files_are_named() {
         );
     }
     // Removed: each required file in turn.
-    for gone in ["akte.html", "akte.json", "statement-line.json"] {
+    for gone in ["record.html", "record.json", "statement-line.json"] {
         let mut removed = base.clone();
         removed.retain(|(name, _)| name != gone);
         for (how, verdict) in both(&removed) {
@@ -269,18 +269,18 @@ fn added_removed_renamed_and_duplicate_files_are_named() {
     let mut renamed = base.clone();
     renamed
         .iter_mut()
-        .find(|(name, _)| name == "akte.html")
+        .find(|(name, _)| name == "record.html")
         .unwrap()
-        .0 = "akte2.html".to_owned();
+        .0 = "record2.html".to_owned();
     for (how, verdict) in both(&renamed) {
         assert!(!verdict.valid, "{how}");
         let named = failed(&verdict);
         assert!(
-            named.contains(&("akte.html".to_owned(), "missing".to_owned())),
+            named.contains(&("record.html".to_owned(), "missing".to_owned())),
             "{how}"
         );
         assert!(
-            named.contains(&("akte2.html".to_owned(), "not-allowed".to_owned())),
+            named.contains(&("record2.html".to_owned(), "not-allowed".to_owned())),
             "{how}"
         );
     }
@@ -309,7 +309,7 @@ fn added_removed_renamed_and_duplicate_files_are_named() {
     let verdict = verify(&resign(manifest_only, |_| {}), &none());
     assert!(!verdict.valid);
     let named = failed(&verdict);
-    for required in ["akte.html", "akte.json", "statement-line.json"] {
+    for required in ["record.html", "record.json", "statement-line.json"] {
         assert!(
             named.contains(&(required.to_owned(), "missing".to_owned())),
             "{required}"
@@ -319,16 +319,16 @@ fn added_removed_renamed_and_duplicate_files_are_named() {
     let mut twice = base.clone();
     let copy = twice
         .iter()
-        .find(|(name, _)| name == "akte.json")
+        .find(|(name, _)| name == "record.json")
         .unwrap()
         .clone();
     twice.push(copy);
     let verdict = verify(&pack(&twice), &none());
     assert_eq!(
         failed(&verdict)[0],
-        ("akte.json".to_owned(), "duplicate".to_owned())
+        ("record.json".to_owned(), "duplicate".to_owned())
     );
-    assert_eq!(verdict.sentence, "Ungültig: akte.json kommt zweimal vor.");
+    assert_eq!(verdict.sentence, "Ungültig: record.json kommt zweimal vor.");
 }
 
 #[test]
@@ -396,7 +396,7 @@ fn every_check_row_fails_with_its_code_and_sentence() {
             "Das Inhaltsverzeichnis ist nicht lesbar.",
         ),
         (
-            resign(base.clone(), |m| m["format"] = "fieldlink-akte/9".into()),
+            resign(base.clone(), |m| m["format"] = "fieldlink-record/9".into()),
             "manifest.json",
             "wrong-format",
             "Diese Akte hat ein unbekanntes Format.",
@@ -424,22 +424,28 @@ fn every_check_row_fails_with_its_code_and_sentence() {
         (
             resign(base.clone(), |m| {
                 let files = m["files"].as_array_mut().unwrap();
-                let first = files.iter_mut().find(|f| f["path"] == "akte.html").unwrap();
+                let first = files
+                    .iter_mut()
+                    .find(|f| f["path"] == "record.html")
+                    .unwrap();
                 first["bytes"] = 1.into();
             }),
-            "akte.html",
+            "record.html",
             "size",
-            "Die Größe von akte.html stimmt nicht.",
+            "Die Größe von record.html stimmt nicht.",
         ),
         (
             resign(base.clone(), |m| {
                 let files = m["files"].as_array_mut().unwrap();
-                let first = files.iter_mut().find(|f| f["path"] == "akte.html").unwrap();
+                let first = files
+                    .iter_mut()
+                    .find(|f| f["path"] == "record.html")
+                    .unwrap();
                 first["sha256"] = "00".repeat(32).into();
             }),
-            "akte.html",
+            "record.html",
             "digest",
-            "Die Prüfsumme von akte.html stimmt nicht.",
+            "Die Prüfsumme von record.html stimmt nicht.",
         ),
     ];
     for (bytes, subject, code, sentence) in cases {
@@ -468,11 +474,11 @@ fn every_check_row_fails_with_its_code_and_sentence() {
         format!("Ungültig: Der Name von {name} passt nicht zu seinem Inhalt.")
     );
 
-    // An Akte that is not JSON, and one naming a photo the file lacks.
-    let verdict = verify(&resign(with("akte.json", b"not json"), |_| {}), &none());
+    // A record that is not JSON, and one naming a photo the file lacks.
+    let verdict = verify(&resign(with("record.json", b"not json"), |_| {}), &none());
     assert_eq!(
         failed(&verdict)[0],
-        ("akte.json".to_owned(), "unreadable".to_owned())
+        ("record.json".to_owned(), "unreadable".to_owned())
     );
     let missing: Vec<(String, Vec<u8>)> = base
         .iter()
@@ -482,7 +488,7 @@ fn every_check_row_fails_with_its_code_and_sentence() {
     let verdict = verify(&resign(missing, |_| {}), &none());
     assert_eq!(
         failed(&verdict)[0],
-        ("akte.json".to_owned(), "refers-missing".to_owned())
+        ("record.json".to_owned(), "refers-missing".to_owned())
     );
     assert!(verdict.sentence.contains("das in der Datei fehlt"));
 
@@ -633,7 +639,7 @@ fn the_bytes_of_a_bundle_depend_only_on_the_facts_and_the_instant() {
     assert_ne!(sample(), markup);
     assert!(verify(&markup, &none()).valid);
     let files: BTreeMap<String, Vec<u8>> = entries(&markup).into_iter().collect();
-    let page = String::from_utf8(files["akte.html"].clone()).unwrap();
+    let page = String::from_utf8(files["record.html"].clone()).unwrap();
     assert!(!page.contains("<script") && !page.contains("<img src=x"));
 }
 

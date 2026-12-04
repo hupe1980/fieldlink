@@ -182,12 +182,12 @@ fn print_result(result: &Value, dry_run: bool) -> bool {
             counted(count, "Auftrag", "Aufträge")
         );
     }
-    for paket in result["packages"].as_array().into_iter().flatten() {
-        let count = usize::try_from(paket["count"].as_u64().unwrap_or(0)).unwrap_or(0);
-        let title = explain::paket_title(
+    for package in result["packages"].as_array().into_iter().flatten() {
+        let count = usize::try_from(package["count"].as_u64().unwrap_or(0)).unwrap_or(0);
+        let title = explain::package_title(
             count,
-            paket["job_type_name"].as_str().unwrap_or_default(),
-            paket["firm_name"].as_str().unwrap_or_default(),
+            package["job_type_name"].as_str().unwrap_or_default(),
+            package["firm_name"].as_str().unwrap_or_default(),
         );
         println!("Paket vorgeschlagen: {title}");
     }

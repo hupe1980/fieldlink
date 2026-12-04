@@ -84,6 +84,9 @@ pub struct Options {
     pub listen: Option<String>,
     /// The resolver of delivery addresses, in place of the system's.
     pub lookup: Option<Arc<dyn fieldlink_service::outbound::Lookup>>,
+    /// Whether a sign-in proxy names the coordinator by `x-forwarded-user` and
+    /// `x-forwarded-preferred-username`.
+    pub operator: bool,
 }
 
 impl Default for Options {
@@ -97,6 +100,7 @@ impl Default for Options {
             allow_hosts: Vec::new(),
             listen: None,
             lookup: None,
+            operator: false,
         }
     }
 }
@@ -122,16 +126,20 @@ pub fn config(options: &Options, database_url: &str) -> Config {
     if let Some(listen) = &options.listen {
         set("LISTEN", listen);
     }
+    if options.operator {
+        set("OPERATOR_HEADER", "x-forwarded-user");
+        set("OPERATOR_NAME_HEADER", "x-forwarded-preferred-username");
+    }
     if options.development {
         set("ENVIRONMENT", "development");
         set("CLOCK", &format!("simulated:{START}"));
     } else {
         set("SMTP_URL", "smtp://mail.invalid");
         set(
-            "AKTE_SIGNING_KEY_FILE",
+            "RECORD_SIGNING_KEY_FILE",
             signing_key(&options.blob_dir).to_str().unwrap(),
         );
-        set("AKTE_SIGNING_KEY_VALID_FROM", "2026-01-01");
+        set("RECORD_SIGNING_KEY_VALID_FROM", "2026-01-01");
         set("ACCEPTANCE_SAMPLE_KEY", &"5a".repeat(32));
     }
     Config::from_parts(None, &env).unwrap()
@@ -143,7 +151,7 @@ pub fn signing_key(blobs: &std::path::Path) -> PathBuf {
     let path = blobs.with_extension("signing.key");
     if !path.exists() {
         let _ = std::fs::create_dir_all(path.parent().unwrap());
-        // As `fieldlink akte keygen` writes it: 64 hex digits, mode 0600.
+        // As `fieldlink record keygen` writes it: 64 hex digits, mode 0600.
         let seed: [u8; 32] = std::array::from_fn(|n| u8::try_from(n).unwrap_or(0) ^ 0xa5);
         std::fs::write(&path, format!("{}\n", fieldlink_core::keys::hex(&seed))).unwrap();
         #[cfg(unix)]
@@ -351,11 +359,14 @@ impl Ctx {
         self.send(request.unwrap()).await
     }
 
-    /// A request as the coordinator.
+    /// A request as the coordinator, named as a sign-in proxy would name her; the
+    /// name is read only where the service is told to.
     pub async fn call(&self, method: &str, path: &str, body: Option<Value>) -> (StatusCode, Value) {
-        let answer = self
-            .request(method, path, &[bearer(COORDINATOR)], body)
-            .await;
+        let headers = [
+            bearer(COORDINATOR),
+            ("x-forwarded-user", "u-test".to_owned()),
+        ];
+        let answer = self.request(method, path, &headers, body).await;
         (answer.status, answer.json())
     }
 
@@ -385,6 +396,7 @@ impl Ctx {
             .method("POST")
             .uri("/api/v1/arrivals")
             .header("authorization", format!("Bearer {COORDINATOR}"))
+            .header("x-forwarded-user", "u-test")
             .header(
                 header::CONTENT_TYPE,
                 format!("multipart/form-data; boundary={boundary}"),
@@ -403,14 +415,14 @@ impl Ctx {
             .await
     }
 
-    /// Imports the sample list and calls its Paket off; the Paket's id and the key
+    /// Imports the sample list and calls its package off; the package's id and the key
     /// of the link in the e-mail.
     pub async fn called_off_sample(&self) -> (String, String) {
         let result = self.import("liste.csv", &sample("liste.csv")).await;
-        let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
-        self.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
+        let package = result["packages"][0]["id"].as_str().unwrap().to_owned();
+        self.post(&format!("/api/v1/packages/{package}/call-off"), json!({}))
             .await;
-        (paket, self.offer_key().await)
+        (package, self.offer_key().await)
     }
 
     /// The key of the link in the newest e-mail.
@@ -441,9 +453,9 @@ impl Ctx {
         link.rsplit('#').next().unwrap().to_owned()
     }
 
-    /// Calls a Paket off and takes it as its firm.
-    pub async fn take(&self, paket: &str) {
-        self.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
+    /// Calls a package off and takes it as its firm.
+    pub async fn take(&self, package: &str) {
+        self.post(&format!("/api/v1/packages/{package}/call-off"), json!({}))
             .await;
         let key = self.offer_key().await;
         let taken = self
@@ -457,13 +469,13 @@ impl Ctx {
         assert_eq!(taken.status, StatusCode::OK, "{}", taken.text());
     }
 
-    /// Imports the sample list and has its firm take the Paket: 40 placed jobs of
-    /// `elektro-meier`. The Paket's id.
+    /// Imports the sample list and has its firm take the package: 40 placed jobs of
+    /// `elektro-meier`. The package's id.
     pub async fn taken_sample(&self) -> String {
         let result = self.import("liste.csv", &sample("liste.csv")).await;
-        let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
-        self.take(&paket).await;
-        paket
+        let package = result["packages"][0]["id"].as_str().unwrap().to_owned();
+        self.take(&package).await;
+        package
     }
 
     /// A request with a link key, or any other token, as its credential.
@@ -710,7 +722,7 @@ impl Ctx {
             "job" => "SELECT COUNT(*) FROM job",
             "result" => "SELECT COUNT(*) FROM result",
             "catalog_version" => "SELECT COUNT(*) FROM catalog_version",
-            "paket" => "SELECT COUNT(*) FROM paket",
+            "package" => "SELECT COUNT(*) FROM package",
             "event" => "SELECT COUNT(*) FROM event",
             "job_history" => "SELECT COUNT(*) FROM job_history",
             "mail" => "SELECT COUNT(*) FROM mail",

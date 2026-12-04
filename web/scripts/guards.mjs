@@ -40,7 +40,7 @@ const RULES = [
 ];
 
 /** The directories whose screens show the Akte and the statements, and what they never use. */
-export const STRICT_DIRS = ["src/ui/akte", "src/ui/statement", "src/desk/abrechnung", "src/firm/abrechnung"];
+export const STRICT_DIRS = ["src/ui/record", "src/ui/statement", "src/desk/abrechnung", "src/firm/abrechnung"];
 const STRICT_RULES = [{ name: "markup in an Akte or statement screen", pattern: /innerHTML|outerHTML|dangerouslySetInnerHTML|srcDoc|srcdoc|DOMParser|createContextualFragment|document\.write|<iframe/ }];
 
 /** Drop comments, keeping line numbers; `//` after a colon is part of an address, not a comment. */
@@ -153,7 +153,7 @@ export function selfTest(log = console.log) {
     broken += 1;
     log("✗ refused the policy as it must be");
   }
-  for (const text of fixture("akte-markup.txt").split("\n").filter(Boolean)) {
+  for (const text of fixture("record-markup.txt").split("\n").filter(Boolean)) {
     expect(scan(text, STRICT_RULES).length > 0, "markup in an Akte or statement screen", text.trim());
   }
   if (scan("<p>{objection.note}</p>", STRICT_RULES).length > 0) {
@@ -171,7 +171,7 @@ export function selfTest(log = console.log) {
 }
 
 /** The entries that load neither the router nor the component library. */
-export const LIGHT_ENTRIES = ["src/offer/main.tsx", "src/einsatz/main.tsx"];
+export const LIGHT_ENTRIES = ["src/offer/main.tsx", "src/field/main.tsx"];
 
 /** Every finding in the screens' source, as printable lines. */
 export function check() {

@@ -33,12 +33,12 @@ async fn clone_jobs(
          ), jobs AS (
              INSERT INTO job (id, reference, job_type, catalog_version, document, document_digest,
                               postcode, street, house_number, addition, town, customer_name,
-                              serial, not_before, due, due_day, firm, lot, paket_id, state,
+                              serial, not_before, due, due_day, firm, lot, package_id, state,
                               failed_visits, ended_at, arrival_id, created_at)
              SELECT gen_random_uuid(), $1 || n, t.job_type, t.catalog_version, t.document,
                     t.document_digest, t.postcode, t.street, t.house_number, t.addition, t.town,
                     t.customer_name, t.serial, t.not_before, t.due, t.due_day, t.firm, t.lot,
-                    t.paket_id, $3, 0, $4, t.arrival_id, $4
+                    t.package_id, $3, 0, $4, t.arrival_id, $4
              FROM template t, generate_series(1, $2) n
              RETURNING id
          ), visits AS (
@@ -112,11 +112,11 @@ async fn the_budgets_hold_with_50000_jobs_stored() {
     sqlx::query(
         "INSERT INTO job (id, reference, job_type, catalog_version, document, document_digest,
                           postcode, street, house_number, addition, town, customer_name, serial,
-                          not_before, due, due_day, firm, lot, paket_id, state, arrival_id,
+                          not_before, due, due_day, firm, lot, package_id, state, arrival_id,
                           created_at)
          SELECT gen_random_uuid(), 'PERF-P' || n, job_type, catalog_version, document,
                 document_digest, postcode, street, house_number, addition, town, customer_name,
-                serial, not_before, due, due_day, firm, lot, paket_id, 'placed', arrival_id,
+                serial, not_before, due, due_day, firm, lot, package_id, 'placed', arrival_id,
                 created_at
          FROM job, generate_series(1, 38000) n WHERE reference = 'PM-4711'",
     )
@@ -284,11 +284,11 @@ async fn a_year_of_statements_lists_and_seals_within_the_budgets() {
     sqlx::query(
         "INSERT INTO job (id, reference, job_type, catalog_version, document, document_digest,
                           postcode, street, house_number, addition, town, customer_name, serial,
-                          not_before, due, due_day, firm, lot, paket_id, state, ended_at,
+                          not_before, due, due_day, firm, lot, package_id, state, ended_at,
                           arrival_id, created_at)
          SELECT gen_random_uuid(), 'PERF-Y' || n, job_type, catalog_version, document,
                 document_digest, postcode, street, house_number, addition, town, customer_name,
-                serial, not_before, due, due_day, firm, lot, paket_id, 'settled', $1,
+                serial, not_before, due, due_day, firm, lot, package_id, 'settled', $1,
                 arrival_id, created_at
          FROM job, generate_series(1, 49920) n WHERE reference = 'PM-4711'",
     )
@@ -341,10 +341,10 @@ async fn a_year_of_statements_lists_and_seals_within_the_budgets() {
              INSERT INTO job (id, reference, job_type, catalog_version, document,
                               document_digest, postcode, street, house_number, addition, town,
                               customer_name, serial, not_before, due, due_day, firm, lot,
-                              paket_id, state, failed_visits, arrival_id, created_at)
+                              package_id, state, failed_visits, arrival_id, created_at)
              SELECT gen_random_uuid(), 'PERF-F' || n, job_type, catalog_version, document,
                     document_digest, postcode, street, house_number, addition, town,
-                    customer_name, serial, not_before, due, due_day, firm, lot, paket_id,
+                    customer_name, serial, not_before, due, due_day, firm, lot, package_id,
                     'placed', 1, arrival_id, created_at
              FROM job, generate_series(1, 5000) n WHERE reference = 'PM-4711'
              RETURNING id

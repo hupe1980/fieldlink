@@ -372,7 +372,7 @@ mod tests {
     #[test]
     fn malleable_signatures_and_small_order_keys_fail() {
         let key = Signing::from_seed(&[3; 32]);
-        let message = b"fieldlink-akte/1\n{}";
+        let message = b"fieldlink-record/1\n{}";
         let good = key.sign(message);
         assert!(verify(&key.public_key(), message, &good));
         // S + L: the same signature with a non-canonical scalar.

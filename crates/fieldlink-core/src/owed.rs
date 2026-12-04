@@ -126,7 +126,7 @@ pub struct JobMoneyFacts {
     pub job_type: Id,
     /// The job type's German name.
     pub job_type_label: String,
-    /// The framework version of the job's Paket.
+    /// The framework version of the job's package.
     pub framework_version: String,
     /// The job's catalogue version.
     pub catalog_version: String,

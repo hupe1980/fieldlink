@@ -94,12 +94,12 @@ fn service_with(development: bool, data: &str, catalogue: &str) -> Option<Servic
             let key = std::env::temp_dir().join(format!("{name}-signing.key"));
             // The command a deployment uses.
             let made = std::process::Command::new(env!("CARGO_BIN_EXE_fieldlink"))
-                .args(["akte", "keygen", "--out", key.to_str().unwrap()])
+                .args(["record", "keygen", "--out", key.to_str().unwrap()])
                 .output()
                 .unwrap();
             assert!(made.status.success(), "{made:?}");
-            set("AKTE_SIGNING_KEY_FILE", key.to_str().unwrap());
-            set("AKTE_SIGNING_KEY_VALID_FROM", "2026-01-01");
+            set("RECORD_SIGNING_KEY_FILE", key.to_str().unwrap());
+            set("RECORD_SIGNING_KEY_VALID_FROM", "2026-01-01");
             set("ACCEPTANCE_SAMPLE_KEY", &"5a".repeat(32));
         }
         let config = Config::from_parts(None, &env).unwrap();
@@ -435,24 +435,24 @@ fn play_prints_each_step_and_a_production_service_is_no_playground() {
     // The bundle of the road, exported and verified.
     let dir = std::env::temp_dir().join(format!("{}-out", road.name));
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("akte.zip");
+    let file = dir.join("record.zip");
     let file = file.to_str().unwrap();
     let (code, _, err) = run(
         &[
-            "akte", "export", "--last", "--server", &road.url, "--out", file,
+            "record", "export", "--last", "--server", &road.url, "--out", file,
         ],
         &[("FIELDLINK_TOKEN", "")],
     );
     assert_eq!(code, 0, "{err}");
     let (code, _, err) = run(
         &[
-            "akte", "export", "PM-4712", "--server", &road.url, "--out", file,
+            "record", "export", "PM-4712", "--server", &road.url, "--out", file,
         ],
         &[("FIELDLINK_TOKEN", "")],
     );
     assert_eq!(code, 1);
     assert!(err.contains("gibt es schon"), "{err}");
-    let (code, out, _) = run(&["akte", "verify", file], &[]);
+    let (code, out, _) = run(&["record", "verify", file], &[]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("Entwicklungsschlüssel"), "{out}");
     let _ = std::fs::remove_dir_all(&dir);

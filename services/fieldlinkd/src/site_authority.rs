@@ -238,18 +238,18 @@ pub(crate) async fn withheld(
     Ok(blocked)
 }
 
-/// Verifies every referenced site before a Paket can be offered or taken.
-pub(crate) async fn check_paket(
+/// Verifies every referenced site before a package can be offered or taken.
+pub(crate) async fn check_package(
     state: &AppState,
     conn: &mut PgConnection,
-    paket: Uuid,
+    package: Uuid,
     firm: &str,
 ) -> ApiResult<()> {
     let rows = sqlx::query(
         "SELECT job_type, catalog_version, document, site_authority, firm FROM job
-         WHERE paket_id = $1 AND state <> 'cancelled' AND document ? 'site_ref'",
+         WHERE package_id = $1 AND state <> 'cancelled' AND document ? 'site_ref'",
     )
-    .bind(paket)
+    .bind(package)
     .fetch_all(conn)
     .await?;
     if rows.is_empty() {

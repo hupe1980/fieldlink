@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.package.unplaced.json",
+  "title": "A Paket has no firm again",
+  "description": "The firm reported that it cannot take the Paket, or the answer deadline passed. Neither affects a later decision about the firm. `subject` is the Paket's id.",
+  "type": "object",
+  "properties": {
+    "package_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The Paket."
+    },
+    "firm": {
+      "type": "string",
+      "description": "The firm's id."
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number of jobs of the Paket that are not cancelled."
+    },
+    "reason": {
+      "type": "object",
+      "description": "Why, as a stable code and its German label.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "`no-capacity`, `outside-area`, `price`, `other`, `no-answer` when the deadline passed, or `mail-not-sent` when the offer e-mail could not be delivered."
+        },
+        "label": {
+          "type": "string",
+          "description": "The German label of the code."
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "package_id",
+    "firm",
+    "count",
+    "reason"
+  ],
+  "additionalProperties": false
+}

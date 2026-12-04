@@ -13,7 +13,7 @@ const words = {
   noWasm: 'Dieser Browser kann die Prüfung nicht ausführen (WebAssembly fehlt).',
   tooLarge: 'Die Datei ist größer als 64 MB.',
   noModule: 'Das Prüfmodul ließ sich nicht laden.',
-  noMemory: 'Für diese Datei reicht der Speicher der Prüfung nicht. Bitte den Browser neu laden oder fieldlink akte verify nutzen.',
+  noMemory: 'Für diese Datei reicht der Speicher der Prüfung nicht. Bitte den Browser neu laden oder fieldlink record verify nutzen.',
   ok: 'stimmt',
   skipped: 'nicht geprüft',
 };

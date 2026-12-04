@@ -1,6 +1,6 @@
 +++
 title = "The HTTP interface"
-description = "The OpenAPI document and where it is served, credentials, roles and link keys, RFC 9457 refusals with their codes and statuses, Idempotency-Key, and events with their schemas."
+description = "The OpenAPI document and where it is served, credentials, roles, link keys and the coordinator named by the sign-in proxy, RFC 9457 refusals with their codes and statuses, Idempotency-Key, events with their envelope and schemas, erasure and the MCP tools."
 weight = 70
 
 [extra]
@@ -28,15 +28,20 @@ and types that serve it.
 
 | Routes | What they are for |
 |---|---|
-| `/api/v1/jobs` | [Job documents](@/docs/job-document.md): send, list, read, cancel, and why a firm has a job. |
+| `/api/v1/jobs` | [Job documents](@/docs/job-document.md): send, list, read, cancel, and why a firm has a job; its result, photos, [record](@/docs/record.md) and bundle. |
 | `/api/v1/arrivals` | [Importing a list](@/docs/import.md): upload, mapping, check, commit, error list. |
-| `/api/v1/packages`, `/api/v1/inbox` | [Pakete](@/docs/pakete.md): list, read, call off; the Eingang. |
-| `/api/v1/offers/{key}` | The firm's [offer](@/docs/pakete.md#the-offer-page): read, take, decline. |
+| `/api/v1/packages`, `/api/v1/inbox` | [Packages](@/docs/packages.md): list, read, call off; the Eingang. |
+| `/api/v1/offers/{key}` | The firm's [offer](@/docs/packages.md#the-offer-page): read, take, decline. |
+| `/api/v1/firms/{firm}/link` | A new [workspace link](@/docs/field-app.md#the-two-links) for a firm. |
+| `/api/v1/firm`, `/api/v1/field` | The firm's workspace and the Monteur's [field app](@/docs/field-app.md). |
+| `/api/v1/visits/{id}/dispute`, `…/resolution` | A customer's [dispute](@/docs/visit.md#disputes) of a failed visit and its resolution. |
+| `/api/v1/acceptances` | [Acceptance](@/docs/acceptance.md): what waits, and accepting many at once. |
+| `/api/v1/statements` | [Statements](@/docs/statements.md): read, CSV, the paid date, answers to a firm's objections. |
+| `/api/v1/subscriptions` | [Webhooks](@/docs/webhooks.md): subscriptions, deliveries, replay. |
 | `/api/v1/events` | The [events](#events). |
 | `/api/v1/erasures` | A client system's [erasure](#erasure) of a household. |
-| `/api/v1/me` | The role of the credential, the Auftraggeber and the service's time. |
+| `/api/v1/me` | The role of the credential, the person the sign-in proxy names, the Auftraggeber and the service's time. |
 | `/api/v1/dev` | [Development mode](@/docs/running.md#development-mode) only. |
-| `/health/live`, `/health/ready` | The [probes](@/docs/running.md#probes). |
 
 Lists of jobs are paged with `limit` (100 by default, at most 500) and the
 `next_cursor` of the page before. `GET /api/v1/jobs?q=` finds jobs by the
@@ -53,7 +58,7 @@ curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/me
 ```
 
 ```json
-{"role":"coordinator","auftraggeber":{"id":"stadtwerke-musterstadt","name":"Stadtwerke Musterstadt"},"clock":{"now":"2026-11-19T07:00:09Z","simulated":true},"development":true}
+{"role":"coordinator","auftraggeber":{"id":"stadtwerke-musterstadt","name":"Stadtwerke Musterstadt"},"clock":{"now":"2026-11-19T07:00:09Z","simulated":true},"development":true,"operator":null}
 ```
 
 A credential stands for one of three roles, or it is the key of a link. The
@@ -64,15 +69,15 @@ its operator's identity provider instead (below).
 | Credential | Who | May |
 |---|---|---|
 | `coordinator` | A person coordinating the work. | Everything on the Auftraggeber's side. |
-| `system` | A client system, such as the Auftraggeber's ERP. | Send, read and cancel jobs, ask why, read results, photos and events; accept or object to a submitted job; read statements and Akten and export a bundle. |
+| `system` | A client system, such as the Auftraggeber's ERP. | Send, read and cancel jobs, ask why, read results, photos and events; accept or object to a submitted job; record and resolve a dispute; read statements and records and export a bundle. |
 | `subscriber` | A system that only follows what happens. | Read events, and nothing else. |
-| `flf_…` | A firm's office, by its [workspace link](@/docs/einsatz.md#the-two-links). | The routes under `/api/v1/firm`, for that firm: its jobs with their money, its statements and their objections, its Akten without marks. |
+| `flf_…` | A firm's office, by its [workspace link](@/docs/field-app.md#the-two-links). | The routes under `/api/v1/firm`, for that firm: its jobs with their money, its statements and their objections, its records without marks. |
 | `flm_…` | A Monteur, by his link. | The routes under `/api/v1/field`, for his jobs. |
 
-Importing a list, Pakete, the Eingang,
+Importing a list, packages, the Eingang,
 [subscriptions](@/docs/webhooks.md), recording a statement's paid date and
 answering a firm's objection to a line are the coordinator's. A subscriber reads
-no statement and no Akte. The firm's office never sees a mark of the
+no statement and no record. The firm's office never sees a mark of the
 [acceptance](@/docs/acceptance.md#marks-and-the-sample).
 
 `GET /.well-known/fieldlink-keys.json` takes no credential: it publishes the
@@ -101,9 +106,34 @@ A key rotation is a JWK set with the old and the new key during the overlap. A
 token that fails any of these is the same `401` as a wrong token. Development
 mode keeps static tokens for both roles, on loopback only.
 
-Two groups of routes take no token. The probes need nothing. The routes under
+Two groups of routes take no token. The probes, on the operations listener, need
+nothing. The routes under
 `/api/v1/offers/{key}` take the key of the e-mailed link instead: whoever holds
 the link may read and answer that one offer.
+
+### A named coordinator
+
+The coordinator's token names a role, not a person. To record who acted, the
+operator puts its sign-in proxy (oauth2-proxy, Pomerium) in front of the Desk;
+the proxy holds the coordinator's token and adds headers that name the signed-in
+person. With [`operator.header`](@/docs/running.md#a-named-coordinator)
+configured, every request with the coordinator's token must carry it:
+
+- the id header (such as `X-Forwarded-User`) holds 1 to 200 characters without a
+  control character; missing or invalid, the request is refused with `401`:
+  „Die Anmeldung fehlt: Die Anfrage kam ohne den Namen der angemeldeten Person
+  über den Anmelde-Proxy. Bitte über die Anmeldung des Betreibers öffnen.“
+- the name header (`operator.name_header`, such as
+  `X-Forwarded-Preferred-Username`) is optional; without it the id stands in, and
+  an invalid one is refused like a missing id.
+
+The headers are believed only beside the coordinator's token, never beside
+another credential. `GET /api/v1/me` answers `"operator": {"id": …, "name": …}`.
+Each history entry carries `by`: `{"kind": "coordinator", "name": "Anna Berg"}`,
+`{"kind": "system"}`, `{"kind": "firm", "firm": "elektro-meier"}` or
+`{"kind": "pass"}` for the service's clock. Acceptances, objections, answers,
+disputes and payments record the person too. An event names the person only by
+id, as `authid` `operator:<id>`.
 
 ## Refusals
 
@@ -124,7 +154,7 @@ Every refusal is `application/problem+json` as RFC 9457 describes it:
 
 | `code` | Status | When |
 |---|---|---|
-| `unauthorised` | 401 | No valid token. |
+| `unauthorised` | 401 | No valid token, or a coordinator request the sign-in proxy did not [name](#a-named-coordinator). |
 | `forbidden` | 403 | The role may not do this, or an answer to an offer did not come from the offer's page. |
 | `not-found` | 404 | Nothing under this address. An offer key that leads nowhere gets the same answer whatever was wrong with it. |
 | `invalid-input` | 422 | The request cannot be read or breaks a rule. |
@@ -137,7 +167,7 @@ Every refusal is `application/problem+json` as RFC 9457 describes it:
 | `not-complete` | 422 | A [visit](@/docs/visit.md#a-visit-that-is-done) was submitted whose evidence is not complete; `faults` name each unmet item. |
 | `already-started` | 409 | A job is cancelled while a visit is open; `started_at` says since when. |
 | `address-refused` | 422 | A subscription's [address](@/docs/webhooks.md#the-address) is not allowed; the fault at `/url` says why. |
-| `erased` | 410 | The household's data of the job was [erased](#erasure): its Akte and result documents. |
+| `erased` | 410 | The household's data of the job was [erased](#erasure): its record and result documents. |
 | `unavailable` | 503 | The service cannot reach its database. |
 | `internal` | 500 | A fault of the service. The cause goes to the log, never to the answer. |
 
@@ -183,7 +213,7 @@ idempotent-replayed: true
 ```
 
 (The headers of the second answer that concern it.) Without the key the second
-call-off is refused, because the Paket is offered already:
+call-off is refused, because the package is offered already:
 
 ```json
 {"code":"wrong-state","detail":"Das Paket ist im Zustand „Abgerufen“. Abrufen geht nur, solange es vorgeschlagen oder offen ist.","status":409,"title":"Im jetzigen Zustand nicht möglich","type":"https://fieldlink.dev/problems/wrong-state"}
@@ -194,7 +224,7 @@ Jobs have a second guard that needs no header: a
 
 ## Events
 
-Every change of a job or a Paket is recorded as an event, in the transaction of
+Every change of a job or a package is recorded as an event, in the transaction of
 the change: there is no change without its event and no event without its change.
 A subscriber reads them with `GET /api/v1/events`; each of the three roles may.
 A [subscription](@/docs/webhooks.md) has them sent instead.
@@ -218,8 +248,11 @@ curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8080/api/v1/events?l
       "dataclassification": "confidential",
       "dataregulation": "GDPR",
       "datacategory": "standard",
-      "sequence": "1",
+      "sequence": "0000000001",
       "partitionkey": "PM-4711",
+      "correlationid": "01a1f604-9520-7c1d-a6f0-2b7d3e9c4a11",
+      "authtype": "user",
+      "authid": "token:5c1e0a7d2b9f4e31",
       "data": {
         "client_reference": "PM-4711",
         "covered": true,
@@ -240,8 +273,11 @@ curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8080/api/v1/events?l
       "dataclassification": "confidential",
       "dataregulation": "GDPR",
       "datacategory": "standard",
-      "sequence": "4",
+      "sequence": "0000000004",
       "partitionkey": "PM-4712",
+      "correlationid": "01a1f63b-77a1-7d02-8c4e-91f0b2a6d5e3",
+      "authtype": "app_user",
+      "authid": "firm:elektro-meier",
       "data": {
         "profile": "appointment@1",
         "client_reference": "PM-4712",
@@ -277,7 +313,8 @@ pass it as `after` to get what follows; `limit` is 100 by default and at most
 500. A page with no items returns the `after` it was given, so a subscriber asks
 again with the same value later. Events are never changed or removed.
 `subject` reads the events of one subject only, matched exactly (a job's
-reference, a Paket's or a statement's id), with `after`, `limit` and `next` as above.
+reference, a package's or a statement's id), with `after`, `limit` and `next` as
+above.
 
 **The envelope** is CloudEvents 1.0 in structured JSON. A receiver routes on
 `dataschema` and correlates on `data.client_reference`; `source` and `id`
@@ -289,18 +326,22 @@ together identify an event, so a receiver drops a second delivery by that pair.
 | `source` | `urn:fieldlink:fieldlinkd:tenant:<id of the Auftraggeber>`. |
 | `type` | One of the types below. |
 | `time` | When it happened, by the service's clock. |
-| `subject` | The client's reference for an event about a job, the Paket's or statement's id otherwise. |
+| `subject` | The client's reference for an event about a job, the package's or statement's id otherwise. |
 | `dataschema` | For a visit fact `urn:open-utility-stack:appointment:1`; otherwise `https://fieldlink.dev/schemas/events/v1/<type>.json`, the `$id` of the type's JSON Schema. |
 | `dataclassification` | `confidential`; `public` only for the test event. |
 | `dataregulation`, `datacategory` | `GDPR` and `standard` on every event about a job or a statement: a household's order, a firm that may be one person. |
-| `sequence` | On events about a job and a statement: the event's number among its subject's events, from 1, as a string. It has no gap and no double. |
-| `partitionkey` | On events about a job: the client's reference, so a broker keeps a job's events in order. |
+| `sequence` | On events about a job and a statement: the event's number among its subject's events, from 1, without a gap or a double, as a string of ten digits padded with zeros (`0000000001`), so that strings compare as the numbers do. |
+| `partitionkey` | The `subject`, so a broker keeps the events of a job, a package or a statement in order. |
+| `correlationid` | One id per command: every event one request or one pass of the clock caused shares it. |
+| `causationid` | The `id` of the received event that caused this one: on the events of an [erasure](#erasure), the erasure's id. Absent otherwise. |
+| `authtype` | Who acted, by the CloudEvents Auth Context: `user` (the coordinator), `service_account` (a client system), `app_user` (a firm's office or a Monteur), `system` (the service's clock). |
+| `authid` | `operator:<id>` for a [named coordinator](#a-named-coordinator), else `token:<16 hex digits of the token's digest>`; `system:<sub>` for a client system; `firm:<id>` for a firm's and a Monteur's work, never the person. Absent for `system`. |
 | `data` | What happened, by the schema `dataschema` names. |
 
 **The client's reference.** Every event about a job carries the reference the
 client gave the job as `data.client_reference`, byte for byte, and the same value
-as `subject`. A Paket's events are about the Paket and list no jobs, so they stay
-small whatever the Paket holds: when the firm takes it or not, each job gets its
+as `subject`. A package's events are about the package and list no jobs, so they
+stay small whatever the package holds: when the firm takes it or not, each job gets its
 own `job.placed` or `job.unplaced` with its reference. A statement's events lead
 to the statement, whose lines carry each job's reference.
 
@@ -310,23 +351,23 @@ published with this site and kept in the repository under `schemas/events/v1/`.
 | Type | Recorded when |
 |---|---|
 | [`de.fieldlink.job.created`](../../schemas/events/v1/de.fieldlink.job.created.json) | A job document passed every rule and was stored. |
-| [`de.fieldlink.job.placed`](../../schemas/events/v1/de.fieldlink.job.placed.json) | A firm took the job's Paket. |
-| [`de.fieldlink.job.unplaced`](../../schemas/events/v1/de.fieldlink.job.unplaced.json) | The firm declined the job's Paket, or the answer deadline passed. |
-| [`de.fieldlink.visit.scheduled`](../../schemas/events/v1/de.fieldlink.visit.scheduled.json) | The firm agreed the day, and perhaps a window, with the customer. `appointment@1` `confirmed`. |
-| [`de.fieldlink.visit.failed`](../../schemas/events/v1/de.fieldlink.visit.failed.json) | A visit ended with an [outcome](@/docs/visit.md#a-visit-that-cannot-be-done). `appointment@1` `failed`; `final` in the extension says whether it ended the job. |
+| [`de.fieldlink.job.placed`](../../schemas/events/v1/de.fieldlink.job.placed.json) | A firm took the job's package. |
+| [`de.fieldlink.job.unplaced`](../../schemas/events/v1/de.fieldlink.job.unplaced.json) | The firm declined the job's package, or the answer deadline passed. |
+| [`de.fieldlink.visit.scheduled`](../../schemas/events/v1/de.fieldlink.visit.scheduled.json) | The firm agreed the day, and perhaps a half day or a window, with the customer. `appointment@1` `confirmed`. |
+| [`de.fieldlink.visit.failed`](../../schemas/events/v1/de.fieldlink.visit.failed.json) | A visit ended with an [outcome](@/docs/visit.md#a-visit-that-cannot-be-done). `appointment@1` `failed`; `final` in the extension says whether it ended the job. Recorded again when the customer [disputes](@/docs/visit.md#disputes) it and when the dispute is resolved. |
 | [`de.fieldlink.job.submitted`](../../schemas/events/v1/de.fieldlink.job.submitted.json) | A visit was submitted and is complete. `appointment@1` `completed`; the extension names the [result](@/docs/result-document.md) by shape, address and digest. |
 | [`de.fieldlink.job.cancelled`](../../schemas/events/v1/de.fieldlink.job.cancelled.json) | The client cancelled the job. `appointment@1` `cancelled`. |
 | [`de.fieldlink.job.failed`](../../schemas/events/v1/de.fieldlink.job.failed.json) | The last allowed visit failed, or an outcome ended the job. Recorded directly after that visit's `visit.failed`. |
-| [`de.fieldlink.job.accepted`](../../schemas/events/v1/de.fieldlink.job.accepted.json) | A submitted job was [accepted](@/docs/acceptance.md): by silence (`lapsed`), by a person or by a system, with the date and any reserved defects. |
+| [`de.fieldlink.job.accepted`](../../schemas/events/v1/de.fieldlink.job.accepted.json) | A submitted job was [accepted](@/docs/acceptance.md): by silence (`lapsed`), by a person or by a system, with the date, any reserved defects and `result.done_at`, when the accepted visit ended. |
 | [`de.fieldlink.job.returned`](../../schemas/events/v1/de.fieldlink.job.returned.json) | An objection returned the job to its firm, with the defects' codes and labels and how often it was returned; never the note. |
 | [`de.fieldlink.statement.sealed`](../../schemas/events/v1/de.fieldlink.statement.sealed.json) | A firm's [weekly statement](@/docs/statements.md) was sealed: id, firm, week, line count, due day, digest and address; no amount. |
 | [`de.fieldlink.statement.paid`](../../schemas/events/v1/de.fieldlink.statement.paid.json) | The coordinator recorded the day a statement was paid. |
-| [`de.fieldlink.paket.offered`](../../schemas/events/v1/de.fieldlink.paket.offered.json) | A Paket was called off to its firm. |
-| [`de.fieldlink.paket.taken`](../../schemas/events/v1/de.fieldlink.paket.taken.json) | The firm took the Paket. |
-| [`de.fieldlink.paket.unplaced`](../../schemas/events/v1/de.fieldlink.paket.unplaced.json) | The firm declined the Paket, or the answer deadline passed. |
+| [`de.fieldlink.package.offered`](../../schemas/events/v1/de.fieldlink.package.offered.json) | A package was called off to its firm. |
+| [`de.fieldlink.package.taken`](../../schemas/events/v1/de.fieldlink.package.taken.json) | The firm took the package. |
+| [`de.fieldlink.package.unplaced`](../../schemas/events/v1/de.fieldlink.package.unplaced.json) | The firm declined the package, or the answer deadline passed. |
 | `de.fieldlink.erasure.confirmed` | fieldlink answered an [erasure](#erasure): the `erasure@1` Confirmation, `dataschema` `urn:open-utility-stack:erasure:1#/$defs/Confirmation`, `subject` the erased person's reference. |
 
-A call-off records `paket.offered` and no event per job; the jobs' histories
+A call-off records `package.offered` and no event per job; the jobs' histories
 keep the change. A statement's events have the statement's id as `subject` and
 `sequence` 1 for `sealed`, 2 for `paid`.
 
@@ -334,8 +375,8 @@ A visit's events are job events: their `subject` is the job's reference and they
 count in its `sequence`. An assignment without an agreed day, a started or
 abandoned visit and an acknowledged flag record no event.
 `de.fieldlink.test.ping` is the
-[test event](@/docs/webhooks.md#the-test-event-and-the-log) of a subscription
-and is never in this log.
+[test event](@/docs/webhooks.md#the-test-event-and-the-log) of a subscription,
+with the subscription's id as `subject`, and is never in this log.
 
 **Visit facts as `appointment@1`.** A day agreed, a visit done or failed and a
 cancelled job are published once each, in the Open Utility Stack's role contract
@@ -346,9 +387,9 @@ field-service system the same way. fieldlink's own detail is under
 
 | Type | `status` | `on` | Other fields |
 |---|---|---|---|
-| `visit.scheduled` | `confirmed` | the agreed day | `from` and `until` when a window was agreed, `performer` |
+| `visit.scheduled` | `confirmed` | the agreed day | `half_day` (`morning`, `afternoon`) or `from` and `until` when one was agreed, `performer` |
 | `job.submitted` | `completed` | the Berlin day the visit ended | `performer` |
-| `visit.failed` | `failed` | the Berlin day the visit ended | `performer`; `reason`, the outcome's German label; `responsible`: `customer`, `firm`, `client` or `nobody` |
+| `visit.failed` | `failed` | the Berlin day the visit ended | `performer`; `reason`, the outcome's German label; `responsible`: `customer`, `firm`, `client` or `nobody`; `disputed: true` while a dispute is open |
 | `job.cancelled` | `cancelled` | the Berlin day of the cancel | `reason`, the cause's German label; `cancelled_at`; `cancelled_by` `client`; `performer` once a firm had the job |
 
 `appointment.id` is the visit's id, or the job's where no visit exists (an agreed
@@ -359,7 +400,7 @@ day, a cancel). `on` is a calendar day in Europe/Berlin: a visit that ends at
 an address, a customer's or a Monteur's name, a person's id, a serial, a reading,
 a note or a photo's digest, and no sentence a person wrote: the reason of a
 cancel is read with the job, as `reason` of its history entry, and a firm's note
-to a decline with the Paket. A subscriber that needs more reads the job or its
+to a decline with the package. A subscriber that needs more reads the job or its
 result with its own credential.
 
 **Versions.** Events are a contract with subscribers the service does not know.
@@ -385,26 +426,28 @@ the coordinator, at most 64 KiB and 100 references.
 
 - **Which jobs.** `subject` and `also_known_as`, compared for equality: kind `job`
   with the client's reference, kind `device` with the serial or an asset id,
-  every other kind with the job's `assets`.
+  every other kind with the job's `assets`. A device, a metering point or another
+  reference outlives the person, so by such a reference only the jobs that
+  arrived up to `erased_at` are erased.
 - **What goes.** The customer's name and the address (also from the stored job
   document), the reasons in the history, the visits' notes and captures, the
   photos and their files, the result documents and the notes of objections. A
   job still open is cancelled first, and an open visit ends as abandoned. The job
   type's `retention` does not hold an erasure: the Auftraggeber decides
-  (Art. 28(3)(g) GDPR), so a client that needs the evidence exports the Akte
+  (Art. 28(3)(g) GDPR), so a client that needs the evidence exports the record
   first.
 - **What stays.** The job with its reference, type, dates and state, the digests,
-  and the Gutschriften: a statement is a self-billed invoice and is kept eight
-  years.
+  and the statements: the Auftraggeber's Gutschrift is drawn from them, so they are
+  vouchers and are kept eight years.
 - **The answer** is the profile's Confirmation, in the response and as
   `de.fieldlink.erasure.confirmed` to the subscriptions, never to `confirm_to`:
   `none-held` when no job matched, `retained` with `invoices` and the last day
-  while a Gutschrift holds a matched job's reference or may still, `anonymised`
+  while a statement holds a matched job's reference or may still, `anonymised`
   otherwise.
 - **Again.** The same `source` and `id` answer the same Confirmation; with another
   `data` or from another caller, `conflict`.
 
-An erased job shows `erased_at`; its Akte and result documents answer `erased`.
+An erased job shows `erased_at`; its record and result documents answer `erased`.
 
 ## Agents (MCP)
 
@@ -421,7 +464,7 @@ pays.
 | `job` | `read` | `GET /api/v1/jobs/{id}` | one job with history, visits, result, acceptance and money |
 | `why` | `read` | `GET /api/v1/jobs/{id}/why` | why a firm has the job, and „Darf die Firma?“ with its reasons |
 | `inbox` | `read` | `GET /api/v1/inbox` | the Eingang |
-| `packages` | `read` | `GET /api/v1/packages` | the Pakete |
+| `packages` | `read` | `GET /api/v1/packages` | the packages |
 | `statements` | `read` | `GET /api/v1/statements` | the weekly statements |
 
 Each tool states its level in `_meta["x-mcp"]` and a read-only annotation, and its

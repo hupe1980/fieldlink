@@ -51,6 +51,15 @@ const BATCH: i64 = 64;
 /// How long a finished delivery stays in the log.
 const KEPT: Duration = Duration::days(30);
 
+/// The backlog on `/metrics`: deliveries queued for an active subscription and not
+/// yet taken. The pending rows are few and indexed by `delivery_due`.
+pub const BACKLOG: fieldlink_service::ops::GaugeQuery = fieldlink_service::ops::GaugeQuery {
+    name: "fieldlink_delivery_backlog",
+    help: "Deliveries queued for an active subscription and not yet taken.",
+    sql: "SELECT count(*) FROM delivery d JOIN subscription s ON s.id = d.subscription_id \
+          WHERE d.state = 'pending' AND s.state = 'active'",
+};
+
 /// Has the deliveries looked at now instead of at the next tick.
 pub fn wake(state: &AppState) {
     state.deliveries.notify_one();

@@ -50,10 +50,10 @@ fn repair_visit(service: &Service, order: &Value) -> (String, String) {
         &json!({"documents":[order]}),
     );
     assert_eq!(imported["summary"]["created"], 1);
-    let paket = imported["packages"][0]["id"].as_str().unwrap();
+    let package = imported["packages"][0]["id"].as_str().unwrap();
     post(
         service,
-        &format!("/api/v1/packages/{paket}/call-off"),
+        &format!("/api/v1/packages/{package}/call-off"),
         TOKEN,
         &json!({}),
     );

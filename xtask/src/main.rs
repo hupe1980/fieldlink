@@ -19,13 +19,17 @@
 //! - `check-person-view`: no route of the Auftraggeber's side answers or filters by
 //!   who does a job, and the schema holds no view or table that groups visits by
 //!   person.
+//! - `check-boundary`: the published crates name no contract of the Open Utility
+//!   Stack.
+//! - `check-actions`: every action a workflow uses is pinned to a commit with its
+//!   version beside it.
 //! - `sample-photos`: writes the drawn sample photos of development mode.
 //! - `measure <request.json>`: the photo measure, natively, for the parity run.
 //! - `openapi [--check]`: writes the OpenAPI document the daemon generates, or fails
 //!   when the committed one differs.
 //! - `verifier-file [--check]`: writes the verifier page as one file with its module,
 //!   or fails when the file states another module than the site's.
-//! - `sample-akte [--markup]`: writes the docs site's sample bundles.
+//! - `sample-record [--markup]`: writes the docs site's sample bundles.
 //! - `check-pages`: the bundle's page runs no script and reaches nothing; the verifier
 //!   and the playground run only their own origin's script.
 //! - `first-job [--budget <seconds>]`: times the road from the sample list to a
@@ -36,10 +40,12 @@ use std::process::{Command, ExitCode};
 
 use base64::Engine as _;
 
-mod akte;
+mod check_actions;
+mod check_boundary;
 mod first_job;
 mod job_schema;
 mod photos;
+mod record;
 
 fn main() -> ExitCode {
     let root = repo_root();
@@ -79,6 +85,14 @@ fn main() -> ExitCode {
             &root.join("services/fieldlinkd/openapi.json"),
             &root.join("services/fieldlinkd/schema.sql"),
         ),
+        Some("check-boundary") => check_boundary::check(
+            &[
+                root.join("crates/fieldlink-core"),
+                root.join("crates/fieldlink"),
+            ],
+            &check_boundary::contract_names(&root.join("schemas/contracts")),
+        ),
+        Some("check-actions") => check_actions::check(&root.join(".github/workflows")),
         Some("sample-photos") => photos::write(&root.join("examples/musterstadt/fotos")),
         Some("measure") => measure(std::env::args().nth(2).as_deref()),
         Some("job-schema") => {
@@ -90,20 +104,20 @@ fn main() -> ExitCode {
         }
         Some("verifier-file") => {
             if std::env::args().nth(2).as_deref() == Some("--check") {
-                akte::check_verifier_file(&root)
+                record::check_verifier_file(&root)
             } else {
-                akte::verifier_file(&root)
+                record::verifier_file(&root)
             }
         }
-        Some("sample-akte") => {
+        Some("sample-record") => {
             match (std::env::args().nth(2).as_deref(), std::env::args().nth(3)) {
-                (Some("--test"), Some(dir)) => akte::test_bundles(&root, Path::new(&dir)),
-                (Some("--parity"), Some(dir)) => akte::parity_bundles(&root, Path::new(&dir)),
-                (flag, _) => akte::sample_akte(&root, flag == Some("--markup")),
+                (Some("--test"), Some(dir)) => record::test_bundles(&root, Path::new(&dir)),
+                (Some("--parity"), Some(dir)) => record::parity_bundles(&root, Path::new(&dir)),
+                (flag, _) => record::sample_record(&root, flag == Some("--markup")),
             }
         }
-        Some("check-pages") => akte::repository_pages(&root)
-            .and_then(|(pages, templates)| akte::check_pages(&pages, &templates)),
+        Some("check-pages") => record::repository_pages(&root)
+            .and_then(|(pages, templates)| record::check_pages(&pages, &templates)),
         Some("first-job") => {
             let budget = std::env::args()
                 .skip_while(|arg| arg != "--budget")
@@ -114,7 +128,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-purity|check-pointers|check-citations|check-queries|check-event-literals|check-event-data|check-anrede|check-person-view|check-pages|sample-photos|sample-akte [--markup|--test <dir>|--parity <dir>]|verifier-file [--check]|first-job [--budget <seconds>]|measure <request.json>|job-schema [--check]|openapi [--check]>"
+                "usage: cargo xtask <check-purity|check-pointers|check-citations|check-queries|check-event-literals|check-event-data|check-anrede|check-person-view|check-boundary|check-actions|check-pages|sample-photos|sample-record [--markup|--test <dir>|--parity <dir>]|verifier-file [--check]|first-job [--budget <seconds>]|measure <request.json>|job-schema [--check]|openapi [--check]>"
             );
             return ExitCode::from(2);
         }
@@ -329,7 +343,7 @@ const EVENT_DATA: [(&str, &[&str]); 17] = [
             "client_reference",
             "firm",
             "firm_name",
-            "paket_id",
+            "package_id",
         ],
     ),
     (
@@ -337,7 +351,7 @@ const EVENT_DATA: [(&str, &[&str]); 17] = [
         &[
             "job_id",
             "client_reference",
-            "paket_id",
+            "package_id",
             "reason",
             "reason.code",
             "reason.label",
@@ -382,6 +396,7 @@ const EVENT_DATA: [(&str, &[&str]); 17] = [
             "result.shape",
             "result.href",
             "result.digest",
+            "result.done_at",
         ],
     ),
     (
@@ -456,14 +471,17 @@ const EVENT_DATA: [(&str, &[&str]); 17] = [
         ],
     ),
     (
-        "de.fieldlink.paket.offered",
-        &["paket_id", "firm", "count", "answer_due"],
+        "de.fieldlink.package.offered",
+        &["package_id", "firm", "count", "answer_due"],
     ),
-    ("de.fieldlink.paket.taken", &["paket_id", "firm", "count"]),
     (
-        "de.fieldlink.paket.unplaced",
+        "de.fieldlink.package.taken",
+        &["package_id", "firm", "count"],
+    ),
+    (
+        "de.fieldlink.package.unplaced",
         &[
-            "paket_id",
+            "package_id",
             "firm",
             "count",
             "reason",
@@ -1484,7 +1502,7 @@ mod tests {
     #[test]
     fn the_lock_file_holds_an_ed25519_unaffected_by_the_double_key_oracle() {
         let lock = std::fs::read_to_string(repo_root().join("Cargo.lock")).unwrap();
-        let versions = akte::locked_versions(&lock, "ed25519-dalek");
+        let versions = record::locked_versions(&lock, "ed25519-dalek");
         assert!(!versions.is_empty());
         for version in versions {
             let major: u32 = version.split('.').next().unwrap().parse().unwrap();
@@ -1518,8 +1536,8 @@ mod tests {
 
     #[test]
     fn page_guard_passes_the_repository_and_fails_on_its_fixtures() {
-        let (pages, templates) = akte::repository_pages(&repo_root()).unwrap();
-        assert!(akte::check_pages(&pages, &templates).is_ok());
+        let (pages, templates) = record::repository_pages(&repo_root()).unwrap();
+        assert!(record::check_pages(&pages, &templates).is_ok());
         let fixture = |name: &str| {
             (
                 name.to_owned(),
@@ -1527,10 +1545,10 @@ mod tests {
             )
         };
         let problems =
-            akte::check_pages(&[fixture("akte.html")], &[fixture("verify.html")]).unwrap_err();
+            record::check_pages(&[fixture("record.html")], &[fixture("verify.html")]).unwrap_err();
         for needle in [
-            "akte.html: an event handler onerror=",
-            "akte.html: an absolute address (https://)",
+            "record.html: an event handler onerror=",
+            "record.html: an absolute address (https://)",
             "verify.html: script-src allows 'unsafe-inline'",
             "verify.html: an inline script",
         ] {
@@ -1543,7 +1561,7 @@ mod tests {
 
     #[test]
     fn the_sample_bundle_is_valid_and_its_changed_copy_names_the_photo() {
-        let (good, changed) = akte::sample_bundles(&repo_root()).unwrap();
+        let (good, changed) = record::sample_bundles(&repo_root()).unwrap();
         let none = fieldlink_core::keys::Keys::none();
         assert!(fieldlink_core::bundle::verify(&good, &none).valid);
         let verdict = fieldlink_core::bundle::verify(&changed, &none);
@@ -1554,7 +1572,7 @@ mod tests {
             verdict.sentence
         );
         // Equal facts and instant: equal bytes on every build.
-        assert_eq!(akte::sample_bundles(&repo_root()).unwrap().0, good);
+        assert_eq!(record::sample_bundles(&repo_root()).unwrap().0, good);
     }
 
     #[test]

@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 export type RoadState = {
   arrival?: string;
   check?: { ready: number; total: number; refused: number };
-  imported?: { created: number; pakete: number; paket: string };
+  imported?: { created: number; packages: number; package: string };
   calledOff?: { due: string };
   mail?: { subject: string; offerPath: string };
   taken?: boolean;
@@ -16,7 +16,7 @@ export type RoadState = {
   result?: { type: string; subject: string };
   accepted?: { sentences: string[] };
   sealed?: { sentences: string[]; statement: string | null; job: string | null };
-  akte?: { job: string };
+  record?: { job: string };
 };
 
 const KEY = "fieldlink.road";
@@ -66,14 +66,14 @@ export function commands(origin: string, road: RoadState, offerKey: string | und
       curl: [`curl -s -X POST ${auth} ${v1}/arrivals/${road.arrival ?? "<id>"}/commit`],
       cli: `fieldlink job import ${list} --server ${origin}`,
     },
-    callOff: { curl: [`curl -s -X POST ${auth} ${v1}/pakete/${road.imported?.paket ?? "<id>"}/call-off`], cli: null },
+    callOff: { curl: [`curl -s -X POST ${auth} ${v1}/packages/${road.imported?.package ?? "<id>"}/call-off`], cli: null },
     mail: { curl: [`curl -s ${v1}/dev/mail`], cli: null },
     take: {
       curl: [`curl -s -X POST -H "Origin: ${origin}" -H "Content-Type: application/json" -d '{}' ${v1}/offers/${offerKey ?? "<key>"}/take`],
       cli: null,
     },
     back: {
-      curl: [`curl -s ${auth} ${v1}/pakete/${road.imported?.paket ?? "<id>"}`, `curl -s ${auth} "${v1}/events?limit=100"`],
+      curl: [`curl -s ${auth} ${v1}/packages/${road.imported?.package ?? "<id>"}`, `curl -s ${auth} "${v1}/events?limit=100"`],
       cli: `fieldlink job why PM-4711 --server ${origin}`,
     },
     subscribe: {
@@ -92,7 +92,7 @@ export function commands(origin: string, road: RoadState, offerKey: string | und
       cli: null,
     },
     visit: {
-      curl: [`MONTEUR=$(curl -s "${v1}/dev/session?role=monteur" | jq -r .token)`, `curl -s -H "Authorization: Bearer $MONTEUR" ${v1}/einsatz/jobs`],
+      curl: [`MONTEUR=$(curl -s "${v1}/dev/session?role=monteur" | jq -r .token)`, `curl -s -H "Authorization: Bearer $MONTEUR" ${v1}/field/jobs`],
       cli: null,
     },
     result: {
@@ -107,9 +107,9 @@ export function commands(origin: string, road: RoadState, offerKey: string | und
       curl: [`curl -s -X POST -H "Content-Type: application/json" -d '{"until":"sealed"}' ${v1}/dev/play`],
       cli: `fieldlink play --until sealed --server ${origin}`,
     },
-    akte: {
-      curl: [`curl -s ${auth} -o akte.zip ${v1}/jobs/${road.sealed?.job ?? road.submitted?.job ?? "<id>"}/akte/bundle`],
-      cli: `fieldlink akte export ${road.submitted?.reference ?? "PM-4712"} --server ${origin} --out akte.zip && fieldlink akte verify akte.zip`,
+    record: {
+      curl: [`curl -s ${auth} -o record.zip ${v1}/jobs/${road.sealed?.job ?? road.submitted?.job ?? "<id>"}/record/bundle`],
+      cli: `fieldlink record export ${road.submitted?.reference ?? "PM-4712"} --server ${origin} --out record.zip && fieldlink record verify record.zip`,
     },
   } as const;
 }

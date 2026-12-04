@@ -58,7 +58,7 @@ describe("the firm's workspace", () => {
 
   it("gives Jonas one building with four meters", () => {
     const { person } = seedAssigned();
-    const day = visit.einsatzDay(person, null);
+    const day = visit.fieldDay(person, null);
     expect(day.buildings.map((building) => [`${building.street} ${building.house_number}${building.addition ? ` ${building.addition}` : ""}`, building.jobs.length])).toEqual([
       ["Hauptstraße 12", 4],
       ["Hauptstraße 12 a", 1],
@@ -66,8 +66,8 @@ describe("the firm's workspace", () => {
       ["Hauptstraße 15", 1],
       ["Hauptstraße 17", 1],
     ]);
-    expect(visit.einsatzHome(person).days).toEqual([{ day: "2026-11-19", open: 8 }]);
-    expect(visit.einsatzSerials(person).items).toHaveLength(8);
+    expect(visit.fieldHome(person).days).toEqual([{ day: "2026-11-19", open: 8 }]);
+    expect(visit.fieldSerials(person).items).toHaveLength(8);
   });
 });
 
@@ -132,7 +132,7 @@ describe("a visit", () => {
     const first = seedFailedVisit();
     expect(first.ended.summary).toMatchObject({ title: "Besuch beendet.", lines: [{ label: "Kein Zugang", value: "Zählerraum verschlossen" }, { label: "Verantwortlich", value: "Kunde" }] });
     expect(db.job(first.job.id)).toMatchObject({ state: "placed", failed_visits: 1, attempts_allowed: 2 });
-    expect(visit.einsatzDay(first.person, null).buildings[0]?.jobs.some((job) => job.id === first.job.id && job.state === "open")).toBe(true);
+    expect(visit.fieldDay(first.person, null).buildings[0]?.jobs.some((job) => job.id === first.job.id && job.state === "open")).toBe(true);
     db.reset();
 
     const failed = seedFailedJob();

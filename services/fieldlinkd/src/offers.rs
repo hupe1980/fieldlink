@@ -1,14 +1,14 @@
-//! The offer link: a key that is the capability to read one Paket's offer and to
+//! The offer link: a key that is the capability to read one package's offer and to
 //! answer it. Reading never changes anything.
 
 use axum::Json;
 use axum::extract::{Path, State};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use fieldlink_core::paket::DeclineReason;
+use fieldlink_core::package::DeclineReason;
 use fieldlink_core::{HistoryCause, JobState, explain};
-use fieldlink_service::auth::{digest, hex};
-use fieldlink_service::events::{self, NewEvent, catalog};
+use fieldlink_service::auth::{Actor, digest, hex};
+use fieldlink_service::events::{self, Command, NewEvent, catalog};
 use fieldlink_service::tx;
 use fieldlink_service::{Problem, ProblemCode};
 use serde_json::json;
@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use crate::api::{self, ApiJson};
 use crate::jobs::{Change, Moving, decline_label, lock_jobs, move_jobs};
-use crate::pakete;
+use crate::packages;
 use crate::state::{ApiResult, AppState, rfc3339, sql_date};
 
 /// The bytes of a key: 256 bits from the operating system.
@@ -46,7 +46,7 @@ fn well_formed(key: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// How long after a Paket's last due day its link still shows the jobs. The work is
+/// How long after a package's last due day its link still shows the jobs. The work is
 /// done by then, and a link in an old e-mail should not open names and addresses.
 const JOBS_SHOWN: Duration = Duration::days(14);
 
@@ -54,8 +54,8 @@ fn unknown() -> Problem {
     Problem::new(ProblemCode::NotFound, explain::offer_unknown())
 }
 
-/// The Paket a key leads to. A key that is malformed, was never issued or belongs
-/// to a Paket that was called off again all lead nowhere.
+/// The package a key leads to. A key that is malformed, was never issued or belongs
+/// to a package that was called off again all lead nowhere.
 async fn find(conn: &mut PgConnection, key: &str, lock: bool) -> ApiResult<PgRow> {
     let row = if !well_formed(key) {
         None
@@ -63,7 +63,7 @@ async fn find(conn: &mut PgConnection, key: &str, lock: bool) -> ApiResult<PgRow
         sqlx::query(
             "SELECT p.id, p.firm, p.job_type, p.catalog_version, p.count, p.summary, p.state, p.answer_due,
                     p.answered_at, p.reason, p.note, p.last_due
-             FROM offer_link l JOIN paket p ON p.id = l.paket_id
+             FROM offer_link l JOIN package p ON p.id = l.package_id
              WHERE l.key_digest = $1 FOR UPDATE OF p",
         )
         .bind(key_digest(key))
@@ -73,7 +73,7 @@ async fn find(conn: &mut PgConnection, key: &str, lock: bool) -> ApiResult<PgRow
         sqlx::query(
             "SELECT p.id, p.firm, p.job_type, p.catalog_version, p.count, p.summary, p.state, p.answer_due,
                     p.answered_at, p.reason, p.note, p.last_due
-             FROM offer_link l JOIN paket p ON p.id = l.paket_id
+             FROM offer_link l JOIN package p ON p.id = l.package_id
              WHERE l.key_digest = $1",
         )
         .bind(key_digest(key))
@@ -83,21 +83,21 @@ async fn find(conn: &mut PgConnection, key: &str, lock: bool) -> ApiResult<PgRow
     row.ok_or_else(unknown)
 }
 
-/// The offer as its link shows it: the summary before the Paket is taken, and the
+/// The offer as its link shows it: the summary before the package is taken, and the
 /// jobs with addresses and names only afterwards, for as long as [`JOBS_SHOWN`].
 async fn offer(state: &AppState, conn: &mut PgConnection, row: &PgRow) -> ApiResult<api::Offer> {
     let id: Uuid = row.try_get("id")?;
-    let paket_state: String = row.try_get("state")?;
+    let package_state: String = row.try_get("state")?;
     let job_type: String = row.try_get("job_type")?;
     let count = usize::try_from(row.try_get::<i32, _>("count")?).unwrap_or(0);
     let answer_due: Option<OffsetDateTime> = row.try_get("answer_due")?;
     let reason: Option<String> = row.try_get("reason")?;
     let last_due: time::Date = row.try_get("last_due")?;
     let shown = sql_date(state.today()) <= last_due.saturating_add(JOBS_SHOWN);
-    let jobs = if paket_state == "taken" && shown {
+    let jobs = if package_state == "taken" && shown {
         let rows = sqlx::query(
             "SELECT id, reference, street, house_number, addition, postcode, town, location_label, customer_name, serial, due
-             FROM job WHERE paket_id = $1 AND state = 'placed'
+             FROM job WHERE package_id = $1 AND state = 'placed'
              ORDER BY postcode, street, house_number, id",
         )
         .bind(id)
@@ -143,11 +143,11 @@ async fn offer(state: &AppState, conn: &mut PgConnection, row: &PgRow) -> ApiRes
         None
     };
     Ok(api::Offer {
-        state: paket_state,
+        state: package_state,
         auftraggeber: api::OfferAuftraggeber {
             name: state.directory.auftraggeber.name.clone(),
         },
-        paket: pakete::public(
+        package: packages::public(
             state
                 .job_type_name_at(row.try_get("catalog_version")?, &job_type)
                 .await?,
@@ -202,7 +202,7 @@ impl axum::extract::FromRequestParts<AppState> for SameOrigin {
     }
 }
 
-/// The Paket behind a key, locked, if it can still be answered.
+/// The package behind a key, locked, if it can still be answered.
 async fn answerable(
     state: &AppState,
     conn: &mut PgConnection,
@@ -244,7 +244,7 @@ pub async fn read(
     Ok(Json(offer(&state, &mut conn, &row).await?))
 }
 
-/// Takes the Paket: its jobs are placed with the firm.
+/// Takes the package: its jobs are placed with the firm.
 #[utoipa::path(
     post, path = "/api/v1/offers/{key}/take", operation_id = "offer_take", tag = "offers",
     params(("key" = String, Path, description = "The key of the link in the offer e-mail.")),
@@ -263,9 +263,10 @@ pub async fn take(
 ) -> ApiResult<Json<api::Offer>> {
     let mut tx = tx::begin(&state.pool).await?;
     let (id, firm, count) = answerable(&state, &mut tx, &key).await?;
-    crate::site_authority::check_paket(&state, &mut tx, id, &firm).await?;
+    let by = offer_command(&firm);
+    crate::site_authority::check_package(&state, &mut tx, id, &firm).await?;
     let now = state.clock.now();
-    sqlx::query("UPDATE paket SET state = 'taken', answered_at = $2 WHERE id = $1")
+    sqlx::query("UPDATE package SET state = 'taken', answered_at = $2 WHERE id = $1")
         .bind(id)
         .bind(now)
         .execute(&mut *tx)
@@ -276,9 +277,9 @@ pub async fn take(
         job_id: Some(job.id),
         kind: catalog::JOB_PLACED,
         subject: job.reference.clone(),
-        data: json!({ "job_id": job.id, "firm": firm, "firm_name": firm_name, "paket_id": id }),
+        data: json!({ "job_id": job.id, "firm": firm, "firm_name": firm_name, "package_id": id }),
     };
-    let detail = json!({ "paket_id": id });
+    let detail = json!({ "package_id": id });
     move_jobs(
         &mut tx,
         &state,
@@ -288,26 +289,27 @@ pub async fn take(
             to: JobState::Placed,
             cause: HistoryCause::Taken,
             detail: &detail,
+            by: &by,
         },
         Some(&event),
     )
     .await?;
     let taken = NewEvent {
         job_id: None,
-        kind: catalog::PAKET_TAKEN,
+        kind: catalog::PACKAGE_TAKEN,
         subject: id.to_string(),
-        data: json!({ "paket_id": id, "firm": firm, "count": count }),
+        data: json!({ "package_id": id, "firm": firm, "count": count }),
     };
-    events::append(&mut tx, &state.source(), now, &[taken]).await?;
+    events::append(&mut tx, &state.source(), now, &by, &[taken]).await?;
     crate::firm::link_on_take(&mut tx, &state, now, &firm).await?;
     let row = find(&mut tx, &key, false).await?;
     let answer = offer(&state, &mut tx, &row).await?;
     tx.commit().await?;
-    tracing::info!(paket_id = %id, "paket taken");
+    tracing::info!(package_id = %id, "package taken");
     Ok(Json(answer))
 }
 
-/// Says that the firm cannot take the Paket, with a reason from the fixed list.
+/// Says that the firm cannot take the package, with a reason from the fixed list.
 #[utoipa::path(
     post, path = "/api/v1/offers/{key}/decline", operation_id = "offer_decline", tag = "offers",
     params(("key" = String, Path, description = "The key of the link in the offer e-mail.")),
@@ -354,13 +356,13 @@ pub async fn decline(
         ));
     }
     let mut tx = tx::begin(&state.pool).await?;
-    let (id, _, _) = answerable(&state, &mut tx, &key).await?;
+    let (id, firm, _) = answerable(&state, &mut tx, &key).await?;
     let reason = api::Reason {
         code: reason.as_str().to_owned(),
         label: reason.label().to_owned(),
     };
     let now = state.clock.now();
-    pakete::unplace(
+    packages::unplace(
         &mut tx,
         &state,
         now,
@@ -368,13 +370,22 @@ pub async fn decline(
         &reason,
         note,
         HistoryCause::Declined,
+        &offer_command(&firm),
     )
     .await?;
     let row = find(&mut tx, &key, false).await?;
     let answer = offer(&state, &mut tx, &row).await?;
     tx.commit().await?;
-    tracing::info!(paket_id = %id, reason = reason.code, "paket declined");
+    tracing::info!(package_id = %id, reason = reason.code, "package declined");
     Ok(Json(answer))
+}
+
+/// The firm answering on its offer page: the key stands for the firm.
+fn offer_command(firm: &str) -> Command {
+    Command::new(Actor::Firm {
+        firm: firm.to_owned(),
+        credential: "offer".to_owned(),
+    })
 }
 
 #[cfg(test)]

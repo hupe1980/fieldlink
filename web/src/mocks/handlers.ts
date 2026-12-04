@@ -81,7 +81,7 @@ const answer =
     guarded(kind === true ? "open" : kind === false ? "coordinator" : kind, context, async () => HttpResponse.json(await respond(context), { status }));
 
 /** Answer for a Monteur: the person behind the key is handed to the responder. */
-const einsatz =
+const field =
   (respond: (person: string, context: Context) => JsonBodyType | Promise<JsonBodyType>, status = 200) =>
   (context: Context) =>
     guarded("monteur", context, async () => HttpResponse.json(await respond(visit.personOf(bearer(context.request)), context), { status }));
@@ -134,10 +134,7 @@ const v1 = (path: string) => `*/api/v1${path}`;
 const shots = new Map<string, number>();
 
 export const handlers = [
-  http.get("*/health/live", () => HttpResponse.json({ status: "ok" })),
-  http.get("*/health/ready", () => HttpResponse.json({ status: "ok" })),
-
-  http.get(v1("/me"), answer((): Schemas["Me"] => ({ role: "coordinator", auftraggeber: db.AUFTRAGGEBER, clock: db.clock(), development: db.scenario() !== "production" }))),
+  http.get(v1("/me"), answer((): Schemas["Me"] => ({ role: "coordinator", auftraggeber: db.AUFTRAGGEBER, operator: db.OPERATOR, clock: db.clock(), development: db.scenario() !== "production" }))),
 
   http.get(v1("/jobs"), answer(({ request }) => db.jobs(new URL(request.url).searchParams))),
   http.get(v1("/jobs/:id"), answer((context) => db.job(param(context, "id")))),
@@ -149,7 +146,7 @@ export const handlers = [
   http.get(v1("/jobs/:id/result"), answer((context) => visit.result(param(context, "id")))),
   http.get(v1("/jobs/:id/results/:visit"), answer((context) => money.resultOf(param(context, "id"), param(context, "visit")))),
   http.post(v1("/jobs/:id/acceptance"), answer(async (context) => money.decide(param(context, "id"), await body<C.AcceptanceInput>(context.request)))),
-  http.get(v1("/jobs/:id/record"), answer((context) => money.akte(param(context, "id"), "client"))),
+  http.get(v1("/jobs/:id/record"), answer((context) => money.jobRecord(param(context, "id"), "client"))),
   http.get(v1("/jobs/:id/record/bundle"), (context) =>
     guarded("coordinator", context, async () => {
       const response = await bundle(param(context, "id")).catch((error: unknown) => {
@@ -180,6 +177,13 @@ export const handlers = [
       return db.job(param(context, "id"));
     }),
   ),
+  http.post(v1("/visits/:id/dispute"), (context) =>
+    guarded("coordinator", context, async () => {
+      const opened = visit.dispute(param(context, "id"), await body<Schemas["DisputeInput"]>(context.request));
+      return HttpResponse.json(opened.dispute, { status: opened.created ? 201 : 200 });
+    }),
+  ),
+  http.post(v1("/visits/:id/resolution"), answer(async (context) => visit.resolve(param(context, "id"), await body<Schemas["ResolutionInput"]>(context.request)), "coordinator", 201)),
   http.post(v1("/firms/:firm/link"), answer((context) => visit.renewFirmLink(param(context, "firm"), origin(context.request)))),
 
   http.get(v1("/subscriptions"), answer(() => hooks.list())),
@@ -200,7 +204,7 @@ export const handlers = [
   http.get(v1("/firm/streets"), answer(() => visit.firmStreets(), "firm")),
   http.get(v1("/firm/jobs"), answer(({ request }) => visit.firmJobList(new URL(request.url).searchParams), "firm")),
   http.get(v1("/firm/jobs/:id"), answer((context) => visit.firmJobDetail(param(context, "id")), "firm")),
-  http.get(v1("/firm/jobs/:id/record"), answer((context) => money.akte(param(context, "id"), "firm"), "firm")),
+  http.get(v1("/firm/jobs/:id/record"), answer((context) => money.jobRecord(param(context, "id"), "firm"), "firm")),
   http.get(v1("/firm/statements"), answer(({ request }) => ({ items: money.statements(query(request), "elektro-meier").items }), "firm")),
   http.get(v1("/firm/statements/:id"), answer((context) => money.statement(param(context, "id"), "elektro-meier"), "firm")),
   http.get(v1("/firm/statements/:id/lines"), answer((context) => money.statementLines(param(context, "id"), query(context.request), "elektro-meier"), "firm")),
@@ -212,13 +216,13 @@ export const handlers = [
   http.post(v1("/firm/assignments"), answer(async ({ request }) => visit.assign(await body(request)), "firm")),
   http.post(v1("/firm/assignments/remove"), answer(async ({ request }) => visit.unassign((await body<Schemas["UnassignRequest"]>(request)).jobs), "firm")),
 
-  http.get(v1("/field"), einsatz((person) => visit.einsatzHome(person))),
-  http.get(v1("/field/jobs"), einsatz((person, { request }) => visit.einsatzDay(person, new URL(request.url).searchParams.get("day")))),
-  http.get(v1("/field/serials"), einsatz((person) => visit.einsatzSerials(person))),
-  http.get(v1("/field/jobs/:id"), einsatz((person, context) => visit.einsatzJobDetail(person, param(context, "id")))),
+  http.get(v1("/field"), field((person) => visit.fieldHome(person))),
+  http.get(v1("/field/jobs"), field((person, { request }) => visit.fieldDay(person, new URL(request.url).searchParams.get("day")))),
+  http.get(v1("/field/serials"), field((person) => visit.fieldSerials(person))),
+  http.get(v1("/field/jobs/:id"), field((person, context) => visit.fieldJobDetail(person, param(context, "id")))),
   http.get(
     v1("/field/catalogs/:version"),
-    einsatz((_person, context) => {
+    field((_person, context) => {
       if (param(context, "version") !== visit.CATALOG_VERSION) throw new db.Refusal(404, "not-found", "Das gibt es nicht.");
       return { version: visit.CATALOG_VERSION, files: CATALOG_FILES };
     }),
@@ -237,11 +241,11 @@ export const handlers = [
     }),
   ),
   http.get(v1("/field/visits/:id/photos/:digest"), (context) =>
-    guarded("monteur", context, () => jpeg(visit.einsatzPhoto(visit.personOf(bearer(context.request)), param(context, "id"), param(context, "digest")), param(context, "digest"))),
+    guarded("monteur", context, () => jpeg(visit.fieldPhoto(visit.personOf(bearer(context.request)), param(context, "id"), param(context, "digest")), param(context, "digest"))),
   ),
-  http.post(v1("/field/visits/:id/submit"), einsatz(async (person, context) => visit.submit(person, param(context, "id"), await body(context.request)))),
-  http.post(v1("/field/visits/:id/outcome"), einsatz(async (person, context) => visit.outcome(person, param(context, "id"), await body(context.request)))),
-  http.post(v1("/field/visits/:id/abandon"), einsatz((person, context) => visit.abandon(person, param(context, "id")))),
+  http.post(v1("/field/visits/:id/submit"), field(async (person, context) => visit.submit(person, param(context, "id"), await body(context.request)))),
+  http.post(v1("/field/visits/:id/outcome"), field(async (person, context) => visit.outcome(person, param(context, "id"), await body(context.request)))),
+  http.post(v1("/field/visits/:id/abandon"), field((person, context) => visit.abandon(person, param(context, "id")))),
 
   http.post(
     v1("/arrivals"),
@@ -266,8 +270,8 @@ export const handlers = [
     }
   }),
 
-  http.get(v1("/packages"), answer(({ request }) => ({ items: db.pakete(new URL(request.url).searchParams.get("state")) }))),
-  http.get(v1("/packages/:id"), answer((context) => db.paket(param(context, "id")))),
+  http.get(v1("/packages"), answer(({ request }) => ({ items: db.packages(new URL(request.url).searchParams.get("state")) }))),
+  http.get(v1("/packages/:id"), answer((context) => db.packageRead(param(context, "id")))),
   http.post(v1("/packages/:id/call-off"), answer((context) => db.callOff(param(context, "id"), origin(context.request)))),
 
   http.get(v1("/inbox"), answer(() => db.inbox())),

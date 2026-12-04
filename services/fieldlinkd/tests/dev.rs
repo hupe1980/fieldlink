@@ -142,7 +142,7 @@ fn development_mode_refuses_to_listen_beyond_loopback_and_production_a_simulated
     assert!(
         refused
             .to_string()
-            .contains("`akte.signing_key_file` is missing")
+            .contains("`record.signing_key_file` is missing")
     );
     assert!(refused.to_string().contains("`smtp.url` is missing"));
     assert!(refused.to_string().contains("`blob_dir` is missing"));
@@ -220,7 +220,7 @@ async fn the_road_by_the_development_routes_alone() {
             .starts_with("2026-11-19T07:00:")
     );
 
-    let (paket, key) = ctx.called_off_sample().await;
+    let (package, key) = ctx.called_off_sample().await;
     let outbox = ctx
         .request("GET", "/api/v1/dev/mail", &[], None)
         .await
@@ -276,12 +276,12 @@ async fn the_road_by_the_development_routes_alone() {
     );
     advance(json!({ "days": 3 })).await;
     assert_eq!(
-        ctx.get(&format!("/api/v1/packages/{paket}")).await["state"],
+        ctx.get(&format!("/api/v1/packages/{package}")).await["state"],
         "offered"
     );
     // … nine are.
     advance(json!({ "days": 3, "hours": 1 })).await;
-    let lapsed = ctx.get(&format!("/api/v1/packages/{paket}")).await;
+    let lapsed = ctx.get(&format!("/api/v1/packages/{package}")).await;
     assert_eq!(lapsed["state"], "unplaced");
     assert_eq!(lapsed["reason"]["label"], "Keine Antwort bis 26.11.2026");
     assert_eq!(
@@ -353,7 +353,7 @@ async fn the_road_by_the_development_routes_alone() {
     );
     for table in [
         "job",
-        "paket",
+        "package",
         "arrival",
         "event",
         "job_history",
@@ -423,7 +423,9 @@ async fn the_screens_document_carries_the_policy_and_the_interface_never_falls_t
         ("GET", "/api/v2/jobs"),
         ("DELETE", "/api/v1/jobs"),
         ("POST", "/desk"),
-        ("GET", "/health/nothing"),
+        ("GET", "/health/ready"),
+        ("GET", "/livez"),
+        ("GET", "/metrics"),
         ("PUT", "/api/v1/dev/reset"),
     ] {
         let answer = ctx
@@ -448,15 +450,6 @@ async fn the_screens_document_carries_the_policy_and_the_interface_never_falls_t
         StatusCode::NOT_FOUND
     );
 
-    let live = ctx.request("GET", "/health/live", &[], None).await;
-    assert_eq!(
-        (live.status, live.json()),
-        (StatusCode::OK, json!({ "status": "ok" }))
-    );
-    assert_eq!(
-        ctx.request("GET", "/health/ready", &[], None).await.status,
-        StatusCode::OK
-    );
     // In development the document is open, and it is the one that is committed.
     let document = ctx.request("GET", "/openapi.json", &[], None).await;
     assert_eq!(document.status, StatusCode::OK);
@@ -520,7 +513,8 @@ async fn the_receiver_of_development_mode_checks_what_it_gets() {
     assert!(items[0]["body"]["data"]["job_id"].is_string());
     assert_eq!(items[0]["webhook_id"], items[0]["body"]["id"]);
     assert_eq!(items[1]["type"], catalog::TEST_PING);
-    assert_eq!(items[1]["subject"], serde_json::Value::Null);
+    // The test event's subject is its subscription.
+    assert_eq!(items[1]["subject"], id.as_str());
     assert!(
         items.iter().all(|item| item["signature_valid"] == true),
         "{got}"
@@ -868,7 +862,7 @@ async fn development_mode_answers_only_under_its_own_host() {
         "127.0.0.1:9000",
         "localhost",
     ] {
-        for path in ["/api/v1/dev/session", "/health/live", "/dev", "/api/v1/me"] {
+        for path in ["/api/v1/dev/session", "/openapi.json", "/dev", "/api/v1/me"] {
             let answer = under(host, path).await;
             assert_eq!(answer.status, StatusCode::FORBIDDEN, "{host} {path}");
             assert_eq!(answer.json()["code"], "forbidden");
@@ -902,7 +896,9 @@ async fn development_mode_answers_only_under_its_own_host() {
         return;
     };
     let headers = [("host", "anything.example".to_owned())];
-    let live = ctx.request("GET", "/health/live", &headers, None).await;
-    assert_eq!(live.status, StatusCode::OK);
+    let keys = ctx
+        .request("GET", "/.well-known/fieldlink-keys.json", &headers, None)
+        .await;
+    assert_eq!(keys.status, StatusCode::OK);
     ctx.close().await;
 }

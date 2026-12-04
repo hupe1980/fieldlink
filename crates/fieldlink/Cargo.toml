@@ -1,8 +1,8 @@
 [package]
 name         = "fieldlink"
-description  = "The `fieldlink` command: test a catalogue, ask whether a firm may do a job and whether a visit is complete, send jobs to a service, check a receiver's handoff offline, and export, sign and verify an Akte."
+description  = "The `fieldlink` command: test a catalogue, ask whether a firm may do a job and whether a visit is complete, send jobs to a service, check a receiver's handoff offline, and export, sign and verify a job's record."
 readme       = "README.md"
-keywords     = ["field-service", "cli", "catalogue", "akte", "verification"]
+keywords     = ["field-service", "cli", "catalogue", "record", "verification"]
 categories   = ["command-line-utilities"]
 version.workspace      = true
 authors.workspace      = true
@@ -25,6 +25,8 @@ clap       = { workspace = true }
 serde      = { workspace = true }
 serde_json = { workspace = true }
 ureq       = { workspace = true }
+# The one TLS provider, installed at start.
+rustls     = { workspace = true }
 # A new signing key comes from the operating system's random source.
 getrandom  = { workspace = true }
 

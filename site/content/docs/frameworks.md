@@ -141,16 +141,16 @@ it lists, and for nothing else. A price is digits with at most two after a dot,
 written as text or as a number; it is never a float.
 
 A framework's content has a version, `sha256:` and 64 hex digits; every key above
-is part of it. Every [Paket](@/docs/pakete.md) records the version it was called
+is part of it. Every [package](@/docs/packages.md) records the version it was called
 off under, and the service stores each version's terms when it first runs with
-them: a job is priced as its Paket said, however the file changes later.
+them: a job is priced as its package said, however the file changes later.
 
 ## Which firm does a job
 
 A job is **covered** when a framework lists its job type and one of the
 framework's lots holds its postcode. The job then carries that firm and lot. A job
 no framework covers is stored without a firm and waits in the
-[Eingang](@/docs/pakete.md#eingang).
+[Eingang](@/docs/packages.md#eingang).
 
 No postcode may lie in two lots, of one firm or of two, so the question has one
 answer. `GET /api/v1/jobs/{id}/why` and

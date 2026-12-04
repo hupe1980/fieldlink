@@ -220,7 +220,7 @@ async fn an_objection_returns_the_job_for_rework_and_its_resubmission_has_a_new_
     // Rework: a new visit, a new result beside the first, a new notice and date.
     let today = ctx.state.today().iso();
     ctx.assign(road.monteur, &[road.job], &today).await;
-    let einsatz = ctx
+    let field = ctx
         .with(
             &road.key,
             "GET",
@@ -229,10 +229,10 @@ async fn an_objection_returns_the_job_for_rework_and_its_resubmission_has_a_new_
         )
         .await
         .json();
-    assert_eq!(einsatz["rework"]["returns"], 1);
-    assert_eq!(einsatz["rework"]["defects"][0]["code"], "serial-mismatch");
+    assert_eq!(field["rework"]["returns"], 1);
+    assert_eq!(field["rework"]["defects"][0]["code"], "serial-mismatch");
     assert_eq!(
-        einsatz["rework"]["note"],
+        field["rework"]["note"],
         "Auf dem Foto steht die alte Nummer."
     );
     ctx.clock_to("2026-11-20T09:00:00+01:00").await;
@@ -743,12 +743,12 @@ async fn the_accept_pass_runs_batch_after_batch_until_none_is_due() {
          ), jobs AS (
              INSERT INTO job (id, reference, job_type, catalog_version, document, document_digest,
                               postcode, street, house_number, addition, town, customer_name,
-                              serial, not_before, due, due_day, firm, lot, paket_id, state,
+                              serial, not_before, due, due_day, firm, lot, package_id, state,
                               ended_at, arrival_id, created_at)
              SELECT gen_random_uuid(), 'PM-B' || n, t.job_type, t.catalog_version, t.document,
                     t.document_digest, t.postcode, t.street, t.house_number, t.addition, t.town,
                     t.customer_name, t.serial, t.not_before, t.due, t.due_day, t.firm, t.lot,
-                    t.paket_id, 'submitted', $2, t.arrival_id, $2
+                    t.package_id, 'submitted', $2, t.arrival_id, $2
              FROM template t, generate_series(1, 1200) n RETURNING id
          ), visits AS (
              INSERT INTO visit (id, job_id, attempt, monteur_id, firm, person, started_link,

@@ -9,12 +9,12 @@ const step = (name: string) => (screen.getByRole("heading", { level: 2, name: ne
 
 describe("the start page after the result", () => {
   it("lets the clock run to acceptance and to the sealed statement, shows each result and command line, and opens the Akte", async () => {
-    const { paketId, job } = seedSubmitted();
+    const { packageId, job } = seedSubmitted();
     const reference = db.job(job.id).reference;
     setRoad({
       arrival: "arr",
       check: { ready: 37, total: 40, refused: 3 },
-      imported: { created: 37, pakete: 1, paket: paketId },
+      imported: { created: 37, packages: 1, package: packageId },
       calledOff: { due: "2026-11-26" },
       mail: { subject: "36 Zählerwechsel", offerPath: "/a/key" },
       taken: true,

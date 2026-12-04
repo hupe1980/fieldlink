@@ -1,7 +1,7 @@
 // A job whose address and customer name are markup: every screen that shows them
 // shows the characters, and nothing in them runs.
 import { expect, test } from "@playwright/test";
-import { assignHauptstrasse, offerPath, settle, startOver, takePaket, watch } from "./support";
+import { assignHauptstrasse, offerPath, settle, startOver, takePackage, watch } from "./support";
 
 const STREET = `<img src=x onerror="window.pwned=1">`;
 const NAME = `<script>window.pwned=1</script>B. Beispiel`;
@@ -67,7 +67,7 @@ const ABO = `<svg onload="window.pwned=1">Abrechnung`;
 
 test("markup in a scan, a note and a subscription's name is text on the Desk and in the workspace", async ({ page }) => {
   const watched = watch(page);
-  await takePaket(page);
+  await takePackage(page);
   // Asked from the page, as a client of the interface would: the answers are the service's or the mock's.
   type Ask = { method?: string; token?: string; json?: unknown; photo?: string; retake?: number; key?: string };
   const ask = <T,>(path: string, options: Ask = {}) =>

@@ -1,8 +1,9 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { jobQuery, paketQuery, whyQuery } from "../../api/queries";
-import { useT } from "../../i18n";
+import { jobQuery, packageQuery, whyQuery } from "../../api/queries";
+import type { Schemas } from "../../api/client";
+import { useT, type T } from "../../i18n";
 import { formatAgreed, formatDate, formatDateTime } from "../../i18n/format";
 import { announce, focusOn } from "../../ui/announce";
 import { shapes } from "../../ui/icons";
@@ -11,7 +12,7 @@ import { Status } from "../../ui/Status";
 import { Timeline } from "../../ui/Timeline";
 import { Answer } from "../Answer";
 import { formatTime } from "../format";
-import { JOB_SHAPE, paketLine } from "../pakete/paket";
+import { JOB_SHAPE, packageLine } from "../packages/package";
 import { placeOf } from "./address";
 import { AcceptDialog } from "./AcceptDialog";
 import { Acceptance } from "./Acceptance";
@@ -23,6 +24,13 @@ import { Results } from "./Results";
 import { Visits } from "./Visits";
 
 const route = getRouteApi("/desk/auftraege/$id");
+
+/** Who made a history entry, said quietly. */
+function byLine(t: T, by: Schemas["By"]): string {
+  if (by.kind === "coordinator") return by.name ? t("jobs.by.coordinator", { name: by.name }) : t("jobs.by.coordination");
+  if (by.kind === "firm") return by.name ? t("jobs.by.firm", { name: by.name }) : "";
+  return t(`jobs.by.${by.kind}`);
+}
 
 /** One job: its facts, whether its firm may on its due day, where it stands, its visits and result, and what happened. */
 export function JobPage() {
@@ -41,7 +49,7 @@ export function JobPage() {
     focusOn("job-result");
   };
   const why = useQuery(whyQuery(id));
-  const paket = useQuery({ ...paketQuery(job.paket_id ?? ""), enabled: Boolean(job.paket_id) });
+  const pkg = useQuery({ ...packageQuery(job.package_id ?? ""), enabled: Boolean(job.package_id) });
   const { site } = job.document;
   const running = job.visit_open ? job.visits.find((visit) => visit.state === "open") : undefined;
 
@@ -65,7 +73,7 @@ export function JobPage() {
       actions={
         job.notice || job.visits.some((visit) => visit.state === "failed") ? (
           <Link to="/desk/auftraege/$id/akte" params={{ id: job.id }} className="btn">
-            {t("money.akte")}
+            {t("money.record")}
           </Link>
         ) : null
       }
@@ -110,7 +118,15 @@ export function JobPage() {
             <h2 id="job-history" className="mt-0 mb-3">
               {t("jobs.history")}
             </h2>
-            <Timeline entries={job.history.map((entry) => ({ id: String(entry.seq), at: entry.at, label: entry.label, note: entry.reason ? t("jobs.historyReason", { reason: entry.reason }) : undefined }))} />
+            <Timeline
+              entries={job.history.map((entry) => ({
+                id: String(entry.seq),
+                at: entry.at,
+                label: entry.label,
+                note: entry.reason ? t("jobs.historyReason", { reason: entry.reason }) : undefined,
+                by: byLine(t, entry.by),
+              }))}
+            />
           </section>
         </div>
         <div className="stack gap-5 aside">
@@ -124,15 +140,15 @@ export function JobPage() {
               {t("jobs.where")}
             </h2>
             {why.data ? <p className="soft mt-0 mb-2">{why.data.assignment.sentence}</p> : null}
-            {job.paket_id ? (
+            {job.package_id ? (
               <p className="m-0">
-                {`${t("jobs.inPaket")} `}
-                <Link to="/desk/pakete/$id" params={{ id: job.paket_id }}>
-                  {paket.data ? `${paket.data.firm_name} · ${paketLine(t, paket.data)}` : (job.firm_name ?? job.paket_id)}
+                {`${t("jobs.inPackage")} `}
+                <Link to="/desk/pakete/$id" params={{ id: job.package_id }}>
+                  {pkg.data ? `${pkg.data.firm_name} · ${packageLine(t, pkg.data)}` : (job.firm_name ?? job.package_id)}
                 </Link>
               </p>
             ) : (
-              <p className="m-0">{t("jobs.noPaket")}</p>
+              <p className="m-0">{t("jobs.noPackage")}</p>
             )}
           </section>
         </div>

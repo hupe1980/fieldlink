@@ -165,8 +165,8 @@ async fn the_performance_seed_fills_the_budgets_data_once() {
     let read = ctx.get(&format!("/api/v1/statements/{statement}")).await;
     assert_eq!(read["line_count"], 500);
     let job = report["photo_job_id"].as_str().unwrap();
-    let akte = ctx.get(&format!("/api/v1/jobs/{job}/record")).await;
-    let photos: usize = akte["done"]["visits"]
+    let record = ctx.get(&format!("/api/v1/jobs/{job}/record")).await;
+    let photos: usize = record["done"]["visits"]
         .as_array()
         .unwrap()
         .iter()

@@ -77,7 +77,7 @@ at the same moment exactly one takes effect; the other names what happened.
 ## Rework
 
 An objection returns the job to its firm: `placed` again, unassigned, its failed
-visits counted afresh. The firm's workspace and Einsatz show
+visits counted afresh. The firm's workspace and the field app show
 <span lang="de">„Nacharbeit"</span> with the defects and the note, and the firm's
 offer address gets an e-mail that says only that a job needs rework. A rework
 visit is a whole visit again: its submission stores a new result beside the first

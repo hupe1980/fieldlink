@@ -2,13 +2,15 @@
 
 The fieldlink daemon. One Auftraggeber's jobs arrive as documents over REST or as
 a spreadsheet, are checked by the same rules, fall into the lots of the firms'
-frameworks, form Pakete, are called off to a firm by e-mail and taken from a link.
-The firm assigns them to its Monteure from a workspace; a Monteur does the visit
-in Einsatz; the result is stored and its event is sent to subscribers. The
-submission is the firm's completion notice: silence accepts the job after its
-window, an objection returns it for rework, and each firm's week is sealed as a
-signed statement. Each job's Akte answers the three questions and is exported as
-a signed bundle anyone can check offline.
+frameworks, form packages, are called off to a firm by e-mail and taken from a
+link. The firm assigns them to its Monteure from a workspace, agreeing a day, a
+half day or a window with the customer; a Monteur does the visit in the field app;
+the result is stored and its event is sent to subscribers. A failed visit the
+customer disputes owes nothing until the coordinator resolves it. The submission
+is the firm's completion notice: silence accepts the job after its window, an
+objection returns it for rework, and each firm's week is sealed as a signed
+statement. Each job's record answers the three questions and is exported as a
+signed bundle anyone can check offline.
 Everything it decides it takes from [`fieldlink-core`](../../crates/fieldlink-core); what it
 adds is PostgreSQL, HTTP, files and time.
 
@@ -46,6 +48,7 @@ fault refuses the start and names every fault.
 |---|---|
 | `environment` | `development` or `production` (default) |
 | `listen` | default `127.0.0.1:8080` |
+| `ops_listen` | the operations listener with `/livez`, `/readyz` and `/metrics`; default `127.0.0.1:8081`, never `listen` |
 | `public_url` | the origin in offer links; `https` outside development mode |
 | `database_url` | the runtime role, which owns nothing |
 | `migration_url` | the owner role; with it the schema is applied to an empty database |
@@ -53,17 +56,24 @@ fault refuses the start and names every fault.
 | `tokens.coordinator` | the SHA-256 digest (64 hex digits) of the coordinator's bearer token; required outside development mode |
 | `tokens.system`, `tokens.subscriber` | development mode only: static tokens for a client system and an event reader |
 | `machines.issuer`, `machines.audience`, `machines.jwks_file` | the operator's identity provider, whose signed access tokens (scope `fieldlink:system` or `fieldlink:subscriber`) admit client systems |
+| `operator.header`, `operator.name_header` | the headers the operator's sign-in proxy names the coordinator with (`X-Forwarded-User`, `X-Forwarded-Preferred-Username`); with them a coordinator request without the id is refused |
 | `blob_dir` | the directory of photos; required outside development mode, where it is `.blobs` |
 | `webhooks.allow_hosts` | `host:port` pairs a subscription's address may name although they are not public |
 | `smtp.url` | the mail server; required outside development mode, where e-mail otherwise stays in the outbox |
 | `dev_public` | let development mode listen beyond loopback |
 | `clock` | `real` (default) or `simulated:<RFC 3339>`, the latter in development only |
-| `akte.signing_key_file`, `akte.signing_key_valid_from` | the file of the Ed25519 key that signs bundles and statements (mode 0600, made by `fieldlink akte keygen`) and its first day; required outside development mode, which signs with the public development key |
-| `akte.retired_keys` | keys that signed before, published with their days |
+| `record.signing_key_file`, `record.signing_key_valid_from` | the file of the Ed25519 key that signs bundles and statements (mode 0600, made by `fieldlink record keygen`) and its first day; required outside development mode, which signs with the public development key |
+| `record.retired_keys` | keys that signed before, published with their days |
 | `acceptance.sample_key` | 64 hex digits that pick the sample; required outside development mode when a framework samples |
 
 `fieldlinkd token` prints a new random token and its digest. A token shorter than
-32 characters is never accepted.
+32 characters is never accepted. `fieldlinkd healthcheck` exits 0 when `/readyz`
+answers; it is the image's health check.
+
+Logs are JSON on standard output, short lines with `LOG_FORMAT=text`, filtered by
+`RUST_LOG`. With `OTEL_EXPORTER_OTLP_ENDPOINT` set, each request is one span over
+OTLP/HTTP carrying method, route template and status only. Outbound TLS uses
+aws-lc-rs and offers `X25519MLKEM768` first.
 
 The catalogue and frameworks are loaded at startup. The service rechecks site grants when it authorises field work. A fault in any file
 stops the start, with every fault of every file printed.
@@ -74,7 +84,7 @@ stops the start, with every fault of every file printed.
 it (`just openapi`), committed, and compared with the service by
 `cargo xtask openapi --check`. The service serves it at `/openapi.json`.
 
-- Every route but `/health/*` needs `Authorization: Bearer <token>`: the
+- Every route needs `Authorization: Bearer <token>`: the
   coordinator's token, a client system's access token from the operator's
   identity provider (verified against `machines.jwks_file`), or the key of a firm's or a Monteur's link, which reaches only the
   routes under `/api/v1/firm` or `/api/v1/field` and only that firm's or that
@@ -85,12 +95,14 @@ it (`just openapi`), committed, and compared with the service by
 - `GET /api/v1/offers/{key}` never changes anything. Taking or declining is a
   `POST` that must come from the offer's own page (`Sec-Fetch-Site: same-origin`
   or an `Origin` equal to `public_url`).
-- Before a Paket is taken, the e-mail and the offer carry its summary only: job
+- Before a package is taken, the e-mail and the offer carry its summary only: job
   type, count, postcodes, streets with counts, prices, the payment term, the
   deadline. Addresses and names follow the take.
 - Every change is an event, read at `GET /api/v1/events` as CloudEvents 1.0, with
-  its `dataclassification` and, about a job, `partitionkey` and
-  `data.client_reference` equal to the subject. Visit facts are `appointment@1`
+  its `dataclassification`, `partitionkey` equal to the subject, `correlationid`,
+  `authtype` and `authid` (a firm's work names the firm, a named coordinator
+  `operator:<id>`), and, about a job or a statement, a `sequence` of ten digits;
+  about a job, `data.client_reference` equals the subject. Visit facts are `appointment@1`
   documents (`dataschema` `urn:open-utility-stack:appointment:1`); every other
   type's schema is in [`schemas/events/v1`](../../schemas/events/v1). No event
   carries an address, a name, a serial, a reading, who did the work, or any text
@@ -104,7 +116,10 @@ it (`just openapi`), committed, and compared with the service by
 - A subscription sends the events it matches to an `https` address that is
   public, signed, with ten attempts over three days. Each subscription is sent
   to on its own, so a receiver that does not answer delays nobody else.
-- Acceptance, statements and the Akte: `POST /api/v1/jobs/{id}/acceptance`,
+- `POST /api/v1/visits/{id}/dispute` and `/resolution` record a customer's
+  dispute of a failed visit and its resolution; `visit.failed` goes out again
+  each time, and settlement follows the resolved party.
+- Acceptance, statements and the record: `POST /api/v1/jobs/{id}/acceptance`,
   `GET|POST /api/v1/acceptances`, `/api/v1/statements` with lines, CSV, the paid
   date and answers to objections, `GET /api/v1/jobs/{id}/record` and its `bundle`;
   the firm reads its own under `/api/v1/firm`. `GET
@@ -132,7 +147,7 @@ and the road of a job.
 
 [`schema.sql`](schema.sql) is the whole schema. It is applied to an empty database
 and its digest is kept; a database made from another version is refused at start
-(`just db-reset`): unreleased, there are no migrations.
+(`just db-reset`): there are no migrations.
 
 - `job_history` and `event` are append-only: the runtime role is granted `SELECT`
   and `INSERT` on them, and a trigger refuses `UPDATE` and `DELETE` from anyone.
@@ -150,7 +165,7 @@ and its digest is kept; a database made from another version is refused at start
 - A notice, an acceptance, an objection, a statement with its lines, a payment,
   a line objection and its answer are written once: the runtime role may only
   insert them. A sealed statement keeps its canonical document, digest and
-  signature; a document that no longer matches its digest is not served.
+  signature; a document that does not match its digest is not served.
 
 ## Tests
 
@@ -170,15 +185,19 @@ skipped.
 | `load` | reading and compiling the two directories |
 | `jobs` | arrival, state changes with history and events, reading, search |
 | `spreadsheet` · `arrivals` | decoding CSV and XLSX under the limits; mapping, check, commit, the error file |
-| `pakete` · `inbox` | proposing, the call-off, the deadline; what needs a person |
+| `packages` · `inbox` | proposing, the call-off, the deadline; what needs a person |
 | `mail` · `offers` | the e-mails to a firm; the offer's link, the take, the decline |
 | `firm` | the workspace: its link, the firm's jobs and people, Monteur links, assignments |
-| `einsatz` · `visits` | the Monteur's day and job; a visit's start and its end as done, as an outcome or as not begun |
+| `field` · `visits` | the Monteur's day and job; a visit's start and its end as done, as an outcome or as not begun |
+| `disputes` | a customer's dispute of a failed visit and its resolution |
+| `appointment` | visit facts as `appointment@1` |
 | `photos` · `results` | the upload with its checks and measure, who reads a photo; the result document |
 | `subscriptions` · `delivery` | subscriptions and their log; queueing, sending, the schedule |
 | `acceptance` | the notice, accepting and objecting, rework, the accept pass |
 | `statements` | owed items, drafts, the seal pass, the coordinator's and the firm's statements, objections to lines |
-| `akte` · `keys` | the Akte of a job, the signed bundle and its export slots; the published keys |
+| `record` · `keys` | the record of a job, the signed bundle and its export slots; the published keys |
+| `erasures` | an `erasure@1` from a client system and its Confirmation |
+| `mcp` | the read-only agent surface |
 | `play` · `seed` | development mode's road in one call; data for the performance budgets |
 | `passes` | what time does: deadlines, forgotten uploads, links that end, acceptance, sealing, mail and deliveries |
 | `dev` · `assets` | development mode; the screens from the binary |

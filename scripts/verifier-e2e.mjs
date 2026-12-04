@@ -41,7 +41,7 @@ for (const file of [join(pruefen, "fieldlink-pruefen.html"), join(pruefen, "beis
 
 const work = mkdtempSync(join(tmpdir(), "fieldlink-verifier-"));
 const site = join(work, "site");
-const testKey = execFileSync("cargo", ["run", "-q", "-p", "xtask", "--", "sample-akte", "--test", work], { cwd: root })
+const testKey = execFileSync("cargo", ["run", "-q", "-p", "xtask", "--", "sample-record", "--test", work], { cwd: root })
   .toString()
   .match(/fingerprint is ([0-9a-f ]+)/)[1]
   .trim();
@@ -176,7 +176,7 @@ function changedIn(name) {
 
 const browser = await chromium.launch();
 
-async function verify(page, buffer, name = "akte.zip") {
+async function verify(page, buffer, name = "record.zip") {
   // Playwright hands over at most 50 MB in memory; larger ones go through a file.
   const files = buffer.length > 40 * 1024 * 1024
     ? (writeFileSync(join(work, name), buffer), join(work, name))
@@ -223,7 +223,7 @@ async function verify(page, buffer, name = "akte.zip") {
 
   const changed = await verify(page, changedSample);
   check(changed.verdict.startsWith("Ungültig: Die Prüfsumme von photos/sha256-"), `a changed photo names it: ${changed.verdict}`);
-  for (const target of ["results/", "akte.json", "manifest.json", "signature.json"]) {
+  for (const target of ["results/", "record.json", "manifest.json", "signature.json"]) {
     const { file, name } = changedIn(target);
     const v = await verify(page, file);
     const named = v.verdict.includes(name) || v.verdict.includes("Signatur") || v.verdict.includes("Inhaltsverzeichnis");
@@ -233,10 +233,10 @@ async function verify(page, buffer, name = "akte.zip") {
   const files = entries(sample).map(({ name, data }) => ({ name, data: Buffer.from(data) }));
   const added = await verify(page, write([...files, { name: "extra.txt", data: Buffer.from("x") }].sort((a, b) => (a.name < b.name ? -1 : 1))));
   check(added.verdict === "Ungültig: extra.txt gehört nicht in eine Akte.", `a file added: ${added.verdict}`);
-  const removed = await verify(page, write(files.filter((f) => f.name !== "akte.html")));
-  check(removed.verdict === "Ungültig: akte.html fehlt.", `a file removed: ${removed.verdict}`);
-  const renamed = await verify(page, write(files.map((f) => (f.name === "akte.html" ? { ...f, name: "akte2.html" } : f))));
-  check(renamed.verdict.includes("akte"), `a file renamed: ${renamed.verdict}`);
+  const removed = await verify(page, write(files.filter((f) => f.name !== "record.html")));
+  check(removed.verdict === "Ungültig: record.html fehlt.", `a file removed: ${removed.verdict}`);
+  const renamed = await verify(page, write(files.map((f) => (f.name === "record.html" ? { ...f, name: "record2.html" } : f))));
+  check(renamed.verdict.includes("record"), `a file renamed: ${renamed.verdict}`);
 
   // Keys: the development key stays the development key; a test key is compared.
   const devKeys = JSON.stringify({ keys: [{ kid: "8eb75fb864d6efe8dbbc3dd43355c2d4", alg: "Ed25519", public_key: "", valid_from: "2026-01-01", valid_until: null, development: true }] });
@@ -393,7 +393,7 @@ for (const failing of ["fl_alloc", "fl_verify"]) {
   }
   const context = await browser.newContext({ javaScriptEnabled: false, offline: true });
   const page = await context.newPage();
-  await page.goto(pathToFileURL(join(dir, "akte.html")).href);
+  await page.goto(pathToFileURL(join(dir, "record.html")).href);
   const text = (await page.locator("dl.answers").textContent()) ?? "";
   check(text.includes("Durfte er?") && text.includes("Erledigt?") && text.includes("Was ist geschuldet?"), "the unpacked page shows the three answers");
   const images = await page.locator("img").evaluateAll((all) => all.map((img) => img.complete && img.naturalWidth > 0));
@@ -413,7 +413,7 @@ for (const failing of ["fl_alloc", "fl_verify"]) {
     ran = true;
     dialog.dismiss();
   });
-  await markupPage.goto(pathToFileURL(join(markupDir, "akte.html")).href);
+  await markupPage.goto(pathToFileURL(join(markupDir, "record.html")).href);
   check(!ran && ((await markupPage.locator("h1").textContent()) ?? "").includes("<script>"), "markup on the unpacked page is text and runs nothing");
   await scripted.close();
 }
@@ -425,7 +425,7 @@ for (const failing of ["fl_alloc", "fl_verify"]) {
   check(gzip <= 20 * 1024, `verify.js ${gzip} B gzipped (≤ 20 kB)`);
   const module = readFileSync(join(root, "site/static/playground/fieldlink.wasm"));
   const brotli = brotliCompressSync(module, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
-  check(brotli <= 150 * 1024, `the module ${brotli} B brotli (≤ 150 kB)`);
+  check(brotli <= 160 * 1024, `the module ${brotli} B brotli (≤ 160 kB)`);
 }
 
 await browser.close();

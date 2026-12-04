@@ -14,6 +14,11 @@ describe("Eingang", () => {
     expect(await screen.findByRole("heading", { name: "Nichts zu tun." })).toBeInTheDocument();
   });
 
+  it("names the signed-in coordinator beside the Auftraggeber", async () => {
+    renderAt("/desk");
+    expect(await screen.findByText("Maria Hoffmann", { exact: false, selector: ".principal > span" })).toHaveTextContent("· angemeldet als Maria Hoffmann");
+  });
+
   it("shows a failed job with its outcome, the responsible party and the number of visits", async () => {
     const { job } = seedFailedJob();
     const { user } = renderAt("/desk");
@@ -97,8 +102,8 @@ describe("Eingang's rows of acceptance and statements", () => {
 
 describe("a taken Paket", () => {
   it("offers a new workspace link behind a confirmation that says the old one ends", async () => {
-    const { paketId, firmKey } = seedTaken();
-    const { user } = renderAt(`/desk/pakete/${paketId}`);
+    const { packageId, firmKey } = seedTaken();
+    const { user } = renderAt(`/desk/pakete/${packageId}`);
     await user.click(await screen.findByRole("button", { name: "Arbeitsbereich-Link neu senden" }));
     const confirm = await screen.findByRole("alertdialog", { name: "Arbeitsbereich-Link neu senden?" });
     expect(within(confirm).getByText("Der alte Link von Elektro Meier GmbH gilt dann nicht mehr, und auch die Links ihrer Monteure enden: Die Firma muss ihnen neue geben.")).toBeInTheDocument();

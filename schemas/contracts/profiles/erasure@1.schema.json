@@ -20,7 +20,7 @@
       "$ref": "urn:open-utility-stack:common:reference:1#/$defs/ClientReference"
     },
     "subject": {
-      "description": "The reference consumers know the person by.",
+      "description": "The reference consumers know the person by. A reference that outlives the person (a metering point, a unit, a device) covers only data received up to `erased_at`: the next household is read through the same one.",
       "allOf": [
         {
           "type": "object",
@@ -50,7 +50,7 @@
       ]
     },
     "also_known_as": {
-      "description": "Other references the emitter knows for the same person, so a consumer that filed them under another id finds them.",
+      "description": "Other references the emitter knows for the same person, so a consumer that filed them under another id finds them. A reference that outlives the person (a metering point, a unit, a device) covers only data received up to `erased_at`: the next household is read through the same one.",
       "type": "array",
       "items": {
         "type": "object",

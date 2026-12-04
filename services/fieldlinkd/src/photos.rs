@@ -1,4 +1,4 @@
-//! Photos: taken in from Einsatz and served to whoever may see the job or the visit
+//! Photos: taken in from the field app and served to whoever may see the job or the visit
 //! they belong to. A photo is found only through the job or visit in its address,
 //! and every byte that was uploaded is served as a picture and as nothing else.
 
@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use fieldlink_core::catalog::CaptureKind;
 use fieldlink_core::limits::{Limit, MAX_PHOTO_BYTES, MAX_PHOTOS_PER_VISIT};
 use fieldlink_core::{Refusal, RefusalCode, explain, jpeg, photo};
-use fieldlink_service::auth::{CoordinatorOrSystem, Einsatz, FirmOffice};
+use fieldlink_service::auth::{CoordinatorOrSystem, FieldApp, FirmOffice};
 use fieldlink_service::{Problem, ProblemCode, blobs, tx};
 use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row as _};
@@ -160,7 +160,7 @@ async fn luminance(bytes: Vec<u8>, frame: jpeg::Frame) -> ApiResult<(Vec<u8>, Ve
 )]
 pub async fn field_photo_upload(
     State(state): State<AppState>,
-    who: Einsatz,
+    who: FieldApp,
     ApiIdAnd(id, capture): ApiIdAnd,
     request: Request,
 ) -> ApiResult<(StatusCode, Json<api::Photo>)> {
@@ -536,7 +536,7 @@ pub async fn firm_job_photo(
 )]
 pub async fn field_photo(
     State(state): State<AppState>,
-    who: Einsatz,
+    who: FieldApp,
     ApiIdAnd(id, digest): ApiIdAnd,
     ApiQuery(query): ApiQuery<api::PhotoQuery>,
 ) -> ApiResult<Response> {

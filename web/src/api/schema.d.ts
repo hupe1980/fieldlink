@@ -64,7 +64,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reads an arrival: its columns and mapping, and once committed its counts and Pakete. */
+        /** Reads an arrival: its columns and mapping, and once committed its counts and packages. */
         get: operations["arrival_read"];
         put?: never;
         post?: never;
@@ -241,7 +241,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Empties jobs, Pakete, arrivals, remembered mappings, events and mail, visits with
+         * Empties jobs, packages, arrivals, remembered mappings, events and mail, visits with
          *     their photos, results and flags, assignments, Monteure, links, subscriptions,
          *     deliveries and the test receiver, and puts a simulated clock back to its
          *     configured start.
@@ -418,7 +418,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Says whose Einsatz this is and how a visit can end. */
+        /** Says whose the field app this is and how a visit can end. */
         get: operations["field_home"];
         put?: never;
         post?: never;
@@ -695,7 +695,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reads the Akte of one of the firm's jobs, without the marks. */
+        /** Reads the record of one of the firm's jobs, without the marks. */
         get: operations["firm_job_record"];
         put?: never;
         post?: never;
@@ -731,7 +731,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Makes a person's link to Einsatz and ends the one before it. */
+        /** Makes a person's link to the field app and ends the one before it. */
         post: operations["firm_person_link_create"];
         /** Ends a person's link and the visits he has begun. */
         delete: operations["firm_person_link_revoke"];
@@ -853,7 +853,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lists what needs a person: unplaced Pakete, jobs no framework covers, kept
+         * Lists what needs a person: unplaced packages, jobs no framework covers, kept
          *     photos, failed jobs, workspace links that were not sent and subscriptions that
          *     stopped.
          */
@@ -976,7 +976,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reads a job's Akte: the three answers with their evidence and the marks. */
+        /** Reads a job's record: the three answers with their evidence and the marks. */
         get: operations["job_record"];
         put?: never;
         post?: never;
@@ -993,7 +993,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Downloads a job's Akte as one signed file. */
+        /** Downloads a job's record as one signed file. */
         get: operations["job_record_bundle"];
         put?: never;
         post?: never;
@@ -1097,7 +1097,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Says that the firm cannot take the Paket, with a reason from the fixed list. */
+        /** Says that the firm cannot take the package, with a reason from the fixed list. */
         post: operations["offer_decline"];
         delete?: never;
         options?: never;
@@ -1114,7 +1114,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Takes the Paket: its jobs are placed with the firm. */
+        /** Takes the package: its jobs are placed with the firm. */
         post: operations["offer_take"];
         delete?: never;
         options?: never;
@@ -1129,7 +1129,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists Pakete. */
+        /** Lists packages. */
         get: operations["packages_list"];
         put?: never;
         post?: never;
@@ -1146,7 +1146,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reads a Paket with „Darf die Firma?" for its last due day and with its history. */
+        /** Reads a package with „Darf die Firma?" for its last due day and with its history. */
         get: operations["package_read"];
         put?: never;
         post?: never;
@@ -1166,7 +1166,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Calls a Paket off to its firm: decides eligibility, sets the answer deadline,
+         * Calls a package off to its firm: decides eligibility, sets the answer deadline,
          *     makes the answer link and writes the offer e-mail, all or nothing.
          */
         post: operations["package_call_off"];
@@ -1451,34 +1451,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/health/live": {
+    "/api/v1/visits/{id}/dispute": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Says that the process runs. */
-        get: operations["health_live"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Records that the customer disputes a failed visit; an open dispute is answered as it is. */
+        post: operations["visit_dispute"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/health/ready": {
+    "/api/v1/visits/{id}/resolution": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Says that the process reaches its database. */
-        get: operations["health_ready"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Resolves the open dispute of a failed visit, naming whose side it fell on. */
+        post: operations["visit_resolution"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1616,6 +1616,7 @@ export interface components {
         AgreedAppointment: {
             /** @description The window's start, `HH:MM` in Europe/Berlin; `null` for the whole day. */
             from: string | null;
+            half_day: components["schemas"]["HalfDay"] | null;
             /** @description The day, `YYYY-MM-DD`. */
             on: string;
             /** @description The window's end, `HH:MM`. */
@@ -1625,158 +1626,11 @@ export interface components {
         AgreedInput: {
             /** @description Its start, `HH:MM` in Europe/Berlin. */
             from?: string | null;
+            half_day?: components["schemas"]["HalfDay"] | null;
             /** @description Its end, `HH:MM`, after the start. */
             until?: string | null;
         };
-        /** @description A job's three answers with their evidence. */
-        Akte: {
-            /** @description „Durfte er?" */
-            allowed: components["schemas"]["AkteAllowed"];
-            /** @description The three answers. */
-            answers: components["schemas"]["AkteAnswers"];
-            /** @description The instant it states, RFC 3339. */
-            as_of: string;
-            /** @description Whether the development key signs for this deployment. */
-            development: boolean;
-            /** @description „Erledigt?" */
-            done: components["schemas"]["AkteDone"];
-            /** @description The job. */
-            job: components["schemas"]["AkteJob"];
-            /** @description The key. */
-            key: components["schemas"]["AkteKey"];
-            /** @description „Was ist geschuldet?" */
-            owed: components["schemas"]["AkteOwed"];
-        };
-        /** @description „Durfte er?"'s evidence. */
-        AkteAllowed: {
-            /** @description The submitted and failed visits. */
-            visits: components["schemas"]["AkteAllowedVisit"][];
-        };
-        /** @description A visit under „Durfte er?". */
-        AkteAllowedVisit: {
-            /**
-             * Format: int32
-             * @description Which visit, from 1.
-             */
-            attempt: number;
-            /** @description Its day. */
-            day: string;
-            /** @description The decision for firm and person, as made when the visit closed. */
-            eligibility: components["schemas"]["VisitEligibility"];
-            /** @description The records it was held against. */
-            nachweise: components["schemas"]["AkteNachweis"][];
-            /** @description The person. */
-            person_name: string;
-            /**
-             * Format: uuid
-             * @description The visit.
-             */
-            visit_id: string;
-        };
-        /** @description The three answers. */
-        AkteAnswers: {
-            /** @description „Durfte er?"; never open. */
-            allowed: components["schemas"]["Answer"];
-            /** @description „Erledigt?" */
-            done: components["schemas"]["Answer"];
-            /** @description „Was ist geschuldet?" */
-            owed: components["schemas"]["Answer"];
-        };
-        /** @description „Erledigt?"'s evidence. */
-        AkteDone: {
-            acceptance: components["schemas"]["Acceptance"] | null;
-            /** @description The marks; empty for a firm. */
-            marks: components["schemas"]["Mark"][];
-            /** @description The notices. */
-            notices: components["schemas"]["Notice"][];
-            /** @description The objections. */
-            objections: components["schemas"]["Objection"][];
-            /** @description The results. */
-            results: components["schemas"]["ResultEntry"][];
-            /** @description The visits. */
-            visits: components["schemas"]["VisitView"][];
-        };
-        /** @description The job an Akte is about. */
-        AkteJob: {
-            /** @description The job's catalogue version. */
-            catalog_version: string;
-            /** @description The firm's id. */
-            firm: string;
-            /** @description The firm's name. */
-            firm_name: string;
-            /**
-             * Format: uuid
-             * @description The job.
-             */
-            id: string;
-            /** @description The job type. */
-            job_type: string;
-            /** @description The job type's German name. */
-            job_type_label: string;
-            /** @description The client's reference. */
-            reference: string;
-            /** @description The job's state. */
-            state: components["schemas"]["Label"];
-        };
-        /** @description The deployment's signing key. */
-        AkteKey: {
-            /** @description Whether it is the published development key. */
-            development: boolean;
-            /** @description The fingerprint in groups of four. */
-            fingerprint: string;
-            /** @description The fingerprint. */
-            kid: string;
-        };
-        /** @description A Nachweis record the decision at submission was held against. */
-        AkteNachweis: {
-            /** @description The firm's or the person's name. */
-            holder: string;
-            /** @description The Nachweis kind. */
-            kind: string;
-            /** @description Its German label. */
-            label: string;
-            /** @description The paragraph that requires it. */
-            rule: string | null;
-            /** @description The scope the job type requires of it. */
-            scope: string | null;
-            /** @description Whose it is. */
-            subject: components["schemas"]["AkteSubject"];
-            /** @description Its first valid day. */
-            valid_from: string | null;
-            /** @description Its last valid day. */
-            valid_until: string | null;
-        };
-        /** @description „Was ist geschuldet?"'s evidence. */
-        AkteOwed: {
-            /** @description The lines. */
-            lines: components["schemas"]["MoneyLine"][];
-            statement: components["schemas"]["AkteStatement"] | null;
-        };
-        /** @description The statement of an Akte's accepted line. */
-        AkteStatement: {
-            /** @description The digest of its document. */
-            digest: string | null;
-            /** @description Its due day. */
-            due_on: string;
-            /** @description The statement. */
-            id: string;
-            /** @description The key that signed it. */
-            kid: string | null;
-            /** @description Its paid day. */
-            paid_on: string | null;
-            /** @description When it was sealed. */
-            sealed_at: string | null;
-            /** @description Its state. */
-            state: components["schemas"]["Label"];
-            /** @description Its week. */
-            week: components["schemas"]["Week"];
-        };
-        /**
-         * @description Whose Nachweis.
-         * @enum {string}
-         */
-        AkteSubject: "firm" | "person";
-        /** @description One of the Akte's three answers. */
+        /** @description One of the record's three answers. */
         Answer: {
             /** @description One German sentence. */
             sentence: string;
@@ -1852,8 +1706,8 @@ export interface components {
             arrival_id?: string;
             /** @description Whether nothing was stored. */
             dry_run: boolean;
-            /** @description The Pakete a commit proposed. */
-            packages?: components["schemas"]["Paket"][];
+            /** @description The packages a commit proposed. */
+            packages?: components["schemas"]["Package"][];
             /** @description Only what is not ready or created, at most 500. */
             rows: components["schemas"]["RowResult"][];
             /** @description The counts. */
@@ -1912,8 +1766,8 @@ export interface components {
             mapping_remembered: boolean;
             /** @description The fields that still need a column. */
             missing_required: components["schemas"]["Field"][];
-            /** @description The Pakete of the import as they are now, once committed. */
-            packages?: components["schemas"]["Paket"][];
+            /** @description The packages of the import as they are now, once committed. */
+            packages?: components["schemas"]["Package"][];
             /** @description The rows below the header. */
             rows: number;
             /** @description Where it came from. */
@@ -1968,6 +1822,20 @@ export interface components {
             /** @description The name. */
             name: string;
         };
+        /** @description Who did something, as the history shows it. */
+        By: {
+            /** @description The firm's id, for `firm`. */
+            firm?: string;
+            /** @description The kind of actor. */
+            kind: components["schemas"]["ByKind"];
+            /** @description The coordinator's name, or the firm's. */
+            name?: string;
+        };
+        /**
+         * @description Who did something.
+         * @enum {string}
+         */
+        ByKind: "coordinator" | "system" | "firm" | "pass";
         /** @description Why a job is cancelled. */
         CancelRequest: {
             /** @description The reason, 1 to 500 characters. */
@@ -2150,11 +2018,11 @@ export interface components {
          */
         Decision: "accept" | "object";
         /**
-         * @description Why a firm does not take a Paket.
+         * @description Why a firm does not take a package.
          * @enum {string}
          */
         DeclineCode: "no-capacity" | "outside-area" | "price" | "other";
-        /** @description That a firm cannot take a Paket. */
+        /** @description That a firm cannot take a package. */
         DeclineRequest: {
             /** @description A sentence; required for `other`, at most 500 characters. */
             note?: string | null;
@@ -2267,193 +2135,16 @@ export interface components {
             /** @description The serial a scan is compared with. */
             serial: string;
         };
-        /** @description A building with its jobs. */
-        EinsatzBuilding: {
-            /** @description What follows the house number. */
-            addition: string | null;
-            /** @description The house number. */
-            house_number: string | null;
-            /** @description The jobs of the building. */
-            jobs: components["schemas"]["EinsatzJob"][];
-            /** @description The approved location label of a site-reference job. */
-            location_label: string | null;
-            /** @description The postcode. */
-            postcode: string | null;
-            /** @description The street. */
-            street: string | null;
-            /** @description The town. */
-            town: string | null;
-        };
-        /** @description A Monteur's day. */
-        EinsatzDay: {
-            /**
-             * @description His jobs assigned for the day and still open, and those he ended on it, by
-             *     street and house number.
-             */
-            buildings: components["schemas"]["EinsatzBuilding"][];
-            /** @description The day, `YYYY-MM-DD`. */
-            day: string;
-        };
-        /** @description A day with its open jobs. */
-        EinsatzDayCount: {
-            /** @description The day, `YYYY-MM-DD`. */
-            day: string;
-            /**
-             * Format: int32
-             * @description The open jobs assigned for it.
-             */
-            open: number;
-        };
-        /** @description What Einsatz opens with. */
-        EinsatzHome: {
-            /** @description The Auftraggeber. */
-            auftraggeber: components["schemas"]["NameOnly"];
-            /** @description The clock. */
-            clock: components["schemas"]["Clock"];
-            /** @description The days with open assigned jobs, ascending. */
-            days: components["schemas"]["EinsatzDayCount"][];
-            /** @description Whether the service runs in development mode. */
-            development: boolean;
-            /** @description His firm. */
-            firm: components["schemas"]["NameOnly"];
-            /** @description Why a photo that is not sharp can be kept. */
-            keep_reasons: components["schemas"]["KeepReasonDef"][];
-            /** @description The limits of a photo. */
-            limits: components["schemas"]["EinsatzLimits"];
-            /** @description Until when the link is valid, RFC 3339. */
-            link_expires_at: string;
-            /** @description How a visit can end without the work. */
-            outcomes: components["schemas"]["OutcomeDef"][];
-            /** @description The Monteur. */
-            person: components["schemas"]["NameOnly"];
-            /** @description Today in Europe/Berlin, `YYYY-MM-DD`. */
-            today: string;
-        };
-        /** @description A job as Einsatz lists it. */
-        EinsatzJob: {
-            /**
-             * Format: int32
-             * @description The failed visit that ends a job of this type.
-             */
-            attempts_allowed: number;
-            /**
-             * @description The catalogue version the job is decided under; `GET
-             *     /api/v1/field/catalogs/{version}` gives its files.
-             */
-            catalog_version: string;
-            /** @description The customer's name. */
-            customer_name: string | null;
-            /** @description The day it is assigned for, `YYYY-MM-DD`. */
-            day: string;
-            /** @description The moment by which the work must be done, as the job states it. */
-            due: string;
-            /**
-             * Format: int32
-             * @description How many visits ended with an outcome.
-             */
-            failed_visits: number;
-            /**
-             * Format: uuid
-             * @description The job.
-             */
-            id: string;
-            /** @description The job type. */
-            job_type: string;
-            /** @description The job type's German name. */
-            job_type_name: string;
-            /** @description The first day the work may be done, `YYYY-MM-DD`. */
-            not_before: string | null;
-            /** @description The opaque job reference the firm operates under. */
-            reference: string;
-            rework: components["schemas"]["Rework"] | null;
-            /** @description The device's serial. */
-            serial: string | null;
-            /** @description The state. */
-            state: components["schemas"]["EinsatzJobState"];
-            /** @description The German label of the state; for a failed visit the outcome's label. */
-            state_label: string;
-            visit: components["schemas"]["OpenVisit"] | null;
-        };
-        /** @description A job as Einsatz works on it. */
-        EinsatzJobDetail: components["schemas"]["EinsatzJob"] & {
-            /** @description What follows the house number. */
-            addition: string | null;
-            /** @description The terminal visit outcomes allowed by this job profile. */
-            allowed_outcomes: components["schemas"]["OutcomeCode"][];
-            /** @description The visit facts the job states. */
-            facts: string[];
-            /** @description The house number. */
-            house_number: string | null;
-            /** @description The approved location label of a site-reference job. */
-            location_label: string | null;
-            /** @description The photos of his open visit, the newest upload of each capture last. */
-            photos: components["schemas"]["Photo"][];
-            /** @description The postcode. */
-            postcode: string | null;
-            /** @description The registers a reading is taken for, in the order they are asked. */
-            registers: components["schemas"]["Register"][];
-            /**
-             * Format: int32
-             * @description The least measure of a sharp photo under the job's catalogue version.
-             */
-            sharp_threshold: number;
-            /** @description The steps of the job type. */
-            steps: components["schemas"]["Step"][];
-            /** @description The street. */
-            street: string | null;
-            /** @description The town. */
-            town: string | null;
+        /** @description A dispute of a failed visit. */
+        DisputeInput: {
+            /** @description What the customer says, at most 500 characters; refused on an erased job. */
+            note?: string | null;
         };
         /**
-         * @description A job's state as Einsatz shows it.
+         * @description Whether a dispute is open.
          * @enum {string}
          */
-        EinsatzJobState: "open" | "started" | "done" | "failed";
-        /** @description The limits Einsatz holds a photo to before it sends it. */
-        EinsatzLimits: {
-            /**
-             * Format: int32
-             * @description A mean brightness below this is too dark.
-             */
-            dark_below: number;
-            /**
-             * Format: int32
-             * @description Most bytes of a photo.
-             */
-            photo_bytes: number;
-            /**
-             * Format: int32
-             * @description Most pixels of a side.
-             */
-            photo_max_side: number;
-            /**
-             * Format: int32
-             * @description Fewest pixels of the long side.
-             */
-            photo_min_long_side: number;
-            /**
-             * Format: int32
-             * @description The retakes after which a photo that is still not sharp may be kept.
-             */
-            retakes_before_keep: number;
-        };
-        /** @description The serial of an open assigned job. */
-        EinsatzSerial: {
-            /** @description The day the job is assigned for, `YYYY-MM-DD`. */
-            day: string;
-            /**
-             * Format: uuid
-             * @description The job.
-             */
-            job_id: string;
-            /** @description The device's serial. */
-            serial: string;
-        };
-        /** @description The serials a scan is matched against. */
-        EinsatzSerialList: {
-            /** @description The serials of his open assigned jobs that have one. */
-            items: components["schemas"]["EinsatzSerial"][];
-        };
+        DisputeState: "open" | "resolved";
         /** @description The answer to „Darf die Firma?". */
         Eligibility: {
             /** @description The catalogue version the answer was decided under. */
@@ -2546,7 +2237,7 @@ export interface components {
          *         "firm": "elektro-meier",
          *         "firm_name": "Elektro Meier GmbH",
          *         "job_id": "01938f2e-0000-7000-8000-000000000001",
-         *         "paket_id": "01938f2e-0000-7000-8000-000000000002"
+         *         "package_id": "01938f2e-0000-7000-8000-000000000002"
          *       },
          *       "datacategory": "standard",
          *       "dataclassification": "confidential",
@@ -2564,6 +2255,20 @@ export interface components {
          *     }
          */
         Event: {
+            /**
+             * @description `operator:<id>`, `firm:<id>`, a machine's `sub` or `token:<16 hex>`; absent for `system`.
+             *     A firm's work names the firm, never the person.
+             */
+            authid?: string;
+            /** @description Who acted (CloudEvents Auth Context): `user`, `app_user`, `service_account` or `system`. */
+            authtype: string;
+            /** @description The `id` of the received event that caused this one, such as an erasure. */
+            causationid?: string;
+            /**
+             * Format: uuid
+             * @description One id per command: the events one request caused share it.
+             */
+            correlationid: string;
             /** @description The data of the type. It never holds an address, a customer's name or a serial. */
             data: components["schemas"]["EventData"];
             /** @description `standard` with `dataregulation`. */
@@ -2584,18 +2289,21 @@ export interface components {
              * @description The id, a UUID v7.
              */
             id: string;
-            /** @description For a job event: the client's reference, so a broker keeps a job's events in order. */
-            partitionkey?: string;
+            /** @description The subject, so a broker keeps an aggregate's events in order. */
+            partitionkey: string;
             /**
-             * @description For a job event: its position among the job's events, from `1` without a
-             *     gap, as the CloudEvents `sequence` extension writes it, a string.
+             * @description For a job event: its position among the job's events, from `1` without a gap,
+             *     zero-padded to ten digits so that it sorts as a string (`0000000001`).
              */
             sequence?: string;
             /** @description `urn:fieldlink:fieldlinkd:tenant:<auftraggeber id>`. */
             source: string;
             /** @description `1.0`. */
             specversion: string;
-            /** @description The client's reference for a job event, the Paket's id for a Paket event. */
+            /**
+             * @description The aggregate: the client's reference for a job event, else the package's,
+             *     statement's, subscription's or erasure's id.
+             */
             subject: string;
             /** @description When, RFC 3339 in UTC, from the service's clock. */
             time: string;
@@ -2630,6 +2338,193 @@ export interface components {
          * @enum {string}
          */
         Field: "reference" | "type" | "street" | "house_number" | "street_and_number" | "addition" | "postcode" | "town" | "customer" | "serial" | "registers" | "not_before" | "due" | "asset" | "site_ref";
+        /** @description A building with its jobs. */
+        FieldBuilding: {
+            /** @description What follows the house number. */
+            addition: string | null;
+            /** @description The house number. */
+            house_number: string | null;
+            /** @description The jobs of the building. */
+            jobs: components["schemas"]["FieldJob"][];
+            /** @description The approved location label of a site-reference job. */
+            location_label: string | null;
+            /** @description The postcode. */
+            postcode: string | null;
+            /** @description The street. */
+            street: string | null;
+            /** @description The town. */
+            town: string | null;
+        };
+        /** @description A Monteur's day. */
+        FieldDay: {
+            /**
+             * @description His jobs assigned for the day and still open, and those he ended on it, by
+             *     street and house number.
+             */
+            buildings: components["schemas"]["FieldBuilding"][];
+            /** @description The day, `YYYY-MM-DD`. */
+            day: string;
+        };
+        /** @description A day with its open jobs. */
+        FieldDayCount: {
+            /** @description The day, `YYYY-MM-DD`. */
+            day: string;
+            /**
+             * Format: int32
+             * @description The open jobs assigned for it.
+             */
+            open: number;
+        };
+        /** @description What the field app opens with. */
+        FieldHome: {
+            /** @description The Auftraggeber. */
+            auftraggeber: components["schemas"]["NameOnly"];
+            /** @description The clock. */
+            clock: components["schemas"]["Clock"];
+            /** @description The days with open assigned jobs, ascending. */
+            days: components["schemas"]["FieldDayCount"][];
+            /** @description Whether the service runs in development mode. */
+            development: boolean;
+            /** @description His firm. */
+            firm: components["schemas"]["NameOnly"];
+            /** @description Why a photo that is not sharp can be kept. */
+            keep_reasons: components["schemas"]["KeepReasonDef"][];
+            /** @description The limits of a photo. */
+            limits: components["schemas"]["FieldLimits"];
+            /** @description Until when the link is valid, RFC 3339. */
+            link_expires_at: string;
+            /** @description How a visit can end without the work. */
+            outcomes: components["schemas"]["OutcomeDef"][];
+            /** @description The Monteur. */
+            person: components["schemas"]["NameOnly"];
+            /** @description Today in Europe/Berlin, `YYYY-MM-DD`. */
+            today: string;
+        };
+        /** @description A job as the field app lists it. */
+        FieldJob: {
+            /**
+             * Format: int32
+             * @description The failed visit that ends a job of this type.
+             */
+            attempts_allowed: number;
+            /**
+             * @description The catalogue version the job is decided under; `GET
+             *     /api/v1/field/catalogs/{version}` gives its files.
+             */
+            catalog_version: string;
+            /** @description The customer's name. */
+            customer_name: string | null;
+            /** @description The day it is assigned for, `YYYY-MM-DD`. */
+            day: string;
+            /** @description The moment by which the work must be done, as the job states it. */
+            due: string;
+            /**
+             * Format: int32
+             * @description How many visits ended with an outcome.
+             */
+            failed_visits: number;
+            /**
+             * Format: uuid
+             * @description The job.
+             */
+            id: string;
+            /** @description The job type. */
+            job_type: string;
+            /** @description The job type's German name. */
+            job_type_name: string;
+            /** @description The first day the work may be done, `YYYY-MM-DD`. */
+            not_before: string | null;
+            /** @description The opaque job reference the firm operates under. */
+            reference: string;
+            rework: components["schemas"]["Rework"] | null;
+            /** @description The device's serial. */
+            serial: string | null;
+            /** @description The state. */
+            state: components["schemas"]["FieldJobState"];
+            /** @description The German label of the state; for a failed visit the outcome's label. */
+            state_label: string;
+            visit: components["schemas"]["OpenVisit"] | null;
+        };
+        /** @description A job as the field app works on it. */
+        FieldJobDetail: components["schemas"]["FieldJob"] & {
+            /** @description What follows the house number. */
+            addition: string | null;
+            /** @description The terminal visit outcomes allowed by this job profile. */
+            allowed_outcomes: components["schemas"]["OutcomeCode"][];
+            /** @description The visit facts the job states. */
+            facts: string[];
+            /** @description The house number. */
+            house_number: string | null;
+            /** @description The approved location label of a site-reference job. */
+            location_label: string | null;
+            /** @description The photos of his open visit, the newest upload of each capture last. */
+            photos: components["schemas"]["Photo"][];
+            /** @description The postcode. */
+            postcode: string | null;
+            /** @description The registers a reading is taken for, in the order they are asked. */
+            registers: components["schemas"]["Register"][];
+            /**
+             * Format: int32
+             * @description The least measure of a sharp photo under the job's catalogue version.
+             */
+            sharp_threshold: number;
+            /** @description The steps of the job type. */
+            steps: components["schemas"]["Step"][];
+            /** @description The street. */
+            street: string | null;
+            /** @description The town. */
+            town: string | null;
+        };
+        /**
+         * @description A job's state as the field app shows it.
+         * @enum {string}
+         */
+        FieldJobState: "open" | "started" | "done" | "failed";
+        /** @description The limits the field app holds a photo to before it sends it. */
+        FieldLimits: {
+            /**
+             * Format: int32
+             * @description A mean brightness below this is too dark.
+             */
+            dark_below: number;
+            /**
+             * Format: int32
+             * @description Most bytes of a photo.
+             */
+            photo_bytes: number;
+            /**
+             * Format: int32
+             * @description Most pixels of a side.
+             */
+            photo_max_side: number;
+            /**
+             * Format: int32
+             * @description Fewest pixels of the long side.
+             */
+            photo_min_long_side: number;
+            /**
+             * Format: int32
+             * @description The retakes after which a photo that is still not sharp may be kept.
+             */
+            retakes_before_keep: number;
+        };
+        /** @description The serial of an open assigned job. */
+        FieldSerial: {
+            /** @description The day the job is assigned for, `YYYY-MM-DD`. */
+            day: string;
+            /**
+             * Format: uuid
+             * @description The job.
+             */
+            job_id: string;
+            /** @description The device's serial. */
+            serial: string;
+        };
+        /** @description The serials a scan is matched against. */
+        FieldSerialList: {
+            /** @description The serials of his open assigned jobs that have one. */
+            items: components["schemas"]["FieldSerial"][];
+        };
         /** @description Who does a job and on which day. Only a firm's routes carry it. */
         FirmAssignment: {
             /** @description The day, `YYYY-MM-DD`. */
@@ -2840,15 +2735,17 @@ export interface components {
          * @enum {string}
          */
         FlagKind: "photo-kept" | "job-failed" | "sample" | "returned-again" | "line-objected";
-        /** @description The answer of a probe. */
-        Health: {
-            /** @description `ok`. */
-            status: string;
-        };
+        /**
+         * @description A half of the day in Europe/Berlin.
+         * @enum {string}
+         */
+        HalfDay: "morning" | "afternoon";
         /** @description One change of a job's state. */
         HistoryEntry: {
             /** @description When, RFC 3339. */
             at: string;
+            /** @description Who did it. */
+            by: components["schemas"]["By"];
             /**
              * @description What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,
              *     `mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,
@@ -2876,7 +2773,7 @@ export interface components {
         /** @description What needs a person. */
         Inbox: {
             /**
-             * @description Unplaced Pakete, uncovered jobs by postcode, then flags, paused subscriptions
+             * @description Unplaced packages, uncovered jobs by postcode, then flags, paused subscriptions
              *     and links that were not sent.
              */
             items: components["schemas"]["InboxItem"][];
@@ -2917,9 +2814,9 @@ export interface components {
             kind: components["schemas"]["InboxKind"];
             /**
              * Format: uuid
-             * @description The Paket, for `paket-unplaced`.
+             * @description The package, for `package-unplaced`.
              */
-            paket_id?: string;
+            package_id?: string;
             /** @description The postcodes, for `jobs-uncovered`. */
             postcodes?: string[];
             /** @description The reason, a German sentence. */
@@ -2940,7 +2837,7 @@ export interface components {
          * @description The kind of an inbox row.
          * @enum {string}
          */
-        InboxKind: "paket-unplaced" | "jobs-uncovered" | "photo-kept" | "job-failed" | "subscription-paused" | "firm-link-not-sent" | "job-marked" | "job-returned-again" | "line-objected" | "statement-refused";
+        InboxKind: "package-unplaced" | "jobs-uncovered" | "photo-kept" | "job-failed" | "subscription-paused" | "firm-link-not-sent" | "job-marked" | "job-returned-again" | "line-objected" | "statement-refused";
         /** @description A job with its document and history. */
         Job: components["schemas"]["JobListItem"] & {
             acceptance: components["schemas"]["Acceptance"] | null;
@@ -3070,7 +2967,7 @@ export interface components {
             due: string;
             /**
              * @description When an `erasure@1` took the household's data: name and address are then
-             *     empty, and the Akte and the result documents answer `erased`.
+             *     empty, and the record and the result documents answer `erased`.
              */
             erased_at: string | null;
             /**
@@ -3099,9 +2996,9 @@ export interface components {
             marked: boolean;
             /**
              * Format: uuid
-             * @description The job's Paket.
+             * @description The job's package.
              */
-            paket_id: string | null;
+            package_id: string | null;
             /** @description The postcode. */
             postcode: string | null;
             /** @description The client's reference. */
@@ -3123,6 +3020,25 @@ export interface components {
         JobMoney: {
             /** @description The lines: the failed visits, then the accepted job. */
             lines: components["schemas"]["MoneyLine"][];
+        };
+        /** @description A job's three answers with their evidence. */
+        JobRecord: {
+            /** @description „Durfte er?" */
+            allowed: components["schemas"]["RecordAllowed"];
+            /** @description The three answers. */
+            answers: components["schemas"]["RecordAnswers"];
+            /** @description The instant it states, RFC 3339. */
+            as_of: string;
+            /** @description Whether the development key signs for this deployment. */
+            development: boolean;
+            /** @description „Erledigt?" */
+            done: components["schemas"]["RecordDone"];
+            /** @description The job. */
+            job: components["schemas"]["RecordJob"];
+            /** @description The key. */
+            key: components["schemas"]["RecordKey"];
+            /** @description „Was ist geschuldet?" */
+            owed: components["schemas"]["RecordOwed"];
         };
         /**
          * @description A job's state.
@@ -3327,6 +3243,7 @@ export interface components {
             clock: components["schemas"]["Clock"];
             /** @description Whether the service runs in development mode. */
             development: boolean;
+            operator: components["schemas"]["Operator"] | null;
             /** @description The role of the credential. */
             role: components["schemas"]["Role"];
         };
@@ -3464,14 +3381,14 @@ export interface components {
             /** @description Who offers. */
             auftraggeber: components["schemas"]["OfferAuftraggeber"];
             /**
-             * @description The jobs by postcode, street and house number; only once the Paket is taken, and
+             * @description The jobs by postcode, street and house number; only once the package is taken, and
              *     no longer than 14 days after its last due day.
              */
             jobs?: components["schemas"]["OfferJob"][];
             /** @description The firm's own note to its reason. */
             note?: string;
-            /** @description The Paket, without anything that identifies a customer. */
-            paket: components["schemas"]["PaketPublic"];
+            /** @description The package, without anything that identifies a customer. */
+            package: components["schemas"]["PackagePublic"];
             /** @description Why it is unplaced. */
             reason?: components["schemas"]["Reason"];
             /** @description The state. */
@@ -3482,7 +3399,7 @@ export interface components {
             /** @description The name. */
             name: string;
         };
-        /** @description A job of a Paket the firm has taken. */
+        /** @description A job of a package the firm has taken. */
         OfferJob: {
             /** @description What follows the house number. */
             addition: string | null;
@@ -3519,6 +3436,13 @@ export interface components {
             id: string;
             /** @description When it began, RFC 3339. */
             started_at: string;
+        };
+        /** @description A person named by the operator's sign-in proxy. */
+        Operator: {
+            /** @description The identity provider's id. */
+            id: string;
+            /** @description The display name; the id when the proxy sends none. */
+            name: string;
         };
         /**
          * @description What became of a document or a row.
@@ -3566,13 +3490,8 @@ export interface components {
             /** @description Who is responsible; it follows from the reason and is not chosen. */
             responsible: components["schemas"]["Label"];
         };
-        /** @description The day a statement was paid. */
-        PaidInput: {
-            /** @description `YYYY-MM-DD`, not before the sealing day and not after today. */
-            paid_on: string;
-        };
         /** @description Jobs of one arrival, one firm and one job type. */
-        Paket: {
+        Package: {
             /**
              * @description When the answer deadline ends, RFC 3339: the end of the last day to answer in
              *     Europe/Berlin, itself no longer in time.
@@ -3582,9 +3501,9 @@ export interface components {
             answered_at?: string;
             /** @description The catalogue version it was formed or last called off under. */
             catalog_version: string;
-            /** @description The number of jobs that are not cancelled. A Paket without any is not listed. */
+            /** @description The number of jobs that are not cancelled. A package without any is not listed. */
             count: number;
-            /** @description „Darf die Firma?" on the last due day; only when one Paket is read. */
+            /** @description „Darf die Firma?" on the last due day; only when one package is read. */
             eligibility?: components["schemas"]["Eligibility"];
             /** @description The firm. */
             firm: string;
@@ -3592,11 +3511,11 @@ export interface components {
             firm_name: string;
             /** @description The framework version it was formed or last called off under. */
             framework_version: string;
-            /** @description What happened to the Paket, oldest first; only when one Paket is read. */
-            history?: components["schemas"]["PaketHistoryEntry"][];
+            /** @description What happened to the package, oldest first; only when one package is read. */
+            history?: components["schemas"]["PackageHistoryEntry"][];
             /**
              * Format: uuid
-             * @description The Paket.
+             * @description The package.
              */
             id: string;
             /** @description The job type. */
@@ -3620,14 +3539,14 @@ export interface components {
             /** @description Why it is unplaced. */
             reason?: components["schemas"]["Reason"];
             /** @description The state. */
-            state: components["schemas"]["PaketState"];
+            state: components["schemas"]["PackageState"];
             /** @description The German label of the state. */
             state_label: string;
             /** @description The streets with their counts. */
             streets: components["schemas"]["Street"][];
         };
-        /** @description One step of a Paket's life. */
-        PaketHistoryEntry: {
+        /** @description One step of a package's life. */
+        PackageHistoryEntry: {
             /** @description When, RFC 3339. */
             at: string;
             /**
@@ -3637,16 +3556,16 @@ export interface components {
             cause: string;
             /** @description The German label of the cause. */
             label: string;
-            /** @description The state the Paket came into. */
-            state: components["schemas"]["PaketState"];
+            /** @description The state the package came into. */
+            state: components["schemas"]["PackageState"];
         };
-        /** @description Pakete. */
-        PaketList: {
-            /** @description The Pakete, newest first. */
-            items: components["schemas"]["Paket"][];
+        /** @description packages. */
+        PackageList: {
+            /** @description The packages, newest first. */
+            items: components["schemas"]["Package"][];
         };
-        /** @description What a firm may know of a Paket before it takes it. */
-        PaketPublic: {
+        /** @description What a firm may know of a package before it takes it. */
+        PackagePublic: {
             /** @description The number of jobs. */
             count: number;
             /** @description The job type's German name. */
@@ -3665,10 +3584,20 @@ export interface components {
             streets: components["schemas"]["Street"][];
         };
         /**
-         * @description A Paket's state.
+         * @description A package's state.
          * @enum {string}
          */
-        PaketState: "proposed" | "offered" | "taken" | "unplaced";
+        PackageState: "proposed" | "offered" | "taken" | "unplaced";
+        /** @description The day a statement was paid. */
+        PaidInput: {
+            /** @description `YYYY-MM-DD`, not before the sealing day and not after today. */
+            paid_on: string;
+        };
+        /**
+         * @description Whose side a failed visit fell on.
+         * @enum {string}
+         */
+        PartyCode: "customer" | "firm" | "client" | "nobody";
         /** @description Why and since when a subscription is paused. */
         Paused: {
             /** @description Since when, RFC 3339. */
@@ -3824,7 +3753,7 @@ export interface components {
             job_id: string | null;
             /** @description The state reached. */
             reached: string;
-            /** @description The address of its Akte. */
+            /** @description The address of its record. */
             record_href: string | null;
             /** @description Its reference. */
             reference: string | null;
@@ -3933,15 +3862,144 @@ export interface components {
             /** @description The digits as typed, with a dot. */
             value: string;
         };
-        /** @description Why a Paket is unplaced. */
+        /** @description Why a package is unplaced. */
         Reason: {
             /** @description `no-capacity`, `outside-area`, `price`, `other`, `no-answer` or `mail-not-sent`. */
             code: string;
             /** @description The German label. */
             label: string;
         };
+        /** @description „Durfte er?"'s evidence. */
+        RecordAllowed: {
+            /** @description The submitted and failed visits. */
+            visits: components["schemas"]["RecordAllowedVisit"][];
+        };
+        /** @description A visit under „Durfte er?". */
+        RecordAllowedVisit: {
+            /**
+             * Format: int32
+             * @description Which visit, from 1.
+             */
+            attempt: number;
+            /** @description Its day. */
+            day: string;
+            /** @description The decision for firm and person, as made when the visit closed. */
+            eligibility: components["schemas"]["VisitEligibility"];
+            /** @description The records it was held against. */
+            nachweise: components["schemas"]["RecordNachweis"][];
+            /** @description The person. */
+            person_name: string;
+            /**
+             * Format: uuid
+             * @description The visit.
+             */
+            visit_id: string;
+        };
+        /** @description The three answers. */
+        RecordAnswers: {
+            /** @description „Durfte er?"; never open. */
+            allowed: components["schemas"]["Answer"];
+            /** @description „Erledigt?" */
+            done: components["schemas"]["Answer"];
+            /** @description „Was ist geschuldet?" */
+            owed: components["schemas"]["Answer"];
+        };
+        /** @description „Erledigt?"'s evidence. */
+        RecordDone: {
+            acceptance: components["schemas"]["Acceptance"] | null;
+            /** @description The marks; empty for a firm. */
+            marks: components["schemas"]["Mark"][];
+            /** @description The notices. */
+            notices: components["schemas"]["Notice"][];
+            /** @description The objections. */
+            objections: components["schemas"]["Objection"][];
+            /** @description The results. */
+            results: components["schemas"]["ResultEntry"][];
+            /** @description The visits. */
+            visits: components["schemas"]["VisitView"][];
+        };
+        /** @description The job a record is about. */
+        RecordJob: {
+            /** @description The job's catalogue version. */
+            catalog_version: string;
+            /** @description The firm's id. */
+            firm: string;
+            /** @description The firm's name. */
+            firm_name: string;
+            /**
+             * Format: uuid
+             * @description The job.
+             */
+            id: string;
+            /** @description The job type. */
+            job_type: string;
+            /** @description The job type's German name. */
+            job_type_label: string;
+            /** @description The client's reference. */
+            reference: string;
+            /** @description The job's state. */
+            state: components["schemas"]["Label"];
+        };
+        /** @description The deployment's signing key. */
+        RecordKey: {
+            /** @description Whether it is the published development key. */
+            development: boolean;
+            /** @description The fingerprint in groups of four. */
+            fingerprint: string;
+            /** @description The fingerprint. */
+            kid: string;
+        };
+        /** @description A Nachweis record the decision at submission was held against. */
+        RecordNachweis: {
+            /** @description The firm's or the person's name. */
+            holder: string;
+            /** @description The Nachweis kind. */
+            kind: string;
+            /** @description Its German label. */
+            label: string;
+            /** @description The paragraph that requires it. */
+            rule: string | null;
+            /** @description The scope the job type requires of it. */
+            scope: string | null;
+            /** @description Whose it is. */
+            subject: components["schemas"]["RecordSubject"];
+            /** @description Its first valid day. */
+            valid_from: string | null;
+            /** @description Its last valid day. */
+            valid_until: string | null;
+        };
+        /** @description „Was ist geschuldet?"'s evidence. */
+        RecordOwed: {
+            /** @description The lines. */
+            lines: components["schemas"]["MoneyLine"][];
+            statement: components["schemas"]["RecordStatement"] | null;
+        };
+        /** @description The statement of a record's accepted line. */
+        RecordStatement: {
+            /** @description The digest of its document. */
+            digest: string | null;
+            /** @description Its due day. */
+            due_on: string;
+            /** @description The statement. */
+            id: string;
+            /** @description The key that signed it. */
+            kid: string | null;
+            /** @description Its paid day. */
+            paid_on: string | null;
+            /** @description When it was sealed. */
+            sealed_at: string | null;
+            /** @description Its state. */
+            state: components["schemas"]["Label"];
+            /** @description Its week. */
+            week: components["schemas"]["Week"];
+        };
         /**
-         * @description The kind of a capture that Einsatz records.
+         * @description Whose Nachweis.
+         * @enum {string}
+         */
+        RecordSubject: "firm" | "person";
+        /**
+         * @description The kind of a capture that the field app records.
          * @enum {string}
          */
         RecordedKind: "opaque" | "text" | "scan" | "reading" | "photo" | "choice";
@@ -3968,6 +4026,11 @@ export interface components {
              * @description The number of deliveries made.
              */
             enqueued: number;
+        };
+        /** @description The resolution of a dispute. */
+        ResolutionInput: {
+            /** @description Whose side the visit fell on, after all. */
+            responsible: components["schemas"]["PartyCode"];
         };
         /** @description A result of a job, by the visit that produced it. */
         ResultEntry: {
@@ -4265,7 +4328,7 @@ export interface components {
             /** @description The German label. */
             label: string;
         };
-        /** @description How many jobs of a Paket lie in one street. */
+        /** @description How many jobs of a package lie in one street. */
         Street: {
             /** @description The number of jobs. */
             count: number;
@@ -4329,7 +4392,7 @@ export interface components {
             name: string;
             /**
              * @description 1 to 10 event types or patterns: a stored type, `de.fieldlink.job.*`,
-             *     `de.fieldlink.paket.*`, `de.fieldlink.visit.*` or `de.fieldlink.*`.
+             *     `de.fieldlink.package.*`, `de.fieldlink.visit.*` or `de.fieldlink.*`.
              */
             patterns: string[];
             /**
@@ -4432,7 +4495,19 @@ export interface components {
         /** @description The answer to taking a visit back. */
         VisitAbandoned: {
             /** @description The job, open again. */
-            job: components["schemas"]["EinsatzJob"];
+            job: components["schemas"]["FieldJob"];
+        };
+        /** @description The dispute of a failed visit. */
+        VisitDispute: {
+            /** @description What the customer says; never shown to a firm, gone once the household's data is erased. */
+            note: string | null;
+            /** @description When it was opened, RFC 3339. */
+            opened_at: string;
+            /** @description When it was resolved, RFC 3339. */
+            resolved_at: string | null;
+            responsible: components["schemas"]["Label"] | null;
+            /** @description Open or resolved. */
+            state: components["schemas"]["DisputeState"];
         };
         /** @description „Darf er?" for a closed visit, on the day it began. */
         VisitEligibility: {
@@ -4444,7 +4519,7 @@ export interface components {
         /** @description The answer to ending a visit. */
         VisitEnded: {
             /** @description The job. */
-            job: components["schemas"]["EinsatzJob"];
+            job: components["schemas"]["FieldJob"];
             /** @description What was sent. */
             summary: components["schemas"]["VisitSummary"];
             /** @description The visit. */
@@ -4487,6 +4562,7 @@ export interface components {
             attempt: number;
             /** @description The evidence in step order; empty unless the visit was submitted. */
             captures: components["schemas"]["CaptureView"][];
+            dispute: components["schemas"]["VisitDispute"] | null;
             eligibility: components["schemas"]["VisitEligibility"] | null;
             /** @description When it ended, RFC 3339. */
             ended_at: string | null;
@@ -4501,6 +4577,8 @@ export interface components {
             id: string;
             /** @description What the Monteur wrote to the outcome. */
             note: string | null;
+            /** @description Whether a statement line holds the failed visit: a dispute is then refused. */
+            on_statement: boolean;
             outcome: components["schemas"]["Label"] | null;
             outcome_photo: components["schemas"]["PhotoView"] | null;
             person: components["schemas"]["VisitPerson"] | null;
@@ -5338,7 +5416,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The Confirmation: `none-held`, `anonymised`, or `retained` with the Gutschriften kept. The same `source` and `id` again answers the same. `invalid-input` for an event the profile refuses; `limit` beyond 64 KiB or 100 references; `conflict` for a used `source` and `id` with another body or from another caller. */
+            /** @description The Confirmation: `none-held`, `anonymised`, or `retained` with the statements kept. The same `source` and `id` again answers the same. `invalid-input` for an event the profile refuses; `limit` beyond 64 KiB or 100 references; `conflict` for a used `source` and `id` with another body or from another caller. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5365,7 +5443,7 @@ export interface operations {
                 after?: number;
                 /** @description Entries per page: 100 unless stated, at most 500. */
                 limit?: number;
-                /** @description Only the events of this subject, matched exactly: a job's or a Paket's id. */
+                /** @description Only the events of this subject, matched exactly: a job's or a package's id. */
                 subject?: string;
             };
             header?: never;
@@ -5409,7 +5487,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EinsatzHome"];
+                    "application/json": components["schemas"]["FieldHome"];
                 };
             };
             /** @description A refusal. */
@@ -5473,7 +5551,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EinsatzDay"];
+                    "application/json": components["schemas"]["FieldDay"];
                 };
             };
             /** @description A refusal. */
@@ -5505,7 +5583,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EinsatzJobDetail"];
+                    "application/json": components["schemas"]["FieldJobDetail"];
                 };
             };
             /** @description A refusal. */
@@ -5579,7 +5657,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EinsatzSerialList"];
+                    "application/json": components["schemas"]["FieldSerialList"];
                 };
             };
             /** @description A refusal. */
@@ -6011,7 +6089,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Akte"];
+                    "application/json": components["schemas"]["JobRecord"];
                 };
             };
             /** @description A refusal. */
@@ -6361,8 +6439,8 @@ export interface operations {
                 q?: string;
                 /** @description Only jobs in this state. */
                 state?: components["schemas"]["JobState"];
-                /** @description Only jobs of this Paket. */
-                paket?: string;
+                /** @description Only jobs of this package. */
+                package?: string;
                 /** @description `true`: only jobs a framework covers; `false`: only those none covers. */
                 covered?: boolean;
                 /** @description `true`: only jobs a person is asked to look at. */
@@ -6647,7 +6725,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Akte"];
+                    "application/json": components["schemas"]["JobRecord"];
                 };
             };
             /** @description A refusal. */
@@ -6954,8 +7032,8 @@ export interface operations {
     packages_list: {
         parameters: {
             query?: {
-                /** @description Only Pakete in this state. */
-                state?: components["schemas"]["PaketState"];
+                /** @description Only packages in this state. */
+                state?: components["schemas"]["PackageState"];
             };
             header?: never;
             path?: never;
@@ -6969,7 +7047,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaketList"];
+                    "application/json": components["schemas"]["PackageList"];
                 };
             };
             /** @description A refusal. */
@@ -7001,7 +7079,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Paket"];
+                    "application/json": components["schemas"]["Package"];
                 };
             };
             /** @description A refusal. */
@@ -7036,7 +7114,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Paket"];
+                    "application/json": components["schemas"]["Package"];
                 };
             };
             /** @description `not-eligible` with the reasons as `faults`, or `wrong-state` unless the Paket is proposed or unplaced. */
@@ -7735,46 +7813,78 @@ export interface operations {
             };
         };
     };
-    health_live: {
+    visit_dispute: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description The failed visit. */
+                id: string;
+            };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeInput"];
+            };
+        };
         responses: {
-            /** @description The process runs. */
+            /** @description The dispute that was open already. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Health"];
+                    "application/json": components["schemas"]["VisitDispute"];
+                };
+            };
+            /** @description The dispute, opened. `visit.failed` goes out again with `disputed: true`; the visit owes nothing until it is resolved. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDispute"];
+                };
+            };
+            /** @description A refusal: `wrong-state` for a visit that did not fail or is on a statement (fault `on-statement`); `invalid-input` for a note too long or on an erased job. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
     };
-    health_ready: {
+    visit_resolution: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description The disputed visit. */
+                id: string;
+            };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolutionInput"];
+            };
+        };
         responses: {
-            /** @description Ready. */
-            200: {
+            /** @description The dispute, resolved. `visit.failed` goes out again with the resolved `responsible`; settlement follows it. */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Health"];
+                    "application/json": components["schemas"]["VisitDispute"];
                 };
             };
-            /** @description `unavailable`: the database cannot be reached. */
-            503: {
+            /** @description A refusal: `wrong-state` without an open dispute. */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7793,7 +7903,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The OpenAPI 3.1 document of this interface. Outside development mode it needs a credential, as everything but the probes does. */
+            /** @description The OpenAPI 3.1 document of this interface. Outside development mode it needs a credential. */
             200: {
                 headers: {
                     [name: string]: unknown;

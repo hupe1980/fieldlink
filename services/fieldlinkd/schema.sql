@@ -67,7 +67,7 @@ CREATE TABLE framework_version (
 );
 CREATE INDEX framework_version_firm ON framework_version (firm, first_seen_at);
 
-CREATE TABLE paket (
+CREATE TABLE package (
     id                uuid PRIMARY KEY,
     arrival_id        uuid        NOT NULL REFERENCES arrival (id),
     firm              text        NOT NULL,
@@ -86,7 +86,7 @@ CREATE TABLE paket (
     note              text,
     created_at        timestamptz NOT NULL
 );
-CREATE INDEX paket_state ON paket (state, answer_due);
+CREATE INDEX package_state ON package (state, answer_due);
 
 CREATE TABLE job (
     id              uuid PRIMARY KEY,
@@ -120,7 +120,7 @@ CREATE TABLE job (
     due_day         date        NOT NULL,
     firm            text,
     lot             text,
-    paket_id        uuid REFERENCES paket (id),
+    package_id        uuid REFERENCES package (id),
     state           text        NOT NULL CHECK (state IN ('created', 'offered', 'placed', 'unplaced', 'cancelled', 'submitted', 'failed', 'accepted', 'settled')),
     -- The visits that ended with an outcome; an abandoned visit counts nothing.
     failed_visits   smallint    NOT NULL DEFAULT 0 CHECK (failed_visits >= 0),
@@ -136,6 +136,8 @@ CREATE TABLE job (
     agreed_on       date,
     agreed_from     time,
     agreed_until    time,
+    -- A half of the day, where no window was agreed.
+    agreed_half     text CHECK (agreed_half IN ('morning', 'afternoon')),
     agreed_at       timestamptz,
     agreed_by       text,
     -- When an `erasure@1` took the household's data: name, address, notes, captures,
@@ -144,6 +146,7 @@ CREATE TABLE job (
     CHECK ((agreed_on IS NULL) = (agreed_at IS NULL) AND (agreed_at IS NULL) = (agreed_by IS NULL)),
     CHECK ((agreed_from IS NULL) = (agreed_until IS NULL)),
     CHECK (agreed_from IS NULL OR (agreed_on IS NOT NULL AND agreed_from < agreed_until)),
+    CHECK (agreed_half IS NULL OR (agreed_on IS NOT NULL AND agreed_from IS NULL)),
     arrival_id      uuid        NOT NULL REFERENCES arrival (id),
     created_at      timestamptz NOT NULL
 );
@@ -153,7 +156,7 @@ CREATE INDEX job_serial_prefix    ON job (lower(serial) text_pattern_ops);
 CREATE INDEX job_street_prefix    ON job (lower(street) text_pattern_ops);
 CREATE INDEX job_customer_prefix  ON job (lower(customer_name) text_pattern_ops);
 CREATE INDEX job_postcode_prefix  ON job (postcode text_pattern_ops);
-CREATE INDEX job_paket            ON job (paket_id);
+CREATE INDEX job_package            ON job (package_id);
 CREATE INDEX job_uncovered        ON job (postcode) WHERE firm IS NULL;
 CREATE INDEX job_firm             ON job (firm, state, postcode, street);
 CREATE INDEX job_firm_site        ON job (firm, state, id) WHERE document ? 'site_ref';
@@ -167,6 +170,8 @@ CREATE TABLE job_history (
     to_state   text        NOT NULL,
     cause      text        NOT NULL,
     detail     jsonb       NOT NULL,
+    -- Who: `{ kind, operator_id?, name?, firm? }`, never a credential or a Monteur.
+    actor      jsonb       NOT NULL,
     UNIQUE (job_id, seq)
 );
 
@@ -180,6 +185,11 @@ CREATE TABLE event (
     subject text        NOT NULL,
     at      timestamptz NOT NULL,
     data    jsonb       NOT NULL,
+    -- CloudEvents `correlationid`, `causationid`, `authtype`, `authid`.
+    correlation_id uuid NOT NULL,
+    causation_id   text,
+    authtype       text NOT NULL CHECK (authtype IN ('user', 'app_user', 'service_account', 'system')),
+    authid         text CHECK ((authid IS NULL) = (authtype = 'system')),
     UNIQUE (job_id, job_seq)
 );
 CREATE INDEX event_subject ON event (subject, seq);
@@ -187,7 +197,7 @@ CREATE INDEX event_subject ON event (subject, seq);
 -- Only the digest of an offer key is stored; one live link per Paket.
 CREATE TABLE offer_link (
     key_digest text PRIMARY KEY,
-    paket_id   uuid        NOT NULL UNIQUE REFERENCES paket (id),
+    package_id   uuid        NOT NULL UNIQUE REFERENCES package (id),
     created_at timestamptz NOT NULL
 );
 
@@ -207,7 +217,7 @@ CREATE UNIQUE INDEX firm_link_live ON firm_link (firm, development) WHERE ended_
 CREATE TABLE mail (
     id         uuid PRIMARY KEY,
     -- The Paket an offer is for.
-    paket_id   uuid REFERENCES paket (id),
+    package_id   uuid REFERENCES package (id),
     -- The link a workspace message carries; its text holds the key until it is sent.
     firm_link_id uuid REFERENCES firm_link (id),
     to_address text        NOT NULL,
@@ -324,6 +334,33 @@ CREATE INDEX visit_job            ON visit (job_id);
 -- The failed visits a statement may owe for: before any rework.
 CREATE INDEX visit_failed_first   ON visit (party, job_id) WHERE state = 'failed' AND round = 0;
 
+-- A failed visit's dispute: opened when the customer tells it differently, closed by
+-- a resolution naming the party. Insert-only; the latest row decides.
+CREATE TABLE visit_dispute (
+    id            uuid PRIMARY KEY,
+    seq           bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
+    visit_id      uuid        NOT NULL REFERENCES visit (id),
+    job_id        uuid        NOT NULL REFERENCES job (id),
+    kind          text        NOT NULL CHECK (kind IN ('opened', 'resolved')),
+    at            timestamptz NOT NULL,
+    -- Who: as `job_history.actor` keeps it.
+    actor         jsonb       NOT NULL,
+    note          text CHECK (note IS NULL OR (kind = 'opened' AND char_length(note) BETWEEN 1 AND 500)),
+    party         text CHECK (party IN ('customer', 'firm', 'client', 'nobody')),
+    CHECK ((kind = 'resolved') = (party IS NOT NULL))
+);
+CREATE INDEX visit_dispute_visit ON visit_dispute (visit_id, seq);
+
+-- The party a failed visit is settled by: the latest resolution's, else the visit's
+-- own; NULL while a dispute is open, which owes nothing.
+CREATE FUNCTION settled_party(visit uuid, own text) RETURNS text LANGUAGE sql STABLE AS $$
+    SELECT CASE
+        WHEN NOT EXISTS (SELECT 1 FROM visit_dispute WHERE visit_id = visit) THEN own
+        -- An opened row has no party.
+        ELSE (SELECT party FROM visit_dispute WHERE visit_id = visit ORDER BY seq DESC LIMIT 1)
+    END
+$$;
+
 CREATE TABLE photo (
     id         uuid PRIMARY KEY,
     visit_id   uuid        NOT NULL REFERENCES visit (id),
@@ -385,6 +422,9 @@ CREATE TABLE acceptance (
     reserved    text[]      NOT NULL,
     actor       text        NOT NULL CHECK (actor IN ('pass', 'coordinator', 'system')),
     credential  text        NOT NULL,
+    -- The person the operator's proxy named, when a coordinator acted.
+    operator_id   text,
+    operator_name text,
     recorded_at timestamptz NOT NULL
 );
 CREATE INDEX acceptance_on ON acceptance (accepted_on);
@@ -398,6 +438,9 @@ CREATE TABLE objection (
     note       text,
     actor      text        NOT NULL CHECK (actor IN ('coordinator', 'system')),
     credential text        NOT NULL,
+    -- The person the operator's proxy named, when a coordinator acted.
+    operator_id   text,
+    operator_name text,
     created_at timestamptz NOT NULL
 );
 CREATE INDEX objection_job ON objection (job_id, created_at);
@@ -454,6 +497,9 @@ CREATE TABLE statement_payment (
     paid_on      date        NOT NULL,
     actor        text        NOT NULL CHECK (actor IN ('coordinator', 'system')),
     credential   text        NOT NULL,
+    -- The person the operator's proxy named, when a coordinator acted.
+    operator_id   text,
+    operator_name text,
     recorded_at  timestamptz NOT NULL
 );
 
@@ -479,6 +525,9 @@ CREATE TABLE objection_answer (
     text         text        NOT NULL,
     actor        text        NOT NULL CHECK (actor = 'coordinator'),
     credential   text        NOT NULL,
+    -- The person the operator's proxy named, when a coordinator acted.
+    operator_id   text,
+    operator_name text,
     created_at   timestamptz NOT NULL
 );
 
@@ -624,6 +673,8 @@ CREATE TRIGGER line_objection_insert_only BEFORE UPDATE OR DELETE ON line_object
     FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
 CREATE TRIGGER objection_answer_insert_only BEFORE UPDATE OR DELETE ON objection_answer
     FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
+CREATE TRIGGER visit_dispute_insert_only BEFORE UPDATE OR DELETE ON visit_dispute
+    FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
 
 -- A visit changes only while it is open, and is never removed.
 CREATE FUNCTION visit_closed_is_final() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -731,6 +782,7 @@ BEGIN
     UPDATE objection_answer SET text = '' WHERE text <> ''
         AND objection_id IN (SELECT id FROM line_objection WHERE job_id = target);
     UPDATE line_objection SET note = NULL WHERE job_id = target AND note IS NOT NULL;
+    UPDATE visit_dispute SET note = NULL WHERE job_id = target AND note IS NOT NULL;
     UPDATE visit SET note = NULL, outcome_photo = NULL,
         captures = CASE WHEN captures IS NULL THEN NULL ELSE '{}'::jsonb END
     WHERE job_id = target;
@@ -751,12 +803,13 @@ REVOKE ALL ON FUNCTION purge_deliveries(timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION purge_deliveries(timestamptz) TO fieldlink_app;
 
 GRANT SELECT ON meta TO fieldlink_app;
-GRANT SELECT, INSERT, UPDATE ON clock, mapping, paket, job, mail TO fieldlink_app;
+GRANT SELECT, INSERT, UPDATE ON clock, mapping, package, job, mail TO fieldlink_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON arrival, idempotency_key TO fieldlink_app;
 GRANT SELECT, INSERT, DELETE ON offer_link TO fieldlink_app;
 GRANT SELECT, INSERT ON erasure, job_history, event, catalog_version, result_contract, result, delivery_attempt TO fieldlink_app;
 GRANT SELECT, INSERT ON framework_version, notice, acceptance, objection, statement,
-    statement_line, statement_payment, line_objection, objection_answer TO fieldlink_app;
+    statement_line, statement_payment, line_objection, objection_answer, visit_dispute
+    TO fieldlink_app;
 -- A link ends and a visit closes by an update; neither is ever deleted.
 GRANT SELECT, INSERT, UPDATE ON firm_link, monteur, monteur_link, visit, job_flag, delivery TO fieldlink_app;
 GRANT SELECT, INSERT, DELETE ON photo TO fieldlink_app;

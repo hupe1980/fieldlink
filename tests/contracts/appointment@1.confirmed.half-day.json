@@ -1,0 +1,20 @@
+{
+  "appointment": {
+    "id": "00000000-0000-7000-8000-000000000001"
+  },
+  "client_reference": "PM-4717",
+  "extensions": {
+    "de.fieldlink": {
+      "firm": "elektro-meier",
+      "job_id": "00000000-0000-7000-8000-000000000001"
+    }
+  },
+  "half_day": "afternoon",
+  "on": {
+    "date": "2026-12-19",
+    "zone": "Europe/Berlin"
+  },
+  "performer": "Elektro Meier GmbH",
+  "profile": "appointment@1",
+  "status": "confirmed"
+}

@@ -109,7 +109,7 @@ export async function devKey(page: Page, role: "firm" | "monteur", person = "jon
 }
 
 /** The six steps of the start page up to a taken Paket, the offer answered on its own page. */
-export async function takePaket(page: Page) {
+export async function takePackage(page: Page) {
   await startOver(page);
   await step(page, "Beispielliste prüfen", /Zeilen bereit/);
   await step(page, "Importieren", /Aufträge importiert/);

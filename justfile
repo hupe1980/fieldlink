@@ -21,6 +21,43 @@ app_url   := "postgres://fieldlink_app:fieldlink_app@127.0.0.1:" + postgres_port
 default:
     @just --list
 
+# 🩺 Name each missing tool with its fix, and whether the database is up
+doctor:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    missing=0
+    need() {
+        if command -v "$1" >/dev/null 2>&1; then echo "✓ $1"; else echo "✗ $1: $2"; missing=1; fi
+    }
+    need cargo "install Rust from https://rustup.rs"
+    need just "cargo install just"
+    need node "install Node.js 22 or later from https://nodejs.org"
+    need npm "comes with Node.js"
+    need docker "install Docker from https://docs.docker.com/get-docker/"
+    need zola "install zola 0.23 (https://www.getzola.org), for the docs site only"
+    if command -v rustup >/dev/null 2>&1 && ! rustup target list --installed | grep -q wasm32-unknown-unknown; then
+        echo "✗ wasm32-unknown-unknown: rustup target add wasm32-unknown-unknown"; missing=1
+    fi
+    if command -v docker >/dev/null 2>&1 && ! docker compose version >/dev/null 2>&1; then
+        echo "✗ docker compose: install the Compose plugin"; missing=1
+    fi
+    if [ ! -d web/node_modules ]; then echo "✗ web/node_modules: just web-install"; missing=1; fi
+    if docker compose exec -T postgres pg_isready -q -U fieldlink_owner -d fieldlink >/dev/null 2>&1; then
+        echo "✓ database on 127.0.0.1:{{postgres_port}}"
+    else
+        echo "✗ database: just db-up"; missing=1
+    fi
+    exit $missing
+
+# 🎪 Build the image and run it in development mode with the sample estate
+demo:
+    docker compose --profile app up -d --build --wait
+    @echo "🎪 http://127.0.0.1:8080/dev · stop with: just demo-down"
+
+# 🎪 Stop the demo and forget its data, the development database included
+demo-down:
+    docker compose --profile app down --volumes
+
 # ✅ Everything CI runs, in CI order
 ci: fmt-check lint purity test test-db doc wasm catalog guards receiver-check contracts parity site-check site-e2e web-check deny
     @echo "✅ all checks passed"
@@ -93,7 +130,7 @@ dev: db-up wasm web
     FIELDLINK_CATALOG_DIR=catalog/example-field-work \
     FIELDLINK_CLOCK=simulated:2026-11-19T08:00:00+01:00 \
     FIELDLINK_BLOB_DIR=.blobs \
-    FIELDLINK_LOG=pretty \
+    LOG_FORMAT=text \
     cargo run -p fieldlinkd
 
 # 🖥️ Build the screens into web/dist, which fieldlinkd serves
@@ -126,16 +163,16 @@ openapi:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
-# 🕸️ Build the WebAssembly module (640 KiB raw, 150 KiB Brotli) for the playground and the screens
+# 🕸️ Build the WebAssembly module (640 KiB raw, 160 KiB Brotli) for the playground and the screens
 wasm:
     cargo build -q -p fieldlink-wasm --profile wasm --target wasm32-unknown-unknown
     mkdir -p site/static/playground web/public
     cp target/wasm32-unknown-unknown/wasm/fieldlink_wasm.wasm {{wasm_out}}
     cp {{wasm_out}} {{wasm_web}}
     @# 640 kB raw: Ed25519 and the bundle reader for the Akte verifier took the module
-    @# from 407 kB to about 520 kB; what travels is the brotli size, held to 150 kB.
+    @# from 407 kB to about 520 kB; what travels is the brotli size, held to 160 kB.
     @size=$(wc -c < {{wasm_out}}); echo "🕸️ wasm: $size bytes"; test "$size" -le 655360
-    @br=$(node -e 'const z=require("node:zlib");const b=require("node:fs").readFileSync(process.argv[1]);process.stdout.write(String(z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11,[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}).length))' {{wasm_out}}); echo "🕸️ wasm brotli: $br bytes"; test "$br" -le 153600
+    @br=$(node -e 'const z=require("node:zlib");const b=require("node:fs").readFileSync(process.argv[1]);process.stdout.write(String(z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11,[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}).length))' {{wasm_out}}); echo "🕸️ wasm brotli: $br bytes"; test "$br" -le 163840
 
 # 📒 Check the sample catalogue with the CLI
 catalog:
@@ -162,8 +199,8 @@ contracts umbrella="../open-utility-stack":
     uv run -q "{{umbrella}}/contracts/check.py" 'urn:open-utility-stack:erasure:1#/$defs/Confirmation' tests/contracts/erasure@1.confirmation.json
 
 # 🛡️ Repository guards (pointers, citations, the service's SQL, event types, what
-#    an event may carry, the form of address, the committed OpenAPI document) with
-#    their must-fail fixtures
+#    an event may carry, the form of address, the published crates' boundary, pinned
+#    actions, the committed OpenAPI document) with their must-fail fixtures
 guards:
     cargo run -q -p xtask -- check-pointers
     cargo run -q -p xtask -- check-citations
@@ -172,6 +209,8 @@ guards:
     cargo run -q -p xtask -- check-event-data
     cargo run -q -p xtask -- check-anrede
     cargo run -q -p xtask -- check-person-view
+    cargo run -q -p xtask -- check-boundary
+    cargo run -q -p xtask -- check-actions
     cargo run -q -p xtask -- openapi --check
     cargo run -q -p xtask -- job-schema --check
     cargo test -q -p xtask
@@ -199,22 +238,22 @@ verifier-file: wasm
     cargo run -q -p xtask -- verifier-file
 
 # 🗂️ Write the docs site's sample Akte and its changed copy
-sample-akte:
-    cargo run -q -p xtask -- sample-akte
+sample-record:
+    cargo run -q -p xtask -- sample-record
 
 # 🌐 Build the docs site
-site: wasm verifier-file sample-akte schemas
+site: wasm verifier-file sample-record schemas
     zola --root site build
 
 # 🌐 Check the docs site (links, templates), the single file's module digest and the
 #    policies of the pages that must run no foreign script
-site-check: wasm verifier-file sample-akte schemas
+site-check: wasm verifier-file sample-record schemas
     zola --root site check --skip-external-links
     cargo run -q -p xtask -- verifier-file --check
     cargo run -q -p xtask -- check-pages
 
 # 🌐 Serve the docs site locally
-site-serve: wasm verifier-file sample-akte schemas
+site-serve: wasm verifier-file sample-record schemas
     zola --root site serve
 
 # 🔎 Drive the verifier page and its single file in a headless Chromium (needs

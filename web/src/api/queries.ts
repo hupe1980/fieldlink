@@ -8,15 +8,15 @@ export const sessionQuery = queryOptions({ queryKey: ["session"], queryFn: openS
 
 export const inboxQuery = queryOptions({ queryKey: ["inbox"], queryFn: () => call(api.GET("/api/v1/inbox")) });
 
-export const paketeQuery = queryOptions({ queryKey: ["pakete"], queryFn: () => call(api.GET("/api/v1/packages")) });
+export const packagesQuery = queryOptions({ queryKey: ["packages"], queryFn: () => call(api.GET("/api/v1/packages")) });
 
-export const paketQuery = (id: string) =>
-  queryOptions({ queryKey: ["pakete", id], queryFn: () => call(api.GET("/api/v1/packages/{id}", { params: { path: { id } } })) });
+export const packageQuery = (id: string) =>
+  queryOptions({ queryKey: ["packages", id], queryFn: () => call(api.GET("/api/v1/packages/{id}", { params: { path: { id } } })) });
 
 /** A Paket's events, oldest first, read by its subject page after page. */
-export const paketEventsQuery = (id: string) =>
+export const packageEventsQuery = (id: string) =>
   queryOptions({
-    queryKey: ["pakete", id, "events"],
+    queryKey: ["packages", id, "events"],
     queryFn: async () => {
       const found: Schemas["Event"][] = [];
       let after: number | undefined;
@@ -29,7 +29,7 @@ export const paketEventsQuery = (id: string) =>
     },
   });
 
-export type JobFilter = { q?: string | undefined; state?: JobState | undefined; covered?: boolean | undefined; paket?: string | undefined; marked?: boolean | undefined };
+export type JobFilter = { q?: string | undefined; state?: JobState | undefined; covered?: boolean | undefined; package?: string | undefined; marked?: boolean | undefined };
 
 export const jobsQuery = (filter: JobFilter) =>
   infiniteQueryOptions({
@@ -42,7 +42,7 @@ export const jobsQuery = (filter: JobFilter) =>
               ...(filter.q ? { q: filter.q } : {}),
               ...(filter.state ? { state: filter.state } : {}),
               ...(filter.covered === undefined ? {} : { covered: filter.covered }),
-              ...(filter.paket ? { paket: filter.paket } : {}),
+              ...(filter.package ? { package: filter.package } : {}),
               ...(filter.marked ? { marked: true } : {}),
               ...(pageParam ? { cursor: pageParam } : {}),
               limit: 50,

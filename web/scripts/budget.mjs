@@ -29,7 +29,7 @@ export const CHUNK_BUDGETS = {
   abnahme: { budget: 60_000, routes: { "src/routes/desk/abnahme.tsx": DESK } },
   // The shared table and select (react-aria's collections, about 44 kB, the same the job list loads) put this pair above the others.
   abrechnung: { budget: 70_000, routes: { "src/routes/desk/abrechnung/index.tsx": DESK, "src/routes/desk/abrechnung/$id.tsx": DESK } },
-  akte: { budget: 60_000, routes: { "src/routes/desk/auftraege/$id_.akte.tsx": DESK, "src/routes/f/akte.$id.tsx": FIRM } },
+  record: { budget: 60_000, routes: { "src/routes/desk/auftraege/$id_.akte.tsx": DESK, "src/routes/f/akte.$id.tsx": FIRM } },
   "firm-abrechnung": { budget: 60_000, routes: { "src/routes/f/abrechnung/index.tsx": FIRM, "src/routes/f/abrechnung/$id.tsx": FIRM } },
 };
 

@@ -255,13 +255,19 @@ impl Resolve for Resolver {
     }
 }
 
+/// Installs the one TLS provider, aws-lc-rs, for the process; `main` calls it first.
+/// A second call changes nothing.
+pub fn install_tls_provider() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}
+
 /// A client for addresses that passed [`check_url`]: no redirect followed, no proxy
 /// of the environment, connect within 5 s and done within 15 s. `guarded` is for
 /// every address that is not listed: names through the guarded resolver, and
 /// `https` only.
 pub fn client(lookup: Arc<dyn Lookup>, guarded: bool) -> Result<Client, reqwest::Error> {
-    // The provider the mail transport brings; a second installation changes nothing.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // A test or an embedder builds a client without fieldlinkd's `main`.
+    install_tls_provider();
     Client::builder()
         .dns_resolver(Arc::new(Resolver { guarded, lookup }))
         .redirect(reqwest::redirect::Policy::none())
@@ -359,6 +365,16 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    #[test]
+    fn the_provider_offers_the_post_quantum_hybrid_first() {
+        install_tls_provider();
+        let provider = rustls::crypto::CryptoProvider::get_default().unwrap();
+        assert_eq!(
+            provider.kx_groups[0].name(),
+            rustls::NamedGroup::X25519MLKEM768
+        );
+    }
 
     fn ip(text: &str) -> IpAddr {
         text.parse().unwrap()

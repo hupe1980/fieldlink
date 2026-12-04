@@ -1,0 +1,36 @@
+{
+  "appointment": {
+    "id": "00000000-0000-7000-8000-000000000001"
+  },
+  "client_reference": "PM-4716",
+  "disputed": true,
+  "extensions": {
+    "de.fieldlink": {
+      "attempt": 1,
+      "attempts_allowed": 2,
+      "ended_at": "2026-12-19T07:00:00Z",
+      "final": true,
+      "firm": "elektro-meier",
+      "job_id": "00000000-0000-7000-8000-000000000002",
+      "outcome": {
+        "code": "finding",
+        "label": "Befund vor Ort"
+      },
+      "photo": true,
+      "reason": {
+        "code": "wrong-device",
+        "label": "Anderer Zähler als im Auftrag"
+      },
+      "visit_id": "00000000-0000-7000-8000-000000000001"
+    }
+  },
+  "on": {
+    "date": "2026-12-19",
+    "zone": "Europe/Berlin"
+  },
+  "performer": "Elektro Meier GmbH",
+  "profile": "appointment@1",
+  "reason": "Befund vor Ort: Anderer Zähler als im Auftrag",
+  "responsible": "client",
+  "status": "failed"
+}

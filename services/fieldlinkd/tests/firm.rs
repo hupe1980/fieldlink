@@ -489,9 +489,9 @@ async fn two_firms_cannot_read_or_change_each_others_jobs_people_or_photos() {
 #[tokio::test]
 async fn jobs_are_assigned_all_or_none_to_a_person_who_may_do_them() {
     let Some(ctx) = ctx().await else { return };
-    let paket = ctx.taken_sample().await;
+    let package = ctx.taken_sample().await;
     let key = ctx.mailed_firm_key().await;
-    // A second Paket of the same firm brings a job that may not be done before 1.12.
+    // A second package of the same firm brings a job that may not be done before 1.12.
     let later = ctx
         .post(
             "/api/v1/jobs",
@@ -499,7 +499,7 @@ async fn jobs_are_assigned_all_or_none_to_a_person_who_may_do_them() {
         )
         .await;
     let second = later["packages"][0]["id"].as_str().unwrap().to_owned();
-    assert_ne!(second, paket);
+    assert_ne!(second, package);
     ctx.take(&second).await;
     let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM firm_link")
         .fetch_one(&ctx.pool)

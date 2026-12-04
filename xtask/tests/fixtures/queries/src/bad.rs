@@ -4,7 +4,7 @@ async fn all(pool: &sqlx::PgPool, table: &str, name: &str) {
     let text = "SELECT id FROM job WHERE reference = '".to_owned() + name + "'";
     sqlx::query(sqlx::AssertSqlSafe(text)).execute(pool).await;
     sqlx::query_scalar(concat!("SELECT ", "1")).fetch_one(pool).await;
-    sqlx::query("UPDATE paket SET answered_at = now() WHERE id = $1").execute(pool).await;
+    sqlx::query("UPDATE package SET answered_at = now() WHERE id = $1").execute(pool).await;
     sqlx::query(
         statement_for(name),
     )

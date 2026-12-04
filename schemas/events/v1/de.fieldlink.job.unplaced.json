@@ -14,7 +14,7 @@
       "type": "string",
       "description": "The client's reference of the job, unchanged; the event's `subject` carries the same value."
     },
-    "paket_id": {
+    "package_id": {
       "type": "string",
       "format": "uuid",
       "description": "The Paket."
@@ -42,7 +42,7 @@
   "required": [
     "job_id",
     "client_reference",
-    "paket_id",
+    "package_id",
     "reason"
   ],
   "additionalProperties": false

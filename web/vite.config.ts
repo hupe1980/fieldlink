@@ -9,7 +9,7 @@ import { defineConfig, type Connect, type Plugin } from "vite";
 
 /** Where the service answers while the screens run from Vite. */
 const SERVICE = process.env.FIELDLINK_API ?? "http://127.0.0.1:8080";
-const proxy = Object.fromEntries(["/api", "/openapi.json", "/health"].map((path) => [path, { target: SERVICE, changeOrigin: true }]));
+const proxy = Object.fromEntries(["/api", "/openapi.json"].map((path) => [path, { target: SERVICE, changeOrigin: true }]));
 
 /**
  * The policy the service sends with the document; `vite preview` sends the same, so the end-to-end run sees a violation.

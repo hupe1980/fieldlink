@@ -1,11 +1,12 @@
 //! The e-mails to a firm, stored in the outbox: the offer, written from a
-//! [`PaketSummary`], which has no place for a house number, a name, a serial or a
+//! [`PackageSummary`], which has no place for a house number, a name, a serial or a
 //! reference, and the link to its workspace.
 
 use std::fmt::Write as _;
 
-use fieldlink_core::paket::MAIL_NOT_SENT;
-use fieldlink_core::{Date, FlagKind, HistoryCause, PaketSummary, explain};
+use fieldlink_core::package::MAIL_NOT_SENT;
+use fieldlink_core::{Date, FlagKind, HistoryCause, PackageSummary, explain};
+use fieldlink_service::events::Command;
 use fieldlink_service::{Problem, ProblemCode, tx};
 use lettre::message::{Mailbox, MultiPart};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
@@ -14,7 +15,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::state::{ApiResult, AppState, weekday_date};
-use crate::{api, pakete};
+use crate::{api, packages};
 
 /// An e-mail to write to the outbox.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,7 +69,7 @@ pub fn postcode_span(postcodes: &[String]) -> String {
     }
 }
 
-fn street_line(street: &fieldlink_core::paket::StreetCount) -> String {
+fn street_line(street: &fieldlink_core::package::StreetCount) -> String {
     let jobs = if street.count == 1 {
         "Auftrag"
     } else {
@@ -80,9 +81,9 @@ fn street_line(street: &fieldlink_core::paket::StreetCount) -> String {
     )
 }
 
-/// The offer of a Paket to its firm, addressed as „ihr".
+/// The offer of a package to its firm, addressed as „ihr".
 pub fn offer(
-    summary: &PaketSummary,
+    summary: &PackageSummary,
     job_type: &fieldlink_core::JobType,
     auftraggeber: &str,
     to: &str,
@@ -194,8 +195,8 @@ pub struct Workspace<'a> {
     pub sender: &'a str,
     /// The firm's address.
     pub to: &'a str,
-    /// The Paket the firm took: count, job type and postcodes, and nothing of a job.
-    pub paket: &'a str,
+    /// The package the firm took: count, job type and postcodes, and nothing of a job.
+    pub package: &'a str,
     /// The link, with its key.
     pub link: &'a str,
     /// The last day the link opens the workspace.
@@ -207,7 +208,7 @@ pub fn workspace(w: &Workspace<'_>) -> ApiResult<Message> {
     let subject = format!("Euer Arbeitsbereich bei {}", w.auftraggeber);
     header(&subject)?;
     header(w.to)?;
-    let taken = format!("ihr habt das Paket „{}“ angenommen.", w.paket);
+    let taken = format!("ihr habt das Paket „{}“ angenommen.", w.package);
     let what = "In eurem Arbeitsbereich seht ihr die Aufträge nach Straßen, gebt euren Monteuren \
                 einen Link und teilt ihnen Aufträge zu:";
     let life = format!(
@@ -273,18 +274,18 @@ pub fn rework(
     })
 }
 
-/// Writes a message to the outbox, in the caller's transaction; `paket` is the
-/// Paket it offers, `firm_link` the workspace link it carries.
+/// Writes a message to the outbox, in the caller's transaction; `package` is the
+/// package it offers, `firm_link` the workspace link it carries.
 pub async fn store(
     conn: &mut PgConnection,
     now: OffsetDateTime,
     message: &Message,
-    paket: Option<Uuid>,
+    package: Option<Uuid>,
     firm_link: Option<Uuid>,
 ) -> ApiResult<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO mail (id, to_address, subject, text, html, created_at, paket_id, firm_link_id)
+        "INSERT INTO mail (id, to_address, subject, text, html, created_at, package_id, firm_link_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(id)
@@ -293,7 +294,7 @@ pub async fn store(
     .bind(&message.text)
     .bind(&message.html)
     .bind(now)
-    .bind(paket)
+    .bind(package)
     .bind(firm_link)
     .execute(conn)
     .await?;
@@ -305,10 +306,10 @@ const BATCH: usize = 50;
 /// After this many failed sends a message is given up.
 const MAX_ATTEMPTS: i32 = 10;
 
-/// The answer deadline of a Paket that is still offered, with the Paket locked.
-async fn waiting(conn: &mut PgConnection, paket: Uuid) -> ApiResult<Option<OffsetDateTime>> {
-    let row = sqlx::query("SELECT state, answer_due FROM paket WHERE id = $1 FOR UPDATE")
-        .bind(paket)
+/// The answer deadline of a package that is still offered, with the package locked.
+async fn waiting(conn: &mut PgConnection, package: Uuid) -> ApiResult<Option<OffsetDateTime>> {
+    let row = sqlx::query("SELECT state, answer_due FROM package WHERE id = $1 FOR UPDATE")
+        .bind(package)
         .fetch_one(conn)
         .await?;
     if row.try_get::<String, _>("state")? == "offered" {
@@ -345,18 +346,22 @@ impl Sender {
     /// Sends what the outbox holds unsent, each message in a transaction of its own
     /// that holds its row, so that several processes never send one twice. A send
     /// that fails for now is tried again by the next pass; one that fails for good,
-    /// for the tenth time or after its Paket stopped waiting is given up, and a Paket
+    /// for the tenth time or after its package stopped waiting is given up, and a package
     /// still offered becomes unplaced: its firm never heard of it. A workspace link
     /// that reached nobody is ended and flagged for the coordinator. The body is
     /// erased on success and on giving up: it carries the link's key, which the
     /// database otherwise holds only as a digest.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one pass over the outbox, case by case"
+    )]
     pub async fn send_pending(&self, state: &AppState) -> ApiResult<usize> {
         let mut after: Option<Uuid> = None;
         let mut tried = 0;
         while tried < BATCH {
             let mut tx = tx::begin(&state.pool).await?;
             let row = sqlx::query(
-                "SELECT id, to_address, subject, text, html, attempts, paket_id, firm_link_id FROM mail
+                "SELECT id, to_address, subject, text, html, attempts, package_id, firm_link_id FROM mail
                  WHERE sent_at IS NULL AND error IS NULL AND ($1::uuid IS NULL OR id > $1)
                  ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
             )
@@ -385,13 +390,13 @@ impl Sender {
                 continue;
             };
             let attempts = row.try_get::<i32, _>("attempts")?.saturating_add(1);
-            let paket: Option<Uuid> = row.try_get("paket_id")?;
-            let offered = match paket {
-                Some(paket) => waiting(&mut tx, paket).await?,
+            let package: Option<Uuid> = row.try_get("package_id")?;
+            let offered = match package {
+                Some(package) => waiting(&mut tx, package).await?,
                 None => None,
             };
             let in_time = offered.is_none_or(|answer_due| now < answer_due);
-            let waits = paket.is_none() || offered.is_some();
+            let waits = package.is_none() || offered.is_some();
             if !for_good && attempts < MAX_ATTEMPTS && waits && in_time {
                 tracing::warn!(mail_id = %id, kind, attempts, "mail not sent; trying again");
                 sqlx::query("UPDATE mail SET attempts = $2 WHERE id = $1")
@@ -411,10 +416,10 @@ impl Sender {
             .bind(kind)
             .execute(&mut *tx)
             .await?;
-            if let (Some(paket), Some(_)) = (paket, offered) {
+            if let (Some(package), Some(_)) = (package, offered) {
                 // The link reached nobody.
-                sqlx::query("DELETE FROM offer_link WHERE paket_id = $1")
-                    .bind(paket)
+                sqlx::query("DELETE FROM offer_link WHERE package_id = $1")
+                    .bind(package)
                     .execute(&mut *tx)
                     .await?;
                 let reason = api::Reason {
@@ -422,7 +427,17 @@ impl Sender {
                     label: explain::mail_not_sent().to_owned(),
                 };
                 let cause = HistoryCause::MailNotSent;
-                pakete::unplace(&mut tx, state, now, paket, &reason, None, cause).await?;
+                packages::unplace(
+                    &mut tx,
+                    state,
+                    now,
+                    package,
+                    &reason,
+                    None,
+                    cause,
+                    &Command::pass(),
+                )
+                .await?;
             }
             if let Some(link) = row.try_get::<Option<Uuid>, _>("firm_link_id")? {
                 let firm: Option<String> = sqlx::query_scalar(

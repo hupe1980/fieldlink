@@ -103,7 +103,7 @@ async fn three_documents_one_invalid_as_a_dry_run_and_for_real() {
     assert_eq!(second.headers["idempotent-replayed"], "true");
     assert_eq!(second.json(), first.json());
     assert_eq!(ctx.count("job").await, 2);
-    assert_eq!(ctx.count("paket").await, 1);
+    assert_eq!(ctx.count("package").await, 1);
 
     // The key with another request is refused; another role has its own keys.
     let other = json!({ "documents": [document("PM-9")] });
@@ -198,11 +198,11 @@ async fn two_arrivals_at_once_create_one_job() {
     assert_eq!(ctx.count("job").await, 50);
     assert_eq!(ctx.count("event").await, 50);
     assert_eq!(ctx.count("job_history").await, 50);
-    let pakete: i64 = sqlx::query_scalar("SELECT COALESCE(SUM(count), 0)::bigint FROM paket")
+    let packages: i64 = sqlx::query_scalar("SELECT COALESCE(SUM(count), 0)::bigint FROM package")
         .fetch_one(&ctx.pool)
         .await
         .unwrap();
-    assert_eq!(pakete, 50);
+    assert_eq!(packages, 50);
     ctx.close().await;
 }
 
@@ -335,7 +335,7 @@ async fn every_route_but_health_needs_a_credential_outside_development_mode() {
                 body.clone(),
             )
             .await;
-        if path.starts_with("/health/") || path.starts_with("/.well-known/") {
+        if path.starts_with("/.well-known/") {
             assert_eq!(none.status, StatusCode::OK, "{method} {path}");
         } else if path.starts_with("/api/v1/dev/") {
             // Not there at all, with or without a credential.
@@ -471,7 +471,7 @@ async fn a_job_is_read_as_it_was_sent_with_its_history_and_why() {
         (
             second["covered"].as_bool(),
             second["firm"].is_null(),
-            second["paket_id"].is_null()
+            second["package_id"].is_null()
         ),
         (Some(false), true, true)
     );
@@ -558,7 +558,7 @@ async fn a_job_is_read_as_it_was_sent_with_its_history_and_why() {
 }
 
 #[tokio::test]
-async fn a_cancelled_job_leaves_its_paket_and_events_come_in_order() {
+async fn a_cancelled_job_leaves_its_package_and_events_come_in_order() {
     let Some(ctx) = ctx().await else { return };
     let documents: Vec<Value> = ["PM-1", "PM-2", "PM-3"]
         .iter()
@@ -567,7 +567,7 @@ async fn a_cancelled_job_leaves_its_paket_and_events_come_in_order() {
     let result = ctx
         .post("/api/v1/jobs", json!({ "documents": documents }))
         .await;
-    let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
+    let package = result["packages"][0]["id"].as_str().unwrap().to_owned();
     let id = ctx.get("/api/v1/jobs?q=PM-2").await["items"][0]["id"]
         .as_str()
         .unwrap()
@@ -596,7 +596,7 @@ async fn a_cancelled_job_leaves_its_paket_and_events_come_in_order() {
     );
     assert_eq!(job["history"][1]["cause"], "cancelled");
     assert_eq!(
-        ctx.get(&format!("/api/v1/packages/{paket}")).await["count"],
+        ctx.get(&format!("/api/v1/packages/{package}")).await["count"],
         2
     );
     let (status, again) = ctx
@@ -627,10 +627,10 @@ async fn a_cancelled_job_leaves_its_paket_and_events_come_in_order() {
     assert_eq!(
         seen,
         [
-            (catalog::JOB_CREATED, "PM-1", "1"),
-            (catalog::JOB_CREATED, "PM-2", "1"),
-            (catalog::JOB_CREATED, "PM-3", "1"),
-            (catalog::JOB_CANCELLED, "PM-2", "2"),
+            (catalog::JOB_CREATED, "PM-1", "0000000001"),
+            (catalog::JOB_CREATED, "PM-2", "0000000001"),
+            (catalog::JOB_CREATED, "PM-3", "0000000001"),
+            (catalog::JOB_CANCELLED, "PM-2", "0000000002"),
         ]
     );
     // Each is a CloudEvents envelope in structured mode, and nothing more.
@@ -645,6 +645,9 @@ async fn a_cancelled_job_leaves_its_paket_and_events_come_in_order() {
     assert_eq!(
         attributes,
         [
+            "authid",
+            "authtype",
+            "correlationid",
             "data",
             "datacategory",
             "dataclassification",
@@ -898,7 +901,7 @@ async fn a_request_whose_client_has_gone_runs_to_its_end_and_keeps_its_answer() 
 }
 
 #[tokio::test]
-async fn a_cancellation_never_fails_for_what_else_is_in_the_paket() {
+async fn a_cancellation_never_fails_for_what_else_is_in_the_package() {
     let Some(ctx) = ctx().await else { return };
     let documents: Vec<Value> = ["PM-1", "PM-2", "PM-3"]
         .iter()
@@ -907,8 +910,8 @@ async fn a_cancellation_never_fails_for_what_else_is_in_the_paket() {
     let result = ctx
         .post("/api/v1/jobs", json!({ "documents": documents }))
         .await;
-    let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
-    // Another job of the Paket no longer fits the catalogue.
+    let package = result["packages"][0]["id"].as_str().unwrap().to_owned();
+    // Another job of the package no longer fits the catalogue.
     sqlx::query("UPDATE job SET document = document - 'site' WHERE reference = 'PM-3'")
         .execute(&ctx.pool)
         .await
@@ -916,7 +919,7 @@ async fn a_cancellation_never_fails_for_what_else_is_in_the_paket() {
     let (status, refused) = ctx
         .call(
             "POST",
-            &format!("/api/v1/packages/{paket}/call-off"),
+            &format!("/api/v1/packages/{package}/call-off"),
             Some(json!({})),
         )
         .await;
@@ -936,20 +939,20 @@ async fn a_cancellation_never_fails_for_what_else_is_in_the_paket() {
         .await;
     assert_eq!(job["state"], "cancelled");
     assert_eq!(
-        ctx.get(&format!("/api/v1/packages/{paket}")).await["count"],
+        ctx.get(&format!("/api/v1/packages/{package}")).await["count"],
         2
     );
     ctx.close().await;
 }
 
 #[tokio::test]
-async fn a_paket_whose_jobs_are_all_cancelled_is_gone_from_every_list_and_its_link_is_dead() {
+async fn a_package_whose_jobs_are_all_cancelled_is_gone_from_every_list_and_its_link_is_dead() {
     let Some(ctx) = ctx().await else { return };
     let result = ctx
         .post("/api/v1/jobs", json!({ "documents": [document("PM-1")] }))
         .await;
-    let paket = result["packages"][0]["id"].as_str().unwrap().to_owned();
-    ctx.post(&format!("/api/v1/packages/{paket}/call-off"), json!({}))
+    let package = result["packages"][0]["id"].as_str().unwrap().to_owned();
+    ctx.post(&format!("/api/v1/packages/{package}/call-off"), json!({}))
         .await;
     let key = ctx.offer_key().await;
     assert_eq!(
@@ -984,7 +987,7 @@ async fn a_paket_whose_jobs_are_all_cancelled_is_gone_from_every_list_and_its_li
     assert_eq!(take.status, StatusCode::NOT_FOUND);
     assert_eq!(ctx.get("/api/v1/packages").await["items"], json!([]));
     assert_eq!(ctx.get("/api/v1/inbox").await["items"], json!([]));
-    let jobs = ctx.get(&format!("/api/v1/jobs?paket={paket}")).await;
+    let jobs = ctx.get(&format!("/api/v1/jobs?package={package}")).await;
     assert_eq!(jobs["items"][0]["state"], "cancelled");
     ctx.close().await;
 }

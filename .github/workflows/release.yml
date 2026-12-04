@@ -1,8 +1,10 @@
 name: Release
 
 # A pushed tag `v<version>` publishes `fieldlink-core` and `fieldlink` to crates.io by
-# trusted publishing (no stored token) and creates the GitHub release from the
-# CHANGELOG. A version already on crates.io is skipped, so a rerun is safe.
+# trusted publishing (no stored token), pushes the image
+# `ghcr.io/hupe1980/fieldlink-fieldlinkd` with an SBOM and a signed build provenance,
+# and creates the GitHub release from the CHANGELOG. A version already on crates.io is
+# skipped, so a rerun is safe. Every action is pinned to a commit (`just guards`).
 on:
   push:
     tags: ["v*"]
@@ -21,14 +23,14 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@1.94
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@2d81d658c8c4093152107cdb91c1e9545a9f992c # 1.94
       - name: The tag is the workspace version
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "fieldlink-core") | .version')
           test "v$version" = "$GITHUB_REF_NAME"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - uses: rust-lang/crates-io-auth-action@v1
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
       # The library first: the command depends on it.
       - name: Publish
@@ -43,14 +45,56 @@ jobs:
             fi
           done
 
+  image:
+    name: Image with SBOM and provenance
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/fieldlink-fieldlinkd
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      # BuildKit attaches an SPDX SBOM and SLSA provenance to the image itself.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: push
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+      # A Sigstore-signed provenance that `gh attestation verify` checks.
+      - uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
   release:
     name: GitHub release
-    needs: publish
+    needs: [publish, image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Notes from the CHANGELOG
         run: |
           version=${GITHUB_REF_NAME#v}

@@ -16,8 +16,8 @@ use fieldlink_core::{
     JobFacts, JobState, JobType, KeepReason, Outcome, OutcomeReason, Party, Person, complete,
     eligible, explain, photo, scan,
 };
-use fieldlink_service::auth::Einsatz;
-use fieldlink_service::events::{self, NewEvent, catalog};
+use fieldlink_service::auth::FieldApp;
+use fieldlink_service::events::{self, Command, NewEvent, catalog};
 use fieldlink_service::{Fault, Problem, ProblemCode, blobs, tx};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -180,7 +180,7 @@ pub async fn job_type_at(
 #[derive(Debug, Clone)]
 pub struct HisJob {
     /// What a list shows.
-    pub job: api::EinsatzJob,
+    pub job: api::FieldJob,
     /// The street.
     pub street: Option<String>,
     /// The house number.
@@ -279,15 +279,15 @@ async fn his_job(state: &AppState, row: &PgRow) -> ApiResult<HisJob> {
     let outcome: Option<String> = row.try_get("closed_outcome")?;
     let assigned: Option<time::Date> = row.try_get("assigned_day")?;
     let (state_code, state_label) = match (job_state.as_str(), visit) {
-        ("placed", Some(_)) => (api::EinsatzJobState::Started, "begonnen".to_owned()),
-        ("placed", None) => (api::EinsatzJobState::Open, "offen".to_owned()),
+        ("placed", Some(_)) => (api::FieldJobState::Started, "begonnen".to_owned()),
+        ("placed", None) => (api::FieldJobState::Open, "offen".to_owned()),
         ("submitted" | "accepted" | "settled", _) => {
-            (api::EinsatzJobState::Done, "erledigt".to_owned())
+            (api::FieldJobState::Done, "erledigt".to_owned())
         }
         _ => {
             let label = outcome.as_deref().and_then(Outcome::parse);
             let label = label.map_or(JobState::Failed.label(), Outcome::label);
-            (api::EinsatzJobState::Failed, label.to_owned())
+            (api::FieldJobState::Failed, label.to_owned())
         }
     };
     let day = match (assigned, closed_at) {
@@ -296,7 +296,7 @@ async fn his_job(state: &AppState, row: &PgRow) -> ApiResult<HisJob> {
         (None, None) => state.today(),
     };
     Ok(HisJob {
-        job: api::EinsatzJob {
+        job: api::FieldJob {
             reference: row.try_get("reference")?,
             id: row.try_get("id")?,
             job_type_name: found.name.clone(),
@@ -402,7 +402,7 @@ struct Locked {
 
 /// The visit `id` of this Monteur with its job, locked. A visit of somebody else is
 /// as unknown as one that does not exist.
-async fn lock(conn: &mut PgConnection, who: &Einsatz, id: Uuid) -> ApiResult<Locked> {
+async fn lock(conn: &mut PgConnection, who: &FieldApp, id: Uuid) -> ApiResult<Locked> {
     let job_id: Option<Uuid> =
         sqlx::query_scalar("SELECT job_id FROM visit WHERE id = $1 AND monteur_id = $2")
             .bind(id)
@@ -486,12 +486,13 @@ pub async fn history(
     state: JobState,
     cause: HistoryCause,
     detail: &Value,
+    by: &Command,
 ) -> ApiResult<()> {
     sqlx::query(
-        "INSERT INTO job_history (id, job_id, seq, at, from_state, to_state, cause, detail)
+        "INSERT INTO job_history (id, job_id, seq, at, from_state, to_state, cause, detail, actor)
          VALUES ($1, $2,
                  (SELECT COALESCE(MAX(h.seq), 0) + 1 FROM job_history h WHERE h.job_id = $2),
-                 $3, $4, $4, $5, $6)",
+                 $3, $4, $4, $5, $6, $7)",
     )
     .bind(Uuid::now_v7())
     .bind(job)
@@ -499,6 +500,7 @@ pub async fn history(
     .bind(state.as_str())
     .bind(cause.as_str())
     .bind(detail)
+    .bind(by.actor.record())
     .execute(conn)
     .await?;
     Ok(())
@@ -588,6 +590,7 @@ pub async fn abandon_for_firm(
     jobs: &[Uuid],
     monteur: Option<Uuid>,
     by: &str,
+    command: &Command,
 ) -> ApiResult<Vec<Uuid>> {
     let open = sqlx::query(
         "SELECT v.id, v.job_id, v.attempt, j.state FROM visit v JOIN job j ON j.id = v.job_id
@@ -611,7 +614,7 @@ pub async fn abandon_for_firm(
         let attempt: i16 = row.try_get("attempt")?;
         let detail = json!({ "visit_id": visit, "attempt": attempt, "by": by });
         let cause = HistoryCause::VisitAbandoned;
-        history(&mut *conn, job, now, job_state, cause, &detail).await?;
+        history(&mut *conn, job, now, job_state, cause, &detail, command).await?;
         tracing::info!(job_id = %job, visit_id = %visit, by, "visit abandoned");
         ended.push(visit);
     }
@@ -634,7 +637,7 @@ pub async fn abandon_for_firm(
 )]
 pub async fn field_visit_start(
     State(state): State<AppState>,
-    who: Einsatz,
+    who: FieldApp,
     ApiId(id): ApiId,
     ApiJson(_request): ApiJson<api::Empty>,
 ) -> ApiResult<(StatusCode, Json<api::Visit>)> {
@@ -976,7 +979,7 @@ fn done_summary(state: &AppState, document: &Value, next: Option<Uuid>) -> api::
 async fn submitted_answer(
     state: &AppState,
     conn: &mut PgConnection,
-    who: &Einsatz,
+    who: &FieldApp,
     locked: &Locked,
 ) -> ApiResult<api::VisitEnded> {
     let ended: Option<OffsetDateTime> =
@@ -1025,7 +1028,8 @@ async fn submitted_answer(
 )]
 pub async fn field_submit(
     State(state): State<AppState>,
-    who: Einsatz,
+    who: FieldApp,
+    by: Command,
     ApiId(id): ApiId,
     ApiJson(request): ApiJson<api::SubmitVisit>,
 ) -> ApiResult<Json<api::VisitEnded>> {
@@ -1160,7 +1164,7 @@ pub async fn field_submit(
         id: id.to_string(),
         status: Status::Completed,
         on: berlin_day(now),
-        window: None,
+        slot: None,
         performer: Some(&firm_name),
         reason: None,
         responsible: None,
@@ -1195,6 +1199,7 @@ pub async fn field_submit(
         to: JobState::Submitted,
         cause: HistoryCause::Submitted,
         detail: &detail,
+        by: &by,
     };
     move_jobs(&mut tx, &state, now, &[moving], &change, Some(&event)).await?;
     for mark in &completeness.marks {
@@ -1272,7 +1277,7 @@ fn ended_summary(
         title: explain::summary_ended().to_owned(),
         recipient: state.directory.auftraggeber.name.clone(),
         lines,
-        held: job.job.state == api::EinsatzJobState::Failed,
+        held: job.job.state == api::FieldJobState::Failed,
         next_job_id: next,
     }
 }
@@ -1281,7 +1286,7 @@ fn ended_summary(
 async fn failed_answer(
     state: &AppState,
     conn: &mut PgConnection,
-    who: &Einsatz,
+    who: &FieldApp,
     locked: &Locked,
 ) -> ApiResult<api::VisitEnded> {
     let row = sqlx::query("SELECT ended_at, outcome, reason, party FROM visit WHERE id = $1")
@@ -1329,7 +1334,8 @@ async fn failed_answer(
 )]
 pub async fn field_outcome(
     State(state): State<AppState>,
-    who: Einsatz,
+    who: FieldApp,
+    by: Command,
     ApiId(id): ApiId,
     ApiJson(request): ApiJson<api::OutcomeInput>,
 ) -> ApiResult<Json<api::VisitEnded>> {
@@ -1440,6 +1446,7 @@ pub async fn field_outcome(
         JobState::Placed,
         cause,
         &detail,
+        &by,
     )
     .await?;
     let coded = |code: &str, label: &str| json!({ "code": code, "label": label });
@@ -1459,7 +1466,7 @@ pub async fn field_outcome(
             id: id.to_string(),
             status: Status::Failed,
             on: berlin_day(now),
-            window: None,
+            slot: None,
             performer: Some(&firm.name),
             reason: Some(sentence),
             responsible: Some(party.as_str()),
@@ -1478,7 +1485,7 @@ pub async fn field_outcome(
         }
         .document(),
     };
-    events::append(&mut tx, &state.source(), now, &[visit_failed]).await?;
+    events::append(&mut tx, &state.source(), now, &by, &[visit_failed]).await?;
     if last {
         let named = results::store(&state, &mut tx, now, &job_type, &locked.job, None, id).await?;
         let data = json!({
@@ -1504,6 +1511,7 @@ pub async fn field_outcome(
             to: JobState::Failed,
             cause: HistoryCause::Failed,
             detail: &detail,
+            by: &by,
         };
         move_jobs(&mut tx, &state, now, &[moving], &change, Some(&event)).await?;
         let detail = json!({
@@ -1553,7 +1561,8 @@ pub async fn field_outcome(
 )]
 pub async fn field_abandon(
     State(state): State<AppState>,
-    who: Einsatz,
+    who: FieldApp,
+    by: Command,
     ApiId(id): ApiId,
     ApiJson(_request): ApiJson<api::Empty>,
 ) -> ApiResult<Json<api::VisitAbandoned>> {
@@ -1577,7 +1586,7 @@ pub async fn field_abandon(
     let job_state = JobState::parse(&locked.job_state).ok_or_else(Problem::internal)?;
     let detail = json!({ "visit_id": id, "attempt": locked.attempt });
     let cause = HistoryCause::VisitAbandoned;
-    history(&mut tx, locked.job.id, now, job_state, cause, &detail).await?;
+    history(&mut tx, locked.job.id, now, job_state, cause, &detail, &by).await?;
     let job = job_after(&state, &mut tx, who.monteur_id, locked.job.id, id).await?;
     tx.commit().await?;
     tracing::info!(job_id = %locked.job.id, visit_id = %id, "visit abandoned");
@@ -1712,7 +1721,7 @@ fn capture_views(
 }
 
 /// „Darf er?" as decided when a visit closes, with the Nachweis records it was held
-/// against: what the Akte shows a year later, whatever the directory says then.
+/// against: what the record shows a year later, whatever the directory says then.
 pub fn decision_record(
     _state: &AppState,
     catalog: &Catalog,
@@ -1802,7 +1811,9 @@ pub async fn views(
 ) -> ApiResult<Vec<api::VisitView>> {
     let visits = sqlx::query(
         "SELECT v.id, v.attempt, v.state, v.started_at, v.ended_at, v.firm, v.person,
-                v.catalog_version, v.captures, v.outcome, v.reason, v.party, v.note,
+                v.catalog_version, v.captures, v.outcome, v.reason, v.note,
+                COALESCE(settled_party(v.id, v.party), v.party) AS party,
+                EXISTS (SELECT 1 FROM statement_line l WHERE l.visit_id = v.id) AS on_statement,
                 v.outcome_photo, m.name AS person_name
          FROM visit v JOIN monteur m ON m.id = v.monteur_id
          WHERE v.job_id = $1 ORDER BY v.started_at, v.id",
@@ -1827,6 +1838,11 @@ pub async fn views(
     };
     let job_type_id: String = row.try_get("job_type")?;
     let serial: Option<String> = row.try_get("serial")?;
+    let ids = visits
+        .iter()
+        .map(|visit| visit.try_get("id"))
+        .collect::<Result<Vec<Uuid>, _>>()?;
+    let mut disputes = crate::disputes::of_visits(conn, &ids).await?;
     let mut out = Vec::with_capacity(visits.len());
     for visit in &visits {
         let id: Uuid = visit.try_get("id")?;
@@ -1888,6 +1904,8 @@ pub async fn views(
             outcome: outcome.map(|outcome| label(outcome.as_str(), outcome.label())),
             reason: reason.map(|reason| label(reason.as_str(), reason.label())),
             responsible: party.map(|party| label(party.as_str(), party.label())),
+            dispute: disputes.remove(&id).map(Into::into),
+            on_statement: visit.try_get("on_statement")?,
             note: text("note")?,
             outcome_photo,
             captures: capture_views(&job_type, &registers, serial.as_deref(), &stored),

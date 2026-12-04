@@ -2,23 +2,24 @@
 
 The kit a fieldlink daemon is built from. It is the one crate under `crates/` that
 reads a clock, a socket or the environment, and it holds no domain: nothing here
-knows what a job or a Paket is.
+knows what a job or a package is.
 
 | Module | What it owns |
 |---|---|
 | `config` | `fieldlinkd.toml` and `FIELDLINK_*`; every fault of a configuration at once |
 | `clock` | the only read of the wall clock; a simulated clock keeps its offset in the `clock` table |
-| `auth` | bearer tokens as SHA-256 digests, the roles `coordinator`, `system` and `subscriber`, link keys through a lookup the daemon gives, the credential layer and the extractors of each kind |
+| `auth` | bearer tokens as SHA-256 digests, the roles `coordinator`, `system` and `subscriber`, link keys through a lookup the daemon gives, the operator's sign-in proxy headers beside the coordinator's token, the credential layer, the actor and the extractors of each kind |
 | `links` | the keys of a firm's and a Monteur's link: minted from 32 random bytes, stored and found by their digest |
 | `signing` | the Ed25519 key that signs bundles and statements: loaded from a file the service's user alone may read, refused when it is the development key outside development mode; `keygen` writes one with mode 0600; `Debug` shows the fingerprint only |
 | `problem` | RFC 9457 refusals: `type`, `title`, `status`, `detail`, `code`, `faults` |
-| `events` | the catalogue of event types, the `event` table (appended in the change's transaction, read in order) and the CloudEvents 1.0 envelope |
+| `events` | the catalogue of event types, the `event` table (appended in the change's transaction, read in order) and the CloudEvents 1.0 envelope with `partitionkey`, a ten-digit `sequence`, `correlationid`, `causationid`, `authtype` and `authid` |
 | `idempotency` | the `Idempotency-Key` layer for `POST` |
 | `blobs` | files named by the SHA-256 of their bytes, for the service's user alone, hashed again when read |
 | `webhooks` | the secret, the signature and the verification of a delivery as Standard Webhooks describes them |
-| `outbound` | which address a request may leave for, and a client that connects only to an address checked for the attempt |
-| `health` | `/health/live` and `/health/ready` |
-| `telemetry` | logging, and the request log that names route templates only |
+| `outbound` | which address a request may leave for, a client that connects only to an address checked for the attempt, and the one TLS provider (aws-lc-rs, `X25519MLKEM768` first) |
+| `health` · `ops` | the operations listener: `/livez`, `/readyz`, `/metrics` with gauges read from the database at scrape time |
+| `metrics` | the request counter and duration histogram by method, route template and status, as Prometheus text |
+| `telemetry` | logging (`LOG_FORMAT`, `RUST_LOG`), OTLP traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and the request log, span and sample that name route templates only |
 | `db` · `tx` | pools, the transaction |
 | `shutdown` | draining on Ctrl-C and `SIGTERM` |
 
@@ -34,6 +35,10 @@ knows what a job or a Paket is.
 - **Logs carry ids, codes and counts.** The request log writes the route template,
   never the path, the query, a header or a body; a database error is logged by its
   kind and SQLSTATE, never by its message.
+- **An event names who acted by id only.** `authid` is `operator:<id>`, a
+  token's digest prefix, a machine's subject or `firm:<id>`; a Monteur's work
+  names the firm, and no display name enters an event. The operator's headers
+  are believed only beside the coordinator's token.
 - **A key is stored as its digest.** A link key and a file are found by SHA-256;
   what opens something is never in a table. The signing key and the sample key
   live in the configuration and the key file alone, and are never logged.

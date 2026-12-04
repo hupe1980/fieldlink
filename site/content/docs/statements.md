@@ -1,6 +1,6 @@
 +++
 title = "Statements"
-description = "What is owed for a job and a failed visit, prices by the framework version of the Paket, the arithmetic in whole cents, the weekly statement, its sealing, the paid date, the CSV, and why it is no invoice."
+description = "What is owed for a job and a failed visit, prices by the framework version of the package, the arithmetic in whole cents, the weekly statement, its sealing, the paid date, the CSV, and why it is no invoice."
 weight = 47
 
 [extra]
@@ -15,12 +15,17 @@ job's first submission earns the `failed-visit` item once when the framework's
 `paid_failed_visits` lists its responsible party; the sample pays `customer` and
 `client`, not `nobody` or `firm`. A visit after a return earns nothing.
 
+A [disputed](@/docs/visit.md#disputes) visit earns nothing while its dispute is
+open. Its resolution names the responsible party that decides, in place of the
+outcome's; a line whose week is sealed by then is
+[carried](#the-week) to the current one.
+
 Each owed item has a stable key, `job:{id}:accepted` or `visit:{id}:failed-visit`.
 The database holds at most one line per key: an item is on one statement ever.
 
 ## The price
 
-A job is priced under the framework version its [Paket](@/docs/pakete.md) was
+A job is priced under the framework version its [package](@/docs/packages.md) was
 called off with. The service stores each version's terms the first time it runs
 with them, so a framework file changed later never reprices an existing job. A
 version that is not stored, or stored terms that lack a price, is a refusal, never
@@ -57,7 +62,7 @@ and an objection of the firm does not hold it. A week whose computation is refus
 is sealed on no pass and puts one row into Eingang.
 
 A sealed statement never changes: the runtime role may only insert, and every read
-re-hashes the stored document and refuses to serve one that no longer matches. Its
+re-hashes the stored document and refuses to serve one that does not match. Its
 due day is the sealing day plus the framework's `payment_days`. The review and
 payment days are those of the firm's newest framework version stored when the week
 ended; each line keeps its own job's prices.

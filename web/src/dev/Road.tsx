@@ -5,12 +5,12 @@ import { api, call, idempotencyKey } from "../api/client";
 import type { PlayReport } from "../api/contract";
 import { createLinkClient, linkKey } from "../api/link";
 import { ApiProblem } from "../api/problem";
-import { clockQuery, mailListQuery, mailQuery, paketQuery, resultQuery, sinkQuery } from "../api/queries";
+import { clockQuery, mailListQuery, mailQuery, packageQuery, resultQuery, sinkQuery } from "../api/queries";
 import { sampleList, useUpload } from "../desk/import/FileStep";
 import { totals } from "../desk/import/sentences";
-import { useCallOff } from "../desk/pakete/paket";
+import { useCallOff } from "../desk/packages/package";
 import { useT, type MessageKey } from "../i18n";
-import { DOCS_SITE } from "../ui/akte/AktePage";
+import { DOCS_SITE } from "../ui/record/RecordPage";
 import { formatDate, lastDay } from "../i18n/format";
 import { announce, focusOn } from "../ui/announce";
 import { Button } from "../ui/Button";
@@ -21,15 +21,15 @@ import { Status } from "../ui/Status";
 import { devKey } from "./DevBar";
 import { commands, setRoad, useRoad } from "./steps";
 
-type StepId = "check" | "import" | "callOff" | "mail" | "take" | "back" | "subscribe" | "assign" | "visit" | "result" | "accept" | "seal" | "akte";
-const STEPS: readonly StepId[] = ["check", "import", "callOff", "mail", "take", "back", "subscribe", "assign", "visit", "result", "accept", "seal", "akte"];
+type StepId = "check" | "import" | "callOff" | "mail" | "take" | "back" | "subscribe" | "assign" | "visit" | "result" | "accept" | "seal" | "record";
+const STEPS: readonly StepId[] = ["check", "import", "callOff", "mail", "take", "back", "subscribe", "assign", "visit", "result", "accept", "seal", "record"];
 /** Steps whose button stays after they are done: each leads somewhere worth going again. */
-const AGAIN: readonly StepId[] = ["mail", "back", "visit", "akte"];
+const AGAIN: readonly StepId[] = ["mail", "back", "visit", "record"];
 /** The heading and the button of the steps after the result. */
 const LATER: Partial<Record<StepId, { heading: MessageKey; button: MessageKey }>> = {
   accept: { heading: "roadMoney.accept", button: "roadMoney.acceptButton" },
   seal: { heading: "roadMoney.seal", button: "roadMoney.sealButton" },
-  akte: { heading: "roadMoney.akte", button: "roadMoney.akteButton" },
+  record: { heading: "roadMoney.record", button: "roadMoney.recordButton" },
 };
 /** The sentences a step of the play route reported. */
 const said = (report: PlayReport, step: string) => report.steps.filter((entry) => entry.step === step || entry.step === "already").flatMap((entry) => entry.sentences);
@@ -48,16 +48,16 @@ export function Road() {
   const callOff = useCallOff();
 
   // The Paket tells whether the firm has answered, and whether the service was emptied behind this page.
-  const paket = useQuery({ ...paketQuery(road.imported?.paket ?? ""), enabled: Boolean(road.imported), staleTime: 0 });
-  const emptied = paket.error instanceof ApiProblem && paket.error.status === 404;
-  const taken = paket.data?.state === "taken";
+  const pkg = useQuery({ ...packageQuery(road.imported?.package ?? ""), enabled: Boolean(road.imported), staleTime: 0 });
+  const emptied = pkg.error instanceof ApiProblem && pkg.error.status === 404;
+  const taken = pkg.data?.state === "taken";
   // The secret of the test subscription, for as long as this page stays open.
   const [secret, setSecret] = useState<string>();
   const clock = useQuery(clockQuery);
   // The Monteur works in another document: whether a job of the road is submitted is read from the service.
   const submitted = useQuery({
-    queryKey: ["dev", "submitted", road.imported?.paket],
-    queryFn: async () => (await call(api.GET("/api/v1/jobs", { params: { query: { state: "submitted", ...(road.imported ? { paket: road.imported.paket } : {}), limit: 1 } } }))).items[0] ?? null,
+    queryKey: ["dev", "submitted", road.imported?.package],
+    queryFn: async () => (await call(api.GET("/api/v1/jobs", { params: { query: { state: "submitted", ...(road.imported ? { package: road.imported.package } : {}), limit: 1 } } }))).items[0] ?? null,
     enabled: Boolean(road.assigned),
     staleTime: 0,
   });
@@ -80,9 +80,9 @@ export function Road() {
       } else if (step === "import" && road.arrival) {
         const result = await call(api.POST("/api/v1/arrivals/{id}/commit", { params: { path: { id: road.arrival }, header: idempotencyKey() } }));
         queryClient.setQueryData(["arrivals", road.arrival, "result"], result);
-        setRoad({ ...road, imported: { created: result.summary.created, pakete: result.packages?.length ?? 0, paket: result.packages?.[0]?.id ?? "" } });
+        setRoad({ ...road, imported: { created: result.summary.created, packages: result.packages?.length ?? 0, package: result.packages?.[0]?.id ?? "" } });
       } else if (step === "callOff" && road.imported) {
-        const called = await callOff.mutateAsync(road.imported.paket);
+        const called = await callOff.mutateAsync(road.imported.package);
         setRoad({ ...road, calledOff: { due: called.answer_due ?? "" } });
       } else if (step === "mail") {
         const newest = (await queryClient.fetchQuery({ ...mailListQuery, staleTime: 0 })).items[0];
@@ -95,8 +95,8 @@ export function Road() {
         // The offer is a document of its own.
         return location.assign(road.mail.offerPath);
       } else if (step === "back" && road.imported) {
-        setRoad({ ...road, back: { count: paket.data?.count ?? 0 } });
-        return void navigate({ to: "/desk/pakete/$id", params: { id: road.imported.paket } });
+        setRoad({ ...road, back: { count: pkg.data?.count ?? 0 } });
+        return void navigate({ to: "/desk/pakete/$id", params: { id: road.imported.package } });
       } else if (step === "subscribe") {
         const made = await call(
           api.POST("/api/v1/subscriptions", {
@@ -125,10 +125,10 @@ export function Road() {
         const until = step === "accept" ? "accepted" : "sealed";
         const report = await call(api.POST("/api/v1/dev/play", { body: { until } }));
         setRoad(step === "accept" ? { ...road, accepted: { sentences: said(report, until) } } : { ...road, sealed: { sentences: said(report, until), statement: report.statement_id, job: report.job_id } });
-      } else if (step === "akte") {
+      } else if (step === "record") {
         const job = road.sealed?.job ?? road.submitted?.job;
         if (!job) return;
-        setRoad({ ...road, akte: { job } });
+        setRoad({ ...road, record: { job } });
         return void navigate({ to: "/desk/auftraege/$id/akte", params: { id: job } });
       }
       await queryClient.invalidateQueries();
@@ -156,7 +156,7 @@ export function Road() {
 
   const results: Record<StepId, string | null> = {
     check: road.check ? t("dev.results.check", { ready: road.check.ready, count: road.check.total, refused: road.check.refused }) : null,
-    import: road.imported ? t("dev.results.import", { created: road.imported.created, count: road.imported.pakete }) : null,
+    import: road.imported ? t("dev.results.import", { created: road.imported.created, count: road.imported.packages }) : null,
     callOff: road.calledOff ? t("dev.results.callOff", { due: formatDate(lastDay(road.calledOff.due)) }) : null,
     mail: road.mail ? t("dev.results.mail", { subject: road.mail.subject }) : null,
     take: road.taken ? t("dev.results.take") : null,
@@ -171,7 +171,7 @@ export function Road() {
     result: road.result ? t("dev.results.result", { type: road.result.type, subject: road.result.subject }) : null,
     accept: road.accepted ? road.accepted.sentences.join(" ") : null,
     seal: road.sealed ? road.sealed.sentences.join(" ") : null,
-    akte: road.akte ? t("roadMoney.akteLine") : null,
+    record: road.record ? t("roadMoney.recordLine") : null,
   };
   const next = STEPS.find((step) => !results[step]);
   const lines = commands(location.origin, road, road.mail?.offerPath.split("/").pop(), clock.data ? berlinDay(clock.data.now) : undefined);
@@ -245,7 +245,7 @@ export function Road() {
                         </a>
                       </p>
                     ) : null}
-                    {step === "akte" ? (
+                    {step === "record" ? (
                       <p>
                         <a href={`${DOCS_SITE}/pruefen/`}>{t("roadMoney.verifier")}</a>
                       </p>

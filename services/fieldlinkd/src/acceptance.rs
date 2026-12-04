@@ -10,7 +10,7 @@ use fieldlink_core::framework::FrameworkTerms;
 use fieldlink_core::limits::MAX_ACCEPT_JOBS;
 use fieldlink_core::{Date, FlagKind, HistoryCause, JobState, explain};
 use fieldlink_service::auth::{CoordinatorOrSystem, Credential};
-use fieldlink_service::events::{NewEvent, catalog};
+use fieldlink_service::events::{Command, NewEvent, catalog};
 use fieldlink_service::{Fault, Problem, ProblemCode, Role, tx};
 use serde_json::{Value, json};
 use sqlx::postgres::PgRow;
@@ -22,14 +22,14 @@ use crate::api::{self, ApiId, ApiJson, ApiQuery};
 use crate::jobs::{Change, Moving, move_jobs};
 use crate::state::{ApiResult, AppState, berlin_day, domain_day, rfc3339, sql_date};
 
-/// The terms of the framework version a job's Paket was called off under.
+/// The terms of the framework version a job's package was called off under.
 pub async fn job_terms(
     state: &AppState,
     conn: &mut PgConnection,
     job: Uuid,
 ) -> ApiResult<Arc<FrameworkTerms>> {
     let version: Option<String> = sqlx::query_scalar(
-        "SELECT p.framework_version FROM job j JOIN paket p ON p.id = j.paket_id WHERE j.id = $1",
+        "SELECT p.framework_version FROM job j JOIN package p ON p.id = j.package_id WHERE j.id = $1",
     )
     .bind(job)
     .fetch_optional(&mut *conn)
@@ -388,6 +388,7 @@ struct Acceptor<'a> {
     how: How,
     actor: &'a str,
     credential: &'a str,
+    by: &'a Command,
 }
 
 /// Accepts each job on its date, in the caller's transaction: the rows, the states, the
@@ -413,8 +414,8 @@ async fn accept_jobs(
     let days: Vec<time::Date> = jobs.iter().map(|(_, on)| sql_date(*on)).collect();
     sqlx::query(
         "INSERT INTO acceptance (job_id, notice_id, accepted_on, how, reserved, actor,
-                                 credential, recorded_at)
-         SELECT u.job_id, u.notice_id, u.accepted_on, $4, $5, $6, $7, $8
+                                 credential, recorded_at, operator_id, operator_name)
+         SELECT u.job_id, u.notice_id, u.accepted_on, $4, $5, $6, $7, $8, $9, $10
          FROM UNNEST($1::uuid[], $2::uuid[], $3::date[]) AS u(job_id, notice_id, accepted_on)",
     )
     .bind(&ids)
@@ -425,11 +426,13 @@ async fn accept_jobs(
     .bind(who.actor)
     .bind(who.credential)
     .bind(now)
+    .bind(who.by.actor.operator().map(|operator| &operator.id))
+    .bind(who.by.actor.operator().map(|operator| &operator.name))
     .execute(&mut *conn)
     .await?;
     let rows: Vec<PgRow> = sqlx::query(
-        "SELECT n.id AS notice, r.shape, r.digest, r.visit_id
-         FROM result r JOIN notice n ON n.visit_id = r.visit_id
+        "SELECT n.id AS notice, r.shape, r.digest, r.visit_id, v.ended_at
+         FROM result r JOIN notice n ON n.visit_id = r.visit_id JOIN visit v ON v.id = r.visit_id
          WHERE n.id = ANY($1)",
     )
     .bind(&notices)
@@ -444,6 +447,7 @@ async fn accept_jobs(
                 row.try_get::<String, _>("shape")?,
                 row.try_get::<String, _>("digest")?,
                 row.try_get::<Uuid, _>("visit_id")?,
+                row.try_get::<OffsetDateTime, _>("ended_at")?,
             ),
         );
     }
@@ -453,7 +457,7 @@ async fn accept_jobs(
         .collect();
     let mut data = std::collections::HashMap::with_capacity(jobs.len());
     for (job, on) in jobs {
-        let Some((shape, digest, visit)) = results.get(&job.notice) else {
+        let Some((shape, digest, visit, done_at)) = results.get(&job.notice) else {
             tracing::error!(job_id = %job.id, "a notice without its result");
             return Err(Problem::internal());
         };
@@ -469,6 +473,7 @@ async fn accept_jobs(
                     "shape": shape,
                     "href": crate::results::visit_href(state, job.id, *visit),
                     "digest": digest,
+                    "done_at": crate::state::rfc3339(*done_at),
                 },
             }),
         );
@@ -496,6 +501,7 @@ async fn accept_jobs(
             to: JobState::Accepted,
             cause: HistoryCause::Accepted,
             detail: &detail,
+            by: who.by,
         };
         move_jobs(conn, state, now, moving, &change, Some(&event)).await?;
     }
@@ -532,6 +538,7 @@ fn faults_of(found: Vec<fieldlink_core::job::Fault>) -> Vec<Fault> {
 /// Returns `job` to its firm, in the caller's transaction: the objection, the job
 /// placed again and unassigned with its failed visits counted afresh, the history, the
 /// event without the note, a flag from the second return, the rework e-mail.
+#[expect(clippy::too_many_arguments, reason = "the parts of one return")]
 async fn return_job(
     state: &AppState,
     conn: &mut PgConnection,
@@ -540,12 +547,13 @@ async fn return_job(
     named: &[Defect],
     note: Option<&str>,
     who: (&str, &str),
+    by: &Command,
 ) -> ApiResult<()> {
     let codes: Vec<&str> = named.iter().map(|defect| defect.as_str()).collect();
     sqlx::query(
         "INSERT INTO objection (id, job_id, notice_id, defects, note, actor, credential,
-                                created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                                created_at, operator_id, operator_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(Uuid::now_v7())
     .bind(job.id)
@@ -555,6 +563,8 @@ async fn return_job(
     .bind(who.0)
     .bind(who.1)
     .bind(now)
+    .bind(by.actor.operator().map(|operator| &operator.id))
+    .bind(by.actor.operator().map(|operator| &operator.name))
     .execute(&mut *conn)
     .await?;
     let returns = job.returns.saturating_add(1);
@@ -580,6 +590,7 @@ async fn return_job(
         to: JobState::Placed,
         cause: HistoryCause::Returned,
         detail: &detail,
+        by,
     };
     let moving = Moving {
         id: job.id,
@@ -630,6 +641,7 @@ pub async fn job_acceptance(
     State(state): State<AppState>,
     CoordinatorOrSystem(role): CoordinatorOrSystem,
     Credential(credential): Credential,
+    by: Command,
     ApiId(id): ApiId,
     ApiJson(request): ApiJson<api::AcceptanceInput>,
 ) -> ApiResult<Json<api::Job>> {
@@ -667,6 +679,7 @@ pub async fn job_acceptance(
                 how,
                 actor,
                 credential: &credential,
+                by: &by,
             };
             accept_jobs(
                 &state,
@@ -692,6 +705,7 @@ pub async fn job_acceptance(
                 &decided,
                 note,
                 (actor, &credential),
+                &by,
             )
             .await?;
         }
@@ -717,6 +731,7 @@ pub async fn acceptances_accept(
     State(state): State<AppState>,
     CoordinatorOrSystem(role): CoordinatorOrSystem,
     Credential(credential): Credential,
+    by: Command,
     ApiJson(request): ApiJson<api::AcceptMany>,
 ) -> ApiResult<Json<api::AcceptedCount>> {
     if request.jobs.len() > MAX_ACCEPT_JOBS {
@@ -778,6 +793,7 @@ pub async fn acceptances_accept(
         how,
         actor,
         credential: &credential,
+        by: &by,
     };
     let now = state.clock.now();
     let today = state.today();
@@ -939,10 +955,12 @@ pub async fn lapse(state: &AppState) -> ApiResult<u64> {
             break;
         }
         let now = state.clock.now();
+        let pass = Command::pass();
         let who = Acceptor {
             how: How::Lapsed,
             actor: "pass",
             credential: "pass",
+            by: &pass,
         };
         let mut due = Vec::with_capacity(rows.len());
         for row in &rows {

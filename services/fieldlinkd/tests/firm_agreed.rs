@@ -125,7 +125,7 @@ async fn an_agreed_day_is_confirmed_once_and_holds_until_a_new_agreement() {
     let job = ctx.get(&format!("/api/v1/jobs/{}", road.job)).await;
     assert_eq!(
         job["agreed"],
-        json!({ "on": next, "from": null, "until": null })
+        json!({ "on": next, "from": null, "until": null, "half_day": null })
     );
 
     // Each agreement is in the history, with the firm link that stated it.
@@ -242,4 +242,60 @@ async fn a_visit_that_fails_after_midnight_in_berlin_is_on_the_berlin_day() {
     assert_eq!(failed["data"]["responsible"], "nobody");
     assert!(!failed.to_string().contains("Hund-Marker"));
     ctx.close().await;
+}
+
+#[tokio::test]
+async fn a_half_day_is_agreed_instead_of_a_window_never_beside_one() {
+    let Some(ctx) = ctx().await else { return };
+    let road = ctx.road().await;
+    let office = ctx.mailed_firm_key().await;
+    let day = ctx.state.today().iso();
+
+    let both = json!({ "from": "08:00", "until": "10:00", "half_day": "morning" });
+    let refused = ctx
+        .with(
+            &office,
+            "POST",
+            ASSIGN,
+            Some(assignment(&day, road.job, Some(both))),
+        )
+        .await;
+    assert_eq!(refused.status, 422, "{}", refused.text());
+    assert_eq!(refused.json()["faults"][0]["field"], "/agreed");
+
+    let half = json!({ "half_day": "afternoon" });
+    let agreed = ctx
+        .with(
+            &office,
+            "POST",
+            ASSIGN,
+            Some(assignment(&day, road.job, Some(half))),
+        )
+        .await;
+    assert_eq!(agreed.status, 200, "{}", agreed.text());
+    let events = scheduled(&ctx, "PM-4712").await;
+    assert_eq!(events.len(), 1);
+    let data = &events[0]["data"];
+    assert_eq!(data["half_day"], "afternoon");
+    assert!(data.get("from").is_none() && data.get("until").is_none());
+
+    let job = ctx.get(&format!("/api/v1/jobs/{}", road.job)).await;
+    assert_eq!(job["agreed"]["half_day"], "afternoon");
+    assert_eq!(job["agreed"]["from"], Value::Null);
+
+    // A window replaces the half day.
+    let window = json!({ "from": "13:00", "until": "15:00" });
+    let moved = ctx
+        .with(
+            &office,
+            "POST",
+            ASSIGN,
+            Some(assignment(&day, road.job, Some(window))),
+        )
+        .await;
+    assert_eq!(moved.status, 200, "{}", moved.text());
+    let job = ctx.get(&format!("/api/v1/jobs/{}", road.job)).await;
+    assert_eq!(job["agreed"]["half_day"], Value::Null);
+    assert_eq!(job["agreed"]["from"], "13:00");
+    assert_eq!(scheduled(&ctx, "PM-4712").await.len(), 2);
 }

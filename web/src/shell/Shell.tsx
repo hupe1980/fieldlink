@@ -6,7 +6,7 @@ import { waitingCountQuery } from "../api/money";
 import { inboxQuery } from "../api/queries";
 import { useT } from "../i18n";
 import { Button } from "../ui/Button";
-import { AboIcon, AcceptIcon, Brand, ImportIcon, InboxIcon, JobsIcon, KeyIcon, PaketIcon, StatementIcon } from "../ui/icons";
+import { AboIcon, AcceptIcon, Brand, ImportIcon, InboxIcon, JobsIcon, KeyIcon, PackageIcon, StatementIcon } from "../ui/icons";
 import { Keys } from "./Keys";
 
 const AREAS = [
@@ -14,7 +14,7 @@ const AREAS = [
   { to: "/desk/import", key: "i", label: "nav.import", Icon: ImportIcon, exact: false },
   { to: "/desk/auftraege", key: "a", label: "nav.jobs", Icon: JobsIcon, exact: false },
   { to: "/desk/abnahme", key: "n", label: "nav.abnahme", Icon: AcceptIcon, exact: false },
-  { to: "/desk/pakete", key: "p", label: "nav.pakete", Icon: PaketIcon, exact: false },
+  { to: "/desk/pakete", key: "p", label: "nav.packages", Icon: PackageIcon, exact: false },
   { to: "/desk/abrechnung", key: "r", label: "nav.abrechnung", Icon: StatementIcon, exact: false },
   { to: "/desk/abos", key: "b", label: "nav.abos", Icon: AboIcon, exact: false },
 ] as const;
@@ -99,7 +99,16 @@ export function Shell({ me, children }: { me: Schemas["Me"]; children: ReactNode
           {t("app.name")}
         </Link>
         <div className="row flex-nowrap min-w-0 gap-2">
-          <span className="principal">{me.auftraggeber.name}</span>
+          <span className="principal">
+            {me.auftraggeber.name}
+            {me.operator ? (
+              <span className="faint">
+                {" · "}
+                <span className="sr-only">{`${t("nav.signedIn")} `}</span>
+                {me.operator.name}
+              </span>
+            ) : null}
+          </span>
           <Button variant="quiet" className="keys-button" aria-label={t("nav.keys")} onPress={() => setKeys(true)}>
             <KeyIcon />
           </Button>

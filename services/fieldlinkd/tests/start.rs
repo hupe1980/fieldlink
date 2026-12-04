@@ -54,7 +54,7 @@ async fn production_refuses_to_start_for_each_fault_of_its_keys() {
             .await
             .unwrap_err();
         assert!(
-            refused.contains("akte.signing_key_file") && refused.contains(reason),
+            refused.contains("record.signing_key_file") && refused.contains(reason),
             "{refused}"
         );
     }

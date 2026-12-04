@@ -17,7 +17,7 @@ export const fresh = (): State => ({ subscriptions: [], deliveries: [], sink: []
 
 const db = () => world.db;
 const SINK = "/api/v1/dev/sink";
-const PATTERNS = ["de.fieldlink.*", "de.fieldlink.job.*", "de.fieldlink.visit.*", "de.fieldlink.paket.*", "de.fieldlink.statement.*", "de.fieldlink.erasure.*"];
+const PATTERNS = ["de.fieldlink.*", "de.fieldlink.job.*", "de.fieldlink.visit.*", "de.fieldlink.package.*", "de.fieldlink.statement.*", "de.fieldlink.erasure.*"];
 /** The wait before each try after the first, in seconds. */
 const SCHEDULE = [5, 300, 1800, 7200, 18_000, 36_000, 50_400, 72_000, 86_400];
 const MAX_TRIES = SCHEDULE.length + 1;
@@ -55,7 +55,7 @@ function checked(input: Schemas["SubscriptionInput"]): Schemas["SubscriptionInpu
   const name = input.name.trim();
   if (!name || name.length > 100) faults.push({ field: "/name", code: name ? "too-long" : "missing", sentence: name ? "Der Name ist zu lang (höchstens 100 Zeichen)." : "Bitte einen Namen angeben." });
   if (input.patterns.length === 0) faults.push({ field: "/patterns", code: "missing", sentence: "Bitte mindestens ein Ereignis wählen." });
-  else if (input.patterns.some((pattern) => !PATTERNS.includes(pattern) && !/^de\.fieldlink\.(job|paket|visit|statement)\.[a-z-]+$/.test(pattern))) {
+  else if (input.patterns.some((pattern) => !PATTERNS.includes(pattern) && !/^de\.fieldlink\.(job|package|visit|statement)\.[a-z-]+$/.test(pattern))) {
     faults.push({ field: "/patterns", code: "unknown", sentence: "Dieses Ereignis gibt es nicht." });
   }
   if (faults.length > 0) throw new Refusal(422, "invalid-input", "Das Abo lässt sich so nicht speichern.", faults);

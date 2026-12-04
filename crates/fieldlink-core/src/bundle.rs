@@ -1,4 +1,4 @@
-//! The Akte as one signed file (`fieldlink-akte/1`), and its verification.
+//! The record as one signed file (`fieldlink-record/1`), and its verification.
 //!
 //! A ZIP archive of stored entries only, written and read here: equal facts and instant
 //! give equal bytes, and the reader is total, bounded and linear in its input, so the
@@ -9,14 +9,14 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::akte::{self, Akte};
 use crate::canonical;
 use crate::explain;
 use crate::job::Timestamp;
 use crate::keys::{self, Keys, Sign, base64url};
+use crate::record::{self, JobRecord};
 
 /// The format of a bundle.
-pub const FORMAT: &str = "fieldlink-akte/1";
+pub const FORMAT: &str = "fieldlink-record/1";
 /// Most bytes of a bundle.
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
 /// Most entries of a bundle.
@@ -30,7 +30,7 @@ const END: u32 = 0x0605_4b50;
 /// 1980-01-01 in MS-DOS form; the time is 00:00.
 const DOS_DATE: u16 = (1 << 5) | 1;
 
-/// What a bundle is made of besides the Akte.
+/// What a bundle is made of besides the record.
 #[derive(Debug, Clone, Default)]
 pub struct BundleFiles {
     /// The stored result documents by digest, oldest first.
@@ -142,7 +142,7 @@ pub fn zip_entries(entries: &[(&str, &[u8])]) -> Vec<u8> {
 
 /// The manifest of `entries` (without `manifest.json` and `signature.json`).
 fn manifest(
-    akte: &Akte,
+    record: &JobRecord,
     entries: &BTreeMap<String, Vec<u8>>,
     key: &dyn Sign,
     created_at: &str,
@@ -159,7 +159,7 @@ fn manifest(
         "development": key.is_development(),
         "files": files,
         "format": FORMAT,
-        "job": { "id": akte.job.id, "reference": akte.job.reference, "type": akte.job.job_type },
+        "job": { "id": record.job.id, "reference": record.job.reference, "type": record.job.job_type },
         "key": { "alg": "Ed25519", "kid": key.kid(), "public_key": base64url::encode(&key.public_key()) },
         "source": source,
     }))
@@ -174,30 +174,33 @@ pub fn signed_message(manifest: &[u8]) -> Vec<u8> {
     message
 }
 
-/// The bundle of `akte` (built for [`akte::View::Bundle`]) and `files`, signed by `key`
+/// The bundle of `record` (built for [`record::View::Bundle`]) and `files`, signed by `key`
 /// at `created_at` (RFC 3339 UTC) for the deployment `source`.
 pub fn write(
-    akte: &Akte,
+    record: &JobRecord,
     files: BundleFiles,
     key: &dyn Sign,
     created_at: &str,
     source: &str,
 ) -> Result<Vec<u8>, TooLarge> {
-    Ok(zip(&entries(akte, files, key, created_at, source)?))
+    Ok(zip(&entries(record, files, key, created_at, source)?))
 }
 
 /// The entries of a bundle by name, the given bytes moved in, not copied.
 fn entries(
-    akte: &Akte,
+    record: &JobRecord,
     files: BundleFiles,
     key: &dyn Sign,
     created_at: &str,
     source: &str,
 ) -> Result<BTreeMap<String, Vec<u8>>, TooLarge> {
     let mut entries: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    let data = serde_json::to_value(akte).unwrap_or(Value::Null);
-    entries.insert("akte.html".to_owned(), akte::html(akte).into_bytes());
-    entries.insert("akte.json".to_owned(), canonical::write(&data).into_bytes());
+    let data = serde_json::to_value(record).unwrap_or(Value::Null);
+    entries.insert("record.html".to_owned(), record::html(record).into_bytes());
+    entries.insert(
+        "record.json".to_owned(),
+        canonical::write(&data).into_bytes(),
+    );
     // The bytes move into the entries: a bundle of 64 MB is held once, then zipped.
     let BundleFiles {
         results,
@@ -205,7 +208,7 @@ fn entries(
         line,
     } = files;
     for (digest, bytes) in photos {
-        if let Some(path) = akte::photo_path(&digest) {
+        if let Some(path) = record::photo_path(&digest) {
             entries.insert(path, bytes);
         }
     }
@@ -223,7 +226,7 @@ fn entries(
     if entries.len() + 2 > MAX_ENTRIES {
         return Err(too_large());
     }
-    let manifest = manifest(akte, &entries, key, created_at, source);
+    let manifest = manifest(record, &entries, key, created_at, source);
     let signature = key.sign(&signed_message(manifest.as_bytes()));
     let signature = canonical::write(&json!({
         "alg": "Ed25519",
@@ -488,7 +491,7 @@ pub struct Verdict {
     pub job: Option<VerdictJob>,
     /// Every check, in order.
     pub checks: Vec<Check>,
-    /// The three answers of a valid bundle, as `akte.json` states them.
+    /// The three answers of a valid bundle, as `record.json` states them.
     pub answers: Option<Value>,
 }
 
@@ -616,7 +619,7 @@ impl<V> Small<V> {
 const MANIFEST: &str = "manifest.json";
 const SIGNATURE: &str = "signature.json";
 /// The files every bundle holds beside its manifest and signature.
-const REQUIRED: [&str; 3] = ["akte.html", "akte.json", "statement-line.json"];
+const REQUIRED: [&str; 3] = ["record.html", "record.json", "statement-line.json"];
 
 /// Whether `hex` is 64 lower-case hex digits.
 fn is_digest(hex: &str) -> bool {
@@ -855,7 +858,7 @@ pub fn verify(bytes: &[u8], published: &Keys) -> Verdict {
     subjects.extend(REQUIRED.iter().map(|name| (*name).to_owned()));
     subjects.sort_unstable();
     subjects.dedup();
-    let mut akte_value = None;
+    let mut record_value = None;
     for subject in subjects {
         if let Some(failed) = entry_failed.remove(&subject) {
             checks.push(failed);
@@ -920,24 +923,24 @@ pub fn verify(bytes: &[u8], published: &Keys) -> Verdict {
                         explain::file_name_content(&subject),
                         size,
                     )
-                } else if subject == "akte.json" {
+                } else if subject == "record.json" {
                     match serde_json::from_slice::<Value>(data) {
                         Err(_) => Check::fail(
                             &subject,
                             "unreadable",
                             16,
-                            explain::akte_unreadable(),
+                            explain::record_unreadable(),
                             size,
                         ),
                         Ok(value) => {
                             let missing = refers_missing(&value, &files);
-                            akte_value = Some(value);
+                            record_value = Some(value);
                             match missing {
                                 Some(digest) => Check::fail(
                                     &subject,
                                     "refers-missing",
                                     16,
-                                    explain::akte_refers_missing(&digest),
+                                    explain::record_refers_missing(&digest),
                                     size,
                                 ),
                                 None => Check::pass(&subject, size),
@@ -955,17 +958,19 @@ pub fn verify(bytes: &[u8], published: &Keys) -> Verdict {
     let job = manifest.as_ref().map(|m| VerdictJob {
         reference: m.reference.clone(),
         job_type: m.job_type.clone(),
-        type_label: akte_value
+        type_label: record_value
             .as_ref()
             .and_then(|a| a["job"]["job_type_label"].as_str())
             .unwrap_or_default()
             .to_owned(),
     });
-    let answers = akte_value.map(|a| a["answers"].clone()).filter(|answers| {
-        ["allowed", "done", "owed"]
-            .iter()
-            .all(|key| answers[key]["sentence"].is_string())
-    });
+    let answers = record_value
+        .map(|a| a["answers"].clone())
+        .filter(|answers| {
+            ["allowed", "done", "owed"]
+                .iter()
+                .all(|key| answers[key]["sentence"].is_string())
+        });
     let kid = key.as_ref().map(|(kid, _)| kid.clone()).or_else(|| {
         manifest
             .as_ref()
@@ -996,15 +1001,15 @@ fn crc_first(check: Check, crc_bad: &[String]) -> Check {
     }
 }
 
-/// The first digest the Akte needs that the file does not hold.
-fn refers_missing(akte: &Value, files: &Small<&[u8]>) -> Option<String> {
+/// The first digest the record needs that the file does not hold.
+fn refers_missing(record: &Value, files: &Small<&[u8]>) -> Option<String> {
     let held: Vec<&str> = files.keys().filter_map(|name| name_digest(name)).collect();
-    let results = akte["done"]["results"]
+    let results = record["done"]["results"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|result| result["digest"].as_str());
-    let photos = akte::bundled_photos(akte);
+    let photos = record::bundled_photos(record);
     for digest in results.chain(photos.iter().map(String::as_str)) {
         let hex = digest.strip_prefix("sha256:").unwrap_or(digest);
         if !held.contains(&hex) {
@@ -1103,15 +1108,15 @@ mod tests {
     fn the_photos_move_into_the_entries_and_are_held_once() {
         let photos = vec![vec![7_u8; 1024 * 1024], vec![8_u8; 1024 * 1024]];
         let key = Signing::development();
-        let (akte, files) = crate::demo::road(&photos, &key, false);
+        let (record, files) = crate::demo::road(&photos, &key, false);
         let given: Vec<(String, *const u8)> = files
             .photos
             .iter()
             .map(|(digest, bytes)| (digest.clone(), bytes.as_ptr()))
             .collect();
-        let entries = entries(&akte, files, &key, "2026-12-18T09:00:00Z", "test").unwrap();
+        let entries = entries(&record, files, &key, "2026-12-18T09:00:00Z", "test").unwrap();
         for (digest, pointer) in given {
-            let path = akte::photo_path(&digest).unwrap();
+            let path = record::photo_path(&digest).unwrap();
             assert_eq!(entries[&path].as_ptr(), pointer, "{path} was copied");
         }
     }
@@ -1142,7 +1147,7 @@ mod tests {
     #[test]
     fn the_names_rule() {
         for ok in [
-            "akte.json",
+            "record.json",
             "photos/sha256-ab.jpg",
             "results/1-sha256-ab.json",
         ] {

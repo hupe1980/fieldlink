@@ -31,7 +31,7 @@ export function ObjectSheet({ job, onClose, onDone }: Props) {
       setDefects([]);
       setNote("");
       onDone(t("acceptance.returnedDone", { reference: next.reference, firm: next.firm_name ?? "" }));
-      await queryClient.invalidateQueries({ predicate: (query) => ["acceptances", "inbox", "jobs", "akte"].includes(String(query.queryKey[0])) && query.queryKey[2] !== next.id });
+      await queryClient.invalidateQueries({ predicate: (query) => ["acceptances", "inbox", "jobs", "record"].includes(String(query.queryKey[0])) && query.queryKey[2] !== next.id });
     },
     onError: (error) => {
       const at = (prefix: string) => (error instanceof ApiProblem ? error.faults.find((fault) => fault.field.startsWith(prefix))?.sentence : undefined);

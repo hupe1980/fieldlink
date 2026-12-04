@@ -2,9 +2,9 @@
 
 /// A job arrived and is stored.
 pub const JOB_CREATED: &str = "de.fieldlink.job.created";
-/// A firm took the job's Paket.
+/// A firm took the job's package.
 pub const JOB_PLACED: &str = "de.fieldlink.job.placed";
-/// The firm cannot take the job's Paket, or did not answer in time.
+/// The firm cannot take the job's package, or did not answer in time.
 pub const JOB_UNPLACED: &str = "de.fieldlink.job.unplaced";
 /// The client cancelled the job.
 pub const JOB_CANCELLED: &str = "de.fieldlink.job.cancelled";
@@ -27,12 +27,12 @@ pub const VISIT_FAILED: &str = "de.fieldlink.visit.failed";
 /// A firm agreed the day of a visit with the customer.
 pub const VISIT_SCHEDULED: &str = "de.fieldlink.visit.scheduled";
 
-/// A Paket was called off to its firm.
-pub const PAKET_OFFERED: &str = "de.fieldlink.paket.offered";
-/// The firm took the Paket.
-pub const PAKET_TAKEN: &str = "de.fieldlink.paket.taken";
-/// The firm cannot take the Paket, or did not answer in time.
-pub const PAKET_UNPLACED: &str = "de.fieldlink.paket.unplaced";
+/// A package was called off to its firm.
+pub const PACKAGE_OFFERED: &str = "de.fieldlink.package.offered";
+/// The firm took the package.
+pub const PACKAGE_TAKEN: &str = "de.fieldlink.package.taken";
+/// The firm cannot take the package, or did not answer in time.
+pub const PACKAGE_UNPLACED: &str = "de.fieldlink.package.unplaced";
 
 /// fieldlink's answer to an `erasure@1`: what it did with the household's data.
 pub const ERASURE_CONFIRMED: &str = "de.fieldlink.erasure.confirmed";
@@ -42,8 +42,8 @@ pub const TEST_PING: &str = "de.fieldlink.test.ping";
 
 /// Every event of a job, as a subscription names them.
 pub const JOB_PATTERN: &str = "de.fieldlink.job.*";
-/// Every event of a Paket, as a subscription names them.
-pub const PAKET_PATTERN: &str = "de.fieldlink.paket.*";
+/// Every event of a package, as a subscription names them.
+pub const PACKAGE_PATTERN: &str = "de.fieldlink.package.*";
 
 /// Every event of a visit, as a subscription names them.
 pub const VISIT_PATTERN: &str = "de.fieldlink.visit.*";
@@ -129,9 +129,9 @@ pub const ENTRIES: [Entry; 17] = [
     entry(VISIT_SCHEDULED, VISIT, PERSONAL),
     entry(STATEMENT_SEALED, OWN, PERSONAL),
     entry(STATEMENT_PAID, OWN, PERSONAL),
-    entry(PAKET_OFFERED, OWN, Classification::Confidential),
-    entry(PAKET_TAKEN, OWN, Classification::Confidential),
-    entry(PAKET_UNPLACED, OWN, Classification::Confidential),
+    entry(PACKAGE_OFFERED, OWN, Classification::Confidential),
+    entry(PACKAGE_TAKEN, OWN, Classification::Confidential),
+    entry(PACKAGE_UNPLACED, OWN, Classification::Confidential),
     entry(
         ERASURE_CONFIRMED,
         Schema::Profile(ERASURE_CONFIRMATION),
@@ -154,7 +154,7 @@ pub fn all() -> [&'static str; 17] {
 pub const fn patterns() -> [&'static str; 6] {
     [
         JOB_PATTERN,
-        PAKET_PATTERN,
+        PACKAGE_PATTERN,
         VISIT_PATTERN,
         STATEMENT_PATTERN,
         ERASURE_PATTERN,

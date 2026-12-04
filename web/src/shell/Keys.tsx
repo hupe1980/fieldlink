@@ -8,7 +8,7 @@ const KEYS: readonly { keys: readonly string[]; chord?: boolean; label: MessageK
   { keys: ["g", "i"], chord: true, label: "keys.import" },
   { keys: ["g", "a"], chord: true, label: "keys.jobs" },
   { keys: ["g", "n"], chord: true, label: "keys.abnahme" },
-  { keys: ["g", "p"], chord: true, label: "keys.pakete" },
+  { keys: ["g", "p"], chord: true, label: "keys.packages" },
   { keys: ["g", "r"], chord: true, label: "keys.abrechnung" },
   { keys: ["g", "b"], chord: true, label: "keys.abos" },
   { keys: ["/"], label: "keys.search" },

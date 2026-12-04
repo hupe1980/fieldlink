@@ -17,8 +17,8 @@ services:
       timeout: 3s
       retries: 30
 
-  # The image in development mode against the database above:
-  # `docker compose --profile app up --build`, then http://127.0.0.1:8080/dev.
+  # The image in development mode against the database above: `just demo`, then
+  # http://127.0.0.1:8080/dev.
   app:
     profiles: ["app"]
     build: .
@@ -34,3 +34,9 @@ services:
       FIELDLINK_CLOCK: simulated:2026-11-19T08:00:00+01:00
     ports:
       - "127.0.0.1:8080:8080"
+    # The image's probe: /readyz on the operations listener, inside the container.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/fieldlinkd", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

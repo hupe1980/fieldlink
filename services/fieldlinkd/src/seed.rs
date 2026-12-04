@@ -64,7 +64,7 @@ pub async fn dev_seed_performance(
     let template = sqlx::query(
         "SELECT j.id, j.job_type, j.catalog_version, j.document, j.document_digest, j.postcode,
                 j.street, j.house_number, j.addition, j.town, j.customer_name, j.serial,
-                j.not_before, j.due, j.due_day, j.firm, j.lot, j.paket_id, j.arrival_id,
+                j.not_before, j.due, j.due_day, j.firm, j.lot, j.package_id, j.arrival_id,
                 v.id AS visit_id, v.monteur_id, v.person, v.started_link, v.captures,
                 v.completeness, v.end_digest, v.eligibility,
                 r.shape, r.document AS result, r.digest AS result_digest
@@ -116,11 +116,11 @@ pub async fn dev_seed_performance(
         sqlx::query(
             "INSERT INTO job (id, reference, job_type, catalog_version, document, document_digest,
                               postcode, street, house_number, addition, town, customer_name,
-                              serial, not_before, due, due_day, firm, lot, paket_id, state,
+                              serial, not_before, due, due_day, firm, lot, package_id, state,
                               failed_visits, ended_at, arrival_id, created_at)
              SELECT $1, $2, job_type, catalog_version, $3, document_digest, postcode, street,
                     house_number, addition, town, customer_name, serial, not_before, due,
-                    due_day, firm, lot, paket_id, $4, $5, $6, arrival_id, $6
+                    due_day, firm, lot, package_id, $4, $5, $6, arrival_id, $6
              FROM job WHERE id = $7",
         )
         .bind(job)

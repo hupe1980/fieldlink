@@ -7,41 +7,41 @@ import { announce } from "../../ui/announce";
 import { Button } from "../../ui/Button";
 import { problemLine } from "../../ui/states";
 import { Status } from "../../ui/Status";
-import { paketLine, useCallOff } from "../pakete/paket";
+import { packageLine, useCallOff } from "../packages/package";
 
-type Paket = Schemas["Paket"];
+type Package = Schemas["Package"];
 
-function PaketCard({ paket: proposed }: { paket: Paket }) {
+function PackageCard({ package: proposed }: { package: Package }) {
   const t = useT();
   const callOff = useCallOff();
-  const paket = callOff.data ?? proposed;
+  const pkg = callOff.data ?? proposed;
   return (
-    <li className="card paket-card">
+    <li className="card package-card">
       <h3>
-        <Link to="/desk/pakete/$id" params={{ id: paket.id }}>
-          {paket.firm_name}
+        <Link to="/desk/pakete/$id" params={{ id: pkg.id }}>
+          {pkg.firm_name}
         </Link>
       </h3>
-      <p className="soft">{paketLine(t, paket)}</p>
+      <p className="soft">{packageLine(t, pkg)}</p>
       {callOff.error ? (
         <p className="field-error" role="alert">
           {problemLine(t, callOff.error)}
         </p>
       ) : null}
-      {paket.state === "proposed" ? (
+      {pkg.state === "proposed" ? (
         <div>
           <Button
             variant="primary"
             isPending={callOff.isPending}
-            onPress={() => callOff.mutate(paket.id, { onSuccess: (next) => announce(t("pakete.announceCalledOff", { due: formatDate(lastDay(next.answer_due ?? "")) })) })}
+            onPress={() => callOff.mutate(pkg.id, { onSuccess: (next) => announce(t("packages.announceCalledOff", { due: formatDate(lastDay(next.answer_due ?? "")) })) })}
           >
-            {t("pakete.callOff")}
+            {t("packages.callOff")}
           </Button>
         </div>
       ) : (
         <p className="row">
-          <Status kind="wait">{t("status.paket.offered")}</Status>
-          <span className="soft">{t("pakete.answerDue", { due: formatDate(lastDay(paket.answer_due ?? "")) })}</span>
+          <Status kind="wait">{t("status.package.offered")}</Status>
+          <span className="soft">{t("packages.answerDue", { due: formatDate(lastDay(pkg.answer_due ?? "")) })}</span>
         </p>
       )}
     </li>
@@ -55,7 +55,7 @@ export function DoneStep({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const key = ["arrivals", id, "result"];
   const { data: result } = useQuery({ queryKey: key, queryFn: () => queryClient.getQueryData<Schemas["ArrivalResult"]>(key) ?? null, staleTime: Infinity });
-  const pakete = result?.packages ?? [];
+  const packages = result?.packages ?? [];
   return (
     <section>
       <h2 id="import-step" tabIndex={-1} className="result">
@@ -64,12 +64,12 @@ export function DoneStep({ id }: { id: string }) {
       {result ? (
         <>
           <h3 className="mt-6 mb-3">{t("import.proposed")}</h3>
-          {pakete.length === 0 ? (
-            <p className="soft">{t("import.noPakete")}</p>
+          {packages.length === 0 ? (
+            <p className="soft">{t("import.noPackages")}</p>
           ) : (
             <ul className="cards">
-              {pakete.map((paket) => (
-                <PaketCard key={paket.id} paket={paket} />
+              {packages.map((pkg) => (
+                <PackageCard key={pkg.id} package={pkg} />
               ))}
             </ul>
           )}
@@ -81,7 +81,7 @@ export function DoneStep({ id }: { id: string }) {
         </Link>
         {result ? null : (
           <Link to="/desk/pakete" className="btn">
-            {t("import.toPakete")}
+            {t("import.toPackages")}
           </Link>
         )}
         <Link to="/desk/import" className="btn quiet">

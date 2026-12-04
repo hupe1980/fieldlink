@@ -8,6 +8,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::extract::{FromRequestParts, Request, State};
+use axum::http::HeaderName;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::middleware::Next;
@@ -147,7 +148,133 @@ pub struct AuthState {
     pub links: Option<Arc<dyn LinkLookup>>,
     /// The issuer whose access tokens admit machine callers.
     pub machines: Option<crate::machines::Machines>,
+    /// The headers the operator's proxy names the signed-in person with.
+    pub operator: Option<OperatorHeaders>,
 }
+
+/// The headers of the operator's proxy: an id for records and events, and a name for
+/// screens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OperatorHeaders {
+    /// The person's id, such as the identity provider's subject.
+    pub id: HeaderName,
+    /// The person's display name; the id stands in without it.
+    pub name: Option<HeaderName>,
+}
+
+/// The person behind a coordinator request, as the operator's proxy names them.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Operator {
+    /// The id.
+    pub id: String,
+    /// The display name.
+    pub name: String,
+}
+
+/// The longest operator id or name taken from a header.
+pub const OPERATOR_MAX_CHARS: usize = 200;
+
+/// Who acted: the request's credential as records and events name it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Actor {
+    /// A coordinator, named when the operator's proxy names them.
+    Coordinator {
+        /// The credential.
+        credential: String,
+        /// The person.
+        operator: Option<Operator>,
+    },
+    /// A client system or a reader of events.
+    System {
+        /// The machine's subject or the token's digest prefix.
+        credential: String,
+    },
+    /// A firm's office or one of its Monteure: the firm is the partner, never the person.
+    Firm {
+        /// The firm's id.
+        firm: String,
+        /// The link.
+        credential: String,
+    },
+    /// The service's own clock.
+    Pass,
+}
+
+impl Actor {
+    /// The `CloudEvents` `authtype`.
+    pub const fn authtype(&self) -> &'static str {
+        match self {
+            Self::Coordinator { .. } => "user",
+            Self::System { .. } => "service_account",
+            Self::Firm { .. } => "app_user",
+            Self::Pass => "system",
+        }
+    }
+
+    /// The `CloudEvents` `authid`: an id, never a display name or a Monteur.
+    pub fn authid(&self) -> Option<String> {
+        match self {
+            Self::Coordinator {
+                operator: Some(operator),
+                ..
+            } => Some(format!("operator:{}", operator.id)),
+            Self::Coordinator { credential, .. } => Some(format!("token:{credential}")),
+            Self::System { credential } => Some(format!("system:{credential}")),
+            Self::Firm { firm, .. } => Some(format!("firm:{firm}")),
+            Self::Pass => None,
+        }
+    }
+
+    /// The operator, when a coordinator was named.
+    pub const fn operator(&self) -> Option<&Operator> {
+        match self {
+            Self::Coordinator { operator, .. } => operator.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// The actor as a history entry keeps it: kind, and the operator's name or the
+    /// firm; no credential.
+    pub fn record(&self) -> serde_json::Value {
+        match self {
+            Self::Coordinator { operator, .. } => match operator {
+                Some(operator) => serde_json::json!({ "kind": "coordinator",
+                    "operator_id": operator.id, "name": operator.name }),
+                None => serde_json::json!({ "kind": "coordinator" }),
+            },
+            Self::System { .. } => serde_json::json!({ "kind": "system" }),
+            Self::Firm { firm, .. } => serde_json::json!({ "kind": "firm", "firm": firm }),
+            Self::Pass => serde_json::json!({ "kind": "pass" }),
+        }
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Actor {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Problem> {
+        parts
+            .extensions
+            .get::<Self>()
+            .cloned()
+            .ok_or_else(|| Problem::new(ProblemCode::Unauthorised, UNAUTHORISED))
+    }
+}
+
+/// A header value an operator may be named by: 1 to 200 characters of UTF-8, no
+/// control character.
+fn operator_value(value: Option<&axum::http::HeaderValue>) -> Option<String> {
+    let text = std::str::from_utf8(value?.as_bytes()).ok()?.trim();
+    let fits = !text.is_empty()
+        && text.chars().count() <= OPERATOR_MAX_CHARS
+        && !text.chars().any(char::is_control);
+    fits.then(|| text.to_owned())
+}
+
+/// The refusal of a coordinator request the proxy did not name.
+pub const NO_OPERATOR: &str = "Die Anmeldung fehlt: Die Anfrage kam ohne den Namen der \
+                               angemeldeten Person über den Anmelde-Proxy. Bitte über die \
+                               Anmeldung des Betreibers öffnen.";
 
 impl fmt::Debug for AuthState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -156,6 +283,7 @@ impl fmt::Debug for AuthState {
             .field("refuse_plain", &self.refuse_plain)
             .field("links", &self.links.is_some())
             .field("machines", &self.machines)
+            .field("operator", &self.operator)
             .finish()
     }
 }
@@ -244,8 +372,45 @@ pub async fn authenticate(
         Principal::Static(_) => hex(&digest(token.unwrap_or_default()))[..16].to_owned(),
         Principal::Firm { link_id, .. } | Principal::Monteur { link_id, .. } => link_id.to_string(),
     };
+    let actor = match &principal {
+        Principal::Static(Role::Coordinator) => {
+            // Believed only with the coordinator's token, which only the proxy holds.
+            let operator = match &auth.operator {
+                None => None,
+                Some(headers) => {
+                    let id = operator_value(request.headers().get(&headers.id));
+                    // A proxy sends no display name for some accounts: the id stands in.
+                    let name = headers
+                        .name
+                        .as_ref()
+                        .and_then(|name| request.headers().get(name))
+                        .map(|value| operator_value(Some(value)));
+                    match (id, name) {
+                        (Some(id), None) => Some(Operator {
+                            name: id.clone(),
+                            id,
+                        }),
+                        (Some(id), Some(Some(name))) => Some(Operator { id, name }),
+                        _ => return unauthorised(NO_OPERATOR),
+                    }
+                }
+            };
+            Actor::Coordinator {
+                credential: credential.clone(),
+                operator,
+            }
+        }
+        Principal::Static(_) => Actor::System {
+            credential: credential.clone(),
+        },
+        Principal::Firm { firm, .. } | Principal::Monteur { firm, .. } => Actor::Firm {
+            firm: firm.clone(),
+            credential: credential.clone(),
+        },
+    };
     request.extensions_mut().insert(principal);
     request.extensions_mut().insert(Credential(credential));
+    request.extensions_mut().insert(actor);
     next.run(request).await
 }
 
@@ -361,7 +526,7 @@ impl<S: Send + Sync> FromRequestParts<S> for FirmOffice {
 
 /// Requires a Monteur's link.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Einsatz {
+pub struct FieldApp {
     /// The Monteur.
     pub monteur_id: Uuid,
     /// The firm he works for.
@@ -372,7 +537,7 @@ pub struct Einsatz {
     pub link_id: Uuid,
 }
 
-impl<S: Send + Sync> FromRequestParts<S> for Einsatz {
+impl<S: Send + Sync> FromRequestParts<S> for FieldApp {
     type Rejection = Problem;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Problem> {
@@ -464,6 +629,10 @@ mod tests {
     }
 
     fn app(refuse_plain: bool) -> Router {
+        app_with(refuse_plain, None)
+    }
+
+    fn app_with(refuse_plain: bool, operator: Option<OperatorHeaders>) -> Router {
         let mut tokens = Tokens::default();
         tokens
             .add_digest(Role::Coordinator, &hex(&digest(COORDINATOR)))
@@ -475,8 +644,19 @@ mod tests {
             refuse_plain,
             links: Some(Arc::new(known())),
             machines: None,
+            operator,
         };
         Router::new()
+            .route(
+                "/actor",
+                get(|actor: Actor| async move {
+                    format!(
+                        "{} {}",
+                        actor.authtype(),
+                        actor.authid().unwrap_or_default()
+                    )
+                }),
+            )
             .route(
                 "/any",
                 get(|principal: Principal| async move { name(&principal) }),
@@ -490,7 +670,7 @@ mod tests {
             )
             .route(
                 "/einsatz",
-                get(|monteur: Einsatz| async move { monteur.person }),
+                get(|monteur: FieldApp| async move { monteur.person }),
             )
             .layer(axum::middleware::from_fn_with_state(auth, authenticate))
             .route("/unlayered", get(|_: Principal| async { "open" }))
@@ -687,6 +867,7 @@ mod tests {
             refuse_plain: false,
             links: None,
             machines: None,
+            operator: None,
         };
         let app = Router::new()
             .route(
@@ -729,5 +910,86 @@ mod tests {
         assert_eq!(Role::parse("coordinator"), Some(Role::Coordinator));
         assert_eq!(Role::parse("subscriber"), Some(Role::Subscriber));
         assert_eq!(Role::parse("admin"), None);
+    }
+
+    fn proxied() -> Router {
+        app_with(
+            false,
+            Some(OperatorHeaders {
+                id: HeaderName::from_static("x-forwarded-user"),
+                name: Some(HeaderName::from_static("x-forwarded-preferred-username")),
+            }),
+        )
+    }
+
+    #[tokio::test]
+    async fn a_coordinator_is_named_by_the_proxy_and_refused_without_it() {
+        let token = bearer(COORDINATOR);
+        let named = call(
+            proxied(),
+            "/actor",
+            &[
+                ("authorization", &token),
+                ("x-forwarded-user", "a.schmidt"),
+                ("x-forwarded-preferred-username", "Anna Schmidt"),
+            ],
+        )
+        .await;
+        // The id travels, the display name does not.
+        assert_eq!(
+            named,
+            (StatusCode::OK, "user operator:a.schmidt".to_owned())
+        );
+        let long = "a".repeat(OPERATOR_MAX_CHARS + 1);
+        for headers in [
+            vec![("authorization", token.as_str())],
+            vec![
+                ("authorization", token.as_str()),
+                ("x-forwarded-user", "  "),
+            ],
+            vec![
+                ("authorization", token.as_str()),
+                ("x-forwarded-user", long.as_str()),
+            ],
+            vec![
+                ("authorization", token.as_str()),
+                ("x-forwarded-user", "a.schmidt"),
+                ("x-forwarded-preferred-username", "Anna\tSchmidt"),
+            ],
+        ] {
+            let (status, body) = call(proxied(), "/actor", &headers).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{headers:?}");
+            assert!(body.contains("Anmeldung"));
+        }
+    }
+
+    #[tokio::test]
+    async fn the_operator_header_names_nobody_but_a_coordinator() {
+        let system = bearer(SYSTEM);
+        let answer = call(
+            proxied(),
+            "/actor",
+            &[
+                ("authorization", &system),
+                ("x-forwarded-user", "a.schmidt"),
+            ],
+        )
+        .await;
+        assert_eq!(answer.0, StatusCode::OK);
+        assert!(answer.1.starts_with("service_account system:") && !answer.1.contains("schmidt"));
+        let monteur = bearer(MONTEUR_KEY);
+        let answer = call(
+            proxied(),
+            "/actor",
+            &[
+                ("authorization", &monteur),
+                ("x-forwarded-user", "a.schmidt"),
+            ],
+        )
+        .await;
+        assert_eq!(
+            answer,
+            (StatusCode::OK, "app_user firm:elektro-meier".to_owned())
+        );
     }
 }

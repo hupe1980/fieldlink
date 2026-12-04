@@ -8,7 +8,7 @@ import { ApiProblem } from "../../api/problem";
 import { sessionQuery } from "../../api/queries";
 import { useT } from "../../i18n";
 import { formatDate } from "../../i18n/format";
-import { save, fileName } from "../../ui/akte/Download";
+import { save, fileName } from "../../ui/record/Download";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";

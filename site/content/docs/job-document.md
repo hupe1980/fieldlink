@@ -188,17 +188,25 @@ three more, described with the [import](@/docs/import.md#the-error-list).
 | State | Label | Meaning |
 |---|---|---|
 | `created` | Angelegt | Arrived and stored. |
-| `offered` | Abgerufen | Its [Paket](@/docs/pakete.md) is called off to a firm. |
-| `placed` | Vergeben | The firm has taken the Paket. |
+| `offered` | Abgerufen | Its [package](@/docs/packages.md) is called off to a firm. |
+| `placed` | Vergeben | The firm has taken the package. |
 | `unplaced` | Offen | The firm cannot take it, or did not answer in time. |
 | `cancelled` | Storniert | Cancelled by the client. |
+| `submitted` | Eingereicht | A [visit](@/docs/visit.md#a-visit-that-is-done) was submitted complete; it waits for [acceptance](@/docs/acceptance.md). |
+| `failed` | Gescheitert | The last allowed visit failed, or a finding ended the job. |
+| `accepted` | Abgenommen | Accepted, by silence or by act. |
+| `settled` | Abgerechnet | On a sealed [statement](@/docs/statements.md). |
 
 `POST /api/v1/jobs/{id}/cancel` with `{ "reason": "…" }` cancels a job from every
-state but `cancelled`. The job no longer counts in its Paket.
+state but `cancelled`. The job does not count in its package.
 
 `GET /api/v1/jobs/{id}` returns a job with its document as it is stored, the
 version of the catalogue it was checked under, and its history: one entry for
-every change of state, with the time and the cause.
+every change of state and every agreed day, dispute and acknowledgement, with the
+time, the cause and `by`, who did it: `{"kind": "coordinator", "name": …}` (the
+name only behind the operator's
+[sign-in proxy](@/docs/api.md#a-named-coordinator)), `{"kind": "system"}`,
+`{"kind": "firm", "firm": …}` or `{"kind": "pass"}` for the service's clock.
 
 ## From Rust
 

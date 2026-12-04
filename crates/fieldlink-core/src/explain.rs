@@ -16,7 +16,7 @@ use crate::limits::{
     Limit, MAX_ANSWER_WORKING_DAYS, MAX_ASSETS, MAX_CELL_CHARS, MAX_DOCUMENTS, MAX_PERSON_ID_CHARS,
     MAX_REFERENCE_CHARS, MAX_REGISTER_CHARS, MAX_SHEET_COLUMNS, MAX_SHEET_ROWS, PAGE_MAX,
 };
-use crate::paket::{DeclineReason, PaketState};
+use crate::package::{DeclineReason, PackageState};
 use crate::subscription::{AddressFault, DeliveryError, PauseReason};
 use crate::visit::{KeepReason, Outcome, OutcomeReason, Party};
 
@@ -515,7 +515,7 @@ pub fn covered(firm: &str, postcode: &str, lot: &str) -> String {
     )
 }
 
-/// The label of a reason a firm gives for not taking a Paket.
+/// The label of a reason a firm gives for not taking a package.
 pub const fn decline_reason(reason: DeclineReason) -> &'static str {
     match reason {
         DeclineReason::NoCapacity => "Keine Kapazität",
@@ -525,7 +525,7 @@ pub const fn decline_reason(reason: DeclineReason) -> &'static str {
     }
 }
 
-/// That a firm cannot take a Paket, with its reason.
+/// That a firm cannot take a package, with its reason.
 pub fn declined(reason: DeclineReason) -> String {
     format!("Die Firma schafft es nicht: {}.", decline_reason(reason))
 }
@@ -540,7 +540,7 @@ pub const fn mail_not_sent() -> &'static str {
     "E-Mail nicht zustellbar"
 }
 
-/// That the offer e-mail of a Paket could not be delivered.
+/// That the offer e-mail of a package could not be delivered.
 pub fn mail_not_delivered() -> String {
     "Die E-Mail an die Firma konnte nicht zugestellt werden.".to_owned()
 }
@@ -569,13 +569,13 @@ pub const fn job_state(state: JobState) -> &'static str {
     }
 }
 
-/// The label of a Paket's state.
-pub const fn paket_state(state: PaketState) -> &'static str {
+/// The label of a package's state.
+pub const fn package_state(state: PackageState) -> &'static str {
     match state {
-        PaketState::Proposed => "Vorgeschlagen",
-        PaketState::Offered => "Abgerufen",
-        PaketState::Taken => "Angenommen",
-        PaketState::Unplaced => "Offen",
+        PackageState::Proposed => "Vorgeschlagen",
+        PackageState::Offered => "Abgerufen",
+        PackageState::Taken => "Angenommen",
+        PackageState::Unplaced => "Offen",
     }
 }
 
@@ -599,6 +599,8 @@ pub const fn history_cause(cause: HistoryCause) -> &'static str {
         HistoryCause::Settled => "Abgerechnet",
         HistoryCause::LineObjected => "Widerspruch der Firma zur Abrechnung",
         HistoryCause::Agreed => "Termin mit dem Kunden vereinbart",
+        HistoryCause::Disputed => "Widerspruch zum erfolglosen Besuch erfasst",
+        HistoryCause::Resolved => "Widerspruch geklärt",
         HistoryCause::Erased => "Daten des Haushalts auf Verlangen des Auftraggebers gelöscht",
     }
 }
@@ -772,7 +774,7 @@ pub fn inbox_firm_link_not_sent() -> String {
     "Die E-Mail mit dem Arbeitsbereich-Link konnte nicht gesendet werden.".to_owned()
 }
 
-// ── The firm's workspace and Einsatz ─────────────────────────────────────────
+// ── The firm's workspace and the field app ─────────────────────────────────────────
 
 /// `wrong-state`: a workspace link is asked for a firm that has no placed job.
 pub fn firm_without_jobs() -> String {
@@ -823,9 +825,12 @@ pub fn assignment_agreed_elsewhere(agreed: Date) -> String {
     )
 }
 
-/// `window`: the agreed window is not two times `HH:MM` with the end after the start.
+/// `window`: the agreement is neither two times `HH:MM` with the end after the start,
+/// nor a half day alone, nor nothing.
 pub fn agreed_window() -> String {
-    "Bitte beide Uhrzeiten als SS:MM angeben, „bis“ nach „von“, oder keine.".to_owned()
+    "Bitte beide Uhrzeiten als SS:MM angeben, „bis“ nach „von“, oder einen halben Tag, \
+     oder nichts davon."
+        .to_owned()
 }
 
 /// `in-the-past`.
@@ -1207,31 +1212,6 @@ pub fn already_cancelled() -> String {
     "Der Auftrag ist schon storniert.".to_owned()
 }
 
-/// `invalid-input`: an erasure that is no `erasure@1` event.
-pub fn erasure_not_profile() -> String {
-    "Bitte ein CloudEvent 1.0 mit `id`, `source`, `type` und `dataschema` \
-     urn:open-utility-stack:erasure:1 senden."
-        .to_owned()
-}
-
-/// `invalid-input`: `data` the profile refuses at `pointer`.
-pub fn erasure_data(pointer: &str) -> String {
-    let at = if pointer.is_empty() { "/" } else { pointer };
-    format!("`data{at}` passt nicht zum Profil erasure@1.")
-}
-
-/// `limit`: more references than one erasure may name.
-pub fn erasure_references(count: usize, most: usize) -> String {
-    format!("Eine Löschung nennt höchstens {most} Verweise, diese nennt {count}.")
-}
-
-/// `conflict`: the same `source` and `id` with another body or from another caller.
-pub fn erasure_conflict() -> String {
-    "Eine Löschung mit dieser `source` und `id` kam schon, mit anderem Inhalt oder von \
-     einem anderen Absender. Bitte eine neue `id` verwenden."
-        .to_owned()
-}
-
 /// `erased`: the household's data of the job is gone.
 pub fn erased(day: &str) -> String {
     format!("Die Daten des Haushalts wurden am {day} auf Verlangen des Auftraggebers gelöscht.")
@@ -1242,20 +1222,20 @@ pub fn cancel_reason() -> String {
     "Der Grund der Stornierung hat 1 bis 500 Zeichen und keine Steuerzeichen.".to_owned()
 }
 
-/// `wrong-state`: a Paket can be called off only while proposed or unplaced.
-pub fn paket_not_callable(state_label: &str) -> String {
+/// `wrong-state`: a package can be called off only while proposed or unplaced.
+pub fn package_not_callable(state_label: &str) -> String {
     format!(
         "Das Paket ist im Zustand „{state_label}“. Abrufen geht nur, solange es vorgeschlagen \
          oder offen ist."
     )
 }
 
-/// `wrong-state`: a Paket whose jobs were all cancelled.
-pub fn paket_empty() -> String {
+/// `wrong-state`: a package whose jobs were all cancelled.
+pub fn package_empty() -> String {
     "Das Paket hat keine Aufträge mehr; alle wurden storniert.".to_owned()
 }
 
-/// `conflict`: the data directory no longer has the firm of a Paket.
+/// `conflict`: the data directory no longer has the firm of a package.
 pub fn firm_gone(firm: &str) -> String {
     format!("Für die Firma „{firm}“ gibt es im Datenverzeichnis keinen Rahmenvertrag mehr.")
 }
@@ -1333,8 +1313,8 @@ pub fn clock_is_real() -> String {
     "Die Uhr ist nicht simuliert und lässt sich nicht stellen.".to_owned()
 }
 
-/// The title of a Paket: count, job type and firm.
-pub fn paket_title(count: usize, job_type: &str, firm: &str) -> String {
+/// The title of a package: count, job type and firm.
+pub fn package_title(count: usize, job_type: &str, firm: &str) -> String {
     format!("{} {job_type} · {firm}", thousands(count))
 }
 
@@ -1600,7 +1580,7 @@ pub fn line_not_paid(cause: &crate::owed::Cause, before_first_submission: bool) 
     }
 }
 
-// ── The Akte ─────────────────────────────────────────────────────────────────
+// ── The record ─────────────────────────────────────────────────────────────────
 
 /// „Durfte er?" yes: one clause per visit, the last first.
 pub fn allowed_yes(visits: &[(String, String, Date)], job_type: &str) -> String {
@@ -1859,13 +1839,13 @@ pub fn file_name_content(path: &str) -> String {
     format!("Der Name von {} passt nicht zu seinem Inhalt.", shown(path))
 }
 
-/// `unreadable`, for `akte.json`.
-pub fn akte_unreadable() -> String {
+/// `unreadable`, for `record.json`.
+pub fn record_unreadable() -> String {
     "Die Akte ist nicht lesbar.".to_owned()
 }
 
 /// `refers-missing`.
-pub fn akte_refers_missing(digest: &str) -> String {
+pub fn record_refers_missing(digest: &str) -> String {
     format!("Die Akte nennt {}, das in der Datei fehlt.", shown(digest))
 }
 
@@ -1908,7 +1888,7 @@ pub fn verdict_development() -> String {
     "Gültig, aber mit dem Entwicklungsschlüssel signiert: nur zum Ausprobieren.".to_owned()
 }
 
-// ── What the service says of acceptance, statements and the Akte ─────────────
+// ── What the service says of acceptance, statements and the record ─────────────
 
 /// `wrong-state`: the job is accepted, or its acceptance date has ended.
 pub fn accepted_since(on: Date) -> String {
@@ -2125,8 +2105,8 @@ pub fn answer_invalid() -> String {
     "Die Antwort hat 1 bis 500 Zeichen.".to_owned()
 }
 
-/// `not-found`: a job without a submission or a failed visit has no Akte.
-pub fn no_akte_yet() -> String {
+/// `not-found`: a job without a submission or a failed visit has no record.
+pub fn no_record_yet() -> String {
     "Für diesen Auftrag gibt es noch keine Akte.".to_owned()
 }
 
@@ -2349,7 +2329,7 @@ impl Refusal {
         Self::new(RefusalCode::UnsupportedFile, "Das ist kein JPEG-Foto.")
     }
 
-    /// `unsupported-file`: a progressive JPEG, which Einsatz never sends.
+    /// `unsupported-file`: a progressive JPEG, which the field app never sends.
     pub fn progressive_jpeg() -> Self {
         Self::new(
             RefusalCode::UnsupportedFile,
@@ -2514,9 +2494,9 @@ mod tests {
                 decline_reason(reason).to_owned(),
             ));
         }
-        out.push((crate::paket::NO_ANSWER.to_owned(), no_answer(day())));
+        out.push((crate::package::NO_ANSWER.to_owned(), no_answer(day())));
         out.push((
-            crate::paket::MAIL_NOT_SENT.to_owned(),
+            crate::package::MAIL_NOT_SENT.to_owned(),
             mail_not_sent().to_owned(),
         ));
         for item in ["done", "wasted-trip", "extra"] {
@@ -2525,8 +2505,8 @@ mod tests {
         for state in JobState::ALL {
             out.push((state.as_str().to_owned(), job_state(state).to_owned()));
         }
-        for state in PaketState::ALL {
-            out.push((state.as_str().to_owned(), paket_state(state).to_owned()));
+        for state in PackageState::ALL {
+            out.push((state.as_str().to_owned(), package_state(state).to_owned()));
         }
         for cause in HistoryCause::ALL {
             out.push((cause.as_str().to_owned(), history_cause(cause).to_owned()));
@@ -2566,8 +2546,8 @@ mod tests {
             inbox_firm_link_title("Elektro Meier GmbH"),
         ));
         out.push((
-            "paket".to_owned(),
-            paket_title(36, "Zählerwechsel Strom", "Elektro Meier GmbH"),
+            "package".to_owned(),
+            package_title(36, "Zählerwechsel Strom", "Elektro Meier GmbH"),
         ));
         for count in [1, 5_400] {
             out.push(("uncovered".to_owned(), uncovered_title(count)));
@@ -2607,7 +2587,7 @@ mod tests {
         out
     }
 
-    /// The sentences of acceptance, money, the Akte and the bundle.
+    /// The sentences of acceptance, money, the record and the bundle.
     #[allow(clippy::too_many_lines, reason = "one sentence per line")]
     fn money_sentences() -> Vec<String> {
         use crate::money::Cents;
@@ -2677,17 +2657,17 @@ mod tests {
             check_skipped("signature"),
             entry_compressed("a.txt"),
             entry_bad_name("../x"),
-            entry_duplicate("akte.json"),
-            entry_crc("akte.json"),
+            entry_duplicate("record.json"),
+            entry_crc("record.json"),
             signature_invalid(),
             file_not_listed("x.txt"),
-            file_missing("akte.html"),
+            file_missing("record.html"),
             file_not_allowed("extra.txt"),
-            file_size("akte.html"),
-            file_digest("akte.html"),
+            file_size("record.html"),
+            file_digest("record.html"),
             file_name_content("photos/sha256-ab.jpg"),
-            akte_unreadable(),
-            akte_refers_missing("sha256:ab"),
+            record_unreadable(),
+            record_refers_missing("sha256:ab"),
             verdict_invalid("Die Signatur fehlt."),
             verdict_trusted("3f2a 9c11"),
             verdict_unknown_key("3f2a 9c11"),
@@ -2735,7 +2715,7 @@ mod tests {
             line_objection_limit(),
             answered_already(),
             answer_invalid(),
-            no_akte_yet(),
+            no_record_yet(),
             exports_busy(),
         ]);
         out
@@ -2755,7 +2735,10 @@ mod tests {
         for reason in DeclineReason::ALL {
             out.push((reason.as_str().to_owned(), declined(reason)));
         }
-        out.push((crate::paket::MAIL_NOT_SENT.to_owned(), mail_not_delivered()));
+        out.push((
+            crate::package::MAIL_NOT_SENT.to_owned(),
+            mail_not_delivered(),
+        ));
         out.push(("uncovered".to_owned(), uncovered("48231")));
         out.push((
             "covered".to_owned(),
@@ -2784,8 +2767,8 @@ mod tests {
             reference_conflict(),
             already_cancelled(),
             cancel_reason(),
-            paket_not_callable("Angenommen"),
-            paket_empty(),
+            package_not_callable("Angenommen"),
+            package_empty(),
             firm_gone("elektro-meier"),
             jobs_no_longer_valid(),
             not_eligible("Elektro Meier GmbH", "31.01.2027"),
@@ -3042,7 +3025,7 @@ mod tests {
         assert_eq!(price_label("done"), "je erledigtem Auftrag");
         assert_eq!(price_label("wasted-trip"), "je Fehlfahrt");
         assert_eq!(price_label("extra"), "je \u{201A}extra\u{2018}");
-        assert_eq!(paket_state(PaketState::Unplaced), "Offen");
+        assert_eq!(package_state(PackageState::Unplaced), "Offen");
         assert_eq!(job_state(JobState::Placed), "Vergeben");
         assert_eq!(job_state(JobState::Submitted), "Eingereicht");
         assert_eq!(job_state(JobState::Failed), "Gescheitert");
@@ -3164,7 +3147,7 @@ mod tests {
         assert_eq!(uncovered_title(1), "1 Auftrag ohne Rahmenvertrag");
         assert_eq!(uncovered_title(3), "3 Aufträge ohne Rahmenvertrag");
         assert_eq!(
-            paket_title(36, "Zählerwechsel Strom", "Elektro Meier GmbH"),
+            package_title(36, "Zählerwechsel Strom", "Elektro Meier GmbH"),
             "36 Zählerwechsel Strom · Elektro Meier GmbH"
         );
         assert_eq!(offer_unknown(), "Diesen Link gibt es nicht (mehr).");

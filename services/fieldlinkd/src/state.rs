@@ -176,7 +176,7 @@ impl AppState {
             .map_or_else(|| id.to_owned(), |job| job.name.clone())
     }
 
-    /// The display name under the catalogue pin of an existing job or Paket.
+    /// The display name under the catalogue pin of an existing job or package.
     pub async fn job_type_name_at(&self, version: &str, id: &str) -> ApiResult<String> {
         let catalog = self.catalog_at(version).await?;
         Id::parse(id)

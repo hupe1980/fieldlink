@@ -79,47 +79,47 @@ for (const scheme of ["light", "dark"] as const) {
     // Einsatz keeps development mode, whose sample scan and photos stand in for a meter;
     // only its line and its helpers are taken out of the picture.
     const pocket = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, colorScheme: scheme, locale: "de-DE", permissions: ["camera"] });
-    const einsatz = await pocket.newPage();
+    const field = await pocket.newPage();
     const snap = async (name: string) => {
-      await settle(einsatz);
-      await einsatz.locator(".dev-line").first().waitFor({ state: "attached" });
-      await einsatz.evaluate(() => {
+      await settle(field);
+      await field.locator(".dev-line").first().waitFor({ state: "attached" });
+      await field.evaluate(() => {
         for (const helper of document.querySelectorAll<HTMLElement>(".dev-line, .e-second")) helper.style.setProperty("display", "none", "important");
         document.documentElement.style.setProperty("--dev-line", "0rem");
       });
-      await einsatz.screenshot({ path: `${OUT}/${name}${suffix}.png` });
-      await einsatz.evaluate(() => {
+      await field.screenshot({ path: `${OUT}/${name}${suffix}.png` });
+      await field.evaluate(() => {
         for (const helper of document.querySelectorAll<HTMLElement>(".e-second")) helper.style.removeProperty("display");
       });
     };
-    await einsatz.goto(`/einsatz#${monteur}`);
-    await einsatz.getByRole("list", { name: /^Aufträge in Hauptstraße 12 · / }).getByRole("link").first().click();
-    await einsatz.getByRole("button", { name: "Besuch beginnen" }).click();
-    await einsatz.getByRole("link", { name: "Weiter" }).click();
-    await einsatz.getByRole("button", { name: "als Etikett" }).click();
-    await expect(einsatz.getByText("Passt zum Auftrag.")).toBeVisible();
-    await einsatz.getByRole("button", { name: "Weiter" }).click();
+    await field.goto(`/einsatz#${monteur}`);
+    await field.getByRole("list", { name: /^Aufträge in Hauptstraße 12 · / }).getByRole("link").first().click();
+    await field.getByRole("button", { name: "Besuch beginnen" }).click();
+    await field.getByRole("link", { name: "Weiter" }).click();
+    await field.getByRole("button", { name: "als Etikett" }).click();
+    await expect(field.getByText("Passt zum Auftrag.")).toBeVisible();
+    await field.getByRole("button", { name: "Weiter" }).click();
     const readings = async (value: string) => {
-      const fields = einsatz.getByLabel(/ in kWh$/);
+      const fields = field.getByLabel(/ in kWh$/);
       await expect(fields.first()).toBeVisible();
       for (const field of await fields.all()) await field.fill(value);
-      await einsatz.getByRole("button", { name: "Weiter" }).click();
+      await field.getByRole("button", { name: "Weiter" }).click();
     };
     await readings("45210,5");
-    await expect(einsatz.getByRole("heading", { level: 1, name: "Foto des alten Zählers" })).toBeVisible();
-    await expect(einsatz.getByRole("meter", { name: "Schärfe" })).toHaveAttribute("aria-valuetext", /von mindestens/, { timeout: 20_000 });
+    await expect(field.getByRole("heading", { level: 1, name: "Foto des alten Zählers" })).toBeVisible();
+    await expect(field.getByRole("meter", { name: "Schärfe" })).toHaveAttribute("aria-valuetext", /von mindestens/, { timeout: 20_000 });
     await snap("einsatz-capture");
-    await samplePhoto(einsatz, "Alter Zähler", /^Scharf/);
-    await einsatz.getByRole("button", { name: "Weiter" }).click();
-    await einsatz.getByLabel("Zählernummer").fill("1ESY1160777001");
-    await einsatz.getByRole("button", { name: "Weiter" }).click();
+    await samplePhoto(field, "Alter Zähler", /^Scharf/);
+    await field.getByRole("button", { name: "Weiter" }).click();
+    await field.getByLabel("Zählernummer").fill("1ESY1160777001");
+    await field.getByRole("button", { name: "Weiter" }).click();
     await readings("0");
-    await samplePhoto(einsatz, "Neuer Zähler", /^Scharf/);
-    await einsatz.getByRole("button", { name: "Weiter" }).click();
-    await einsatz.getByText("unversehrt").click();
-    await einsatz.getByRole("button", { name: "Weiter" }).click();
-    await einsatz.getByRole("button", { name: "Fertig" }).click();
-    await expect(einsatz.getByRole("heading", { level: 1, name: "Erledigt." })).toBeVisible();
+    await samplePhoto(field, "Neuer Zähler", /^Scharf/);
+    await field.getByRole("button", { name: "Weiter" }).click();
+    await field.getByText("unversehrt").click();
+    await field.getByRole("button", { name: "Weiter" }).click();
+    await field.getByRole("button", { name: "Fertig" }).click();
+    await expect(field.getByRole("heading", { level: 1, name: "Erledigt." })).toBeVisible();
     await snap("einsatz-done");
     await pocket.close();
 
@@ -136,6 +136,7 @@ for (const scheme of ["light", "dark"] as const) {
     await sheet.getByRole("button", { name: /Wer\?/ }).click();
     await page.getByRole("option", { name: /^Jonas Keller/ }).click();
     await sheet.getByRole("checkbox", { name: "Mit dem Kunden vereinbart" }).check({ force: true });
+    await sheet.getByRole("radio", { name: "Uhrzeit" }).check({ force: true });
     await sheet.getByLabel("von").fill("08:00");
     await sheet.getByLabel("bis").fill("10:00");
     // Focus leaves the time field, as after a click elsewhere in the sheet.

@@ -97,12 +97,18 @@
           "type": "string",
           "pattern": "^sha256:[0-9a-f]{64}$",
           "description": "`sha256:` and 64 hex digits over the stored document's bytes."
+        },
+        "done_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the accepted visit ended, RFC 3339 in UTC."
         }
       },
       "required": [
         "shape",
         "href",
-        "digest"
+        "digest",
+        "done_at"
       ],
       "additionalProperties": false
     }

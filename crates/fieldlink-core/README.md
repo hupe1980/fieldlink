@@ -2,7 +2,7 @@
 
 The core of fieldlink: a catalogue of job types its author can test, two
 decisions about a contracted job that always say why, and the rules a job, a
-framework, a Paket, a visit and its result keep.
+framework, a package, a visit and its result keep.
 
 - `compile` turns the TOML files of a catalogue into a validated `Catalog` with a
   content version, or into every error with its file, line and column.
@@ -15,7 +15,7 @@ framework, a Paket, a visit and its result keep.
 - `party::compile` reads a data directory: the Auftraggeber, the firms with their
   Nachweise, and the frameworks with lots and prices. `framework::assign` finds
   the firm whose framework covers a job.
-- `paket::summarise` sums up the jobs of a Paket without anything that identifies
+- `package::summarise` sums up the jobs of a package without anything that identifies
   a customer.
 - `visit::check_end` decides whether a visit may end with an outcome and who is
   responsible; `visit::after_failure` whether the job goes on.
@@ -33,8 +33,8 @@ framework, a Paket, a visit and its result keep.
   `settle::settle` prices them by the framework in force into a firm's weekly
   statement in cents, with its canonical document and CSV; `settle::expect`
   tells the firm early what a job will bring.
-- `akte::build` answers „Darf er?“, „Ist es fertig?“ and „Was ist geschuldet?“
-  for one job from its stored facts; `bundle::write` packs the Akte into a
+- `record::build` answers „Darf er?“, „Ist es fertig?“ and „Was ist geschuldet?“
+  for one job from its stored facts; `bundle::write` packs the record into a
   signed ZIP and `bundle::verify` checks one: archive, digests, signature and
   key, with a verdict in German.
 

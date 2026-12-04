@@ -11,9 +11,9 @@ const STREET = { postcode: "48143", street: "Hauptstraße" };
 
 /** A taken Paket: the firm has its workspace link. */
 export function seedTaken() {
-  const { key, paketId } = db.seedOffer();
+  const { key, packageId } = db.seedOffer();
   db.take(key);
-  return { offerKey: key, paketId, firmKey: db.world.db.firmLink?.key ?? "" };
+  return { offerKey: key, packageId, firmKey: db.world.db.firmLink?.key ?? "" };
 }
 
 /** Jonas Keller has a link and the eight jobs of Hauptstraße for today. */
@@ -90,10 +90,10 @@ export function playHooks(): money.PlayHooks {
       db.commit(db.upload("liste.csv").id);
     },
     take: () => {
-      const paket = db.pakete().find((candidate) => candidate.state === "proposed" || candidate.state === "offered" || candidate.state === "unplaced");
-      if (!paket) return;
-      if (paket.state !== "offered") db.callOff(paket.id, location.origin);
-      const key = Object.keys(db.world.db.offers).find((candidate) => db.world.db.offers[candidate] === paket.id);
+      const pkg = db.packages().find((candidate) => candidate.state === "proposed" || candidate.state === "offered" || candidate.state === "unplaced");
+      if (!pkg) return;
+      if (pkg.state !== "offered") db.callOff(pkg.id, location.origin);
+      const key = Object.keys(db.world.db.offers).find((candidate) => db.world.db.offers[candidate] === pkg.id);
       if (key) db.take(key);
     },
     submit: () => {

@@ -122,7 +122,7 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
           {read && (read.notice || read.visits.some((visit) => visit.state === "failed")) ? (
             <p className="m-0">
               <Link to="/f/akte/$id" params={{ id: job.id }}>
-                {t("firmMoney.akte")}
+                {t("firmMoney.record")}
               </Link>
             </p>
           ) : null}

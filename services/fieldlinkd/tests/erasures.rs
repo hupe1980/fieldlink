@@ -330,3 +330,32 @@ async fn nothing_held_and_what_is_refused() {
     assert_eq!(ctx.count("erasure").await, 2);
     ctx.close().await;
 }
+
+#[tokio::test]
+async fn a_device_names_only_the_jobs_that_arrived_before_the_erasure() {
+    let Some(ctx) = ctx().await else { return };
+    ctx.road().await;
+    let later = ctx.job_of("PM-4713").await;
+    let serial: String = sqlx::query_scalar("SELECT serial FROM job WHERE id = $1")
+        .bind(later)
+        .fetch_one(&ctx.pool)
+        .await
+        .unwrap();
+    // The meter stays in the building: the household erased the day before is not
+    // the one this job was sent for.
+    let mut body = erasure(
+        "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a60",
+        &json!({ "kind": "device", "id": serial, "scheme": "imsys" }),
+        &[],
+    );
+    body["data"]["erased_at"] = json!("2026-11-18T12:00:00Z");
+    let answer = send(&ctx, SYSTEM, body).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
+    assert_eq!(answer.json()["outcome"], "none-held");
+    let name: Option<String> = sqlx::query_scalar("SELECT customer_name FROM job WHERE id = $1")
+        .bind(later)
+        .fetch_one(&ctx.pool)
+        .await
+        .unwrap();
+    assert!(name.is_some());
+}

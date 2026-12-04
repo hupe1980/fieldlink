@@ -12,7 +12,7 @@ import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState } from "../../ui/states";
 import { Status } from "../../ui/Status";
 import { Table, type TableColumn } from "../../ui/Table";
-import { JOB_SHAPE } from "../pakete/paket";
+import { JOB_SHAPE } from "../packages/package";
 import { placeOf } from "./address";
 
 const route = getRouteApi("/desk/auftraege/");
@@ -47,7 +47,7 @@ export function Jobs() {
   const [text, setText] = useSearchText(search.q, (q) => void navigate({ search: (prev) => ({ ...prev, q: q || undefined }), replace: true }));
 
   const items = useMemo(() => jobs.data?.pages.flatMap((page) => page.items) ?? [], [jobs.data]);
-  const filtered = Boolean(search.q || search.state || search.covered === false || search.paket || search.marked);
+  const filtered = Boolean(search.q || search.state || search.covered === false || search.package || search.marked);
 
   const columns = useMemo<TableColumn<Item>[]>(
     () => [
@@ -112,9 +112,9 @@ export function Jobs() {
         >
           {t("money.marked")}
         </ToggleButton>
-        {search.paket ? (
-          <ToggleButton className="chip" isSelected onChange={() => void navigate({ search: (prev) => ({ ...prev, paket: undefined }), replace: true })}>
-            {t("jobs.paketFilter")}
+        {search.package ? (
+          <ToggleButton className="chip" isSelected onChange={() => void navigate({ search: (prev) => ({ ...prev, package: undefined }), replace: true })}>
+            {t("jobs.packageFilter")}
           </ToggleButton>
         ) : null}
       </div>
@@ -138,7 +138,7 @@ export function Jobs() {
           <EmptyState title={t("jobs.empty")}>
             <p>{t("jobs.emptyHint")}</p>
             <Link to="/desk/import" className="btn primary">
-              {t("pakete.toImport")}
+              {t("packages.toImport")}
             </Link>
           </EmptyState>
         )

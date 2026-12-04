@@ -14,6 +14,7 @@ use fieldlink_core::sheet::{
 };
 use fieldlink_core::{Id, explain};
 use fieldlink_service::auth::Coordinator;
+use fieldlink_service::events::Command;
 use fieldlink_service::tx;
 use fieldlink_service::{Fault, Problem, ProblemCode};
 use serde::{Deserialize, Serialize};
@@ -26,7 +27,7 @@ use uuid::Uuid;
 use crate::api::{self, ApiId, ApiJson};
 use crate::jobs::{Candidate, arrive, clipped};
 use crate::state::{ApiResult, AppState};
-use crate::{pakete, spreadsheet};
+use crate::{packages, spreadsheet};
 
 /// The mapping value of a column the user chose not to use.
 const IGNORE: &str = "ignore";
@@ -228,8 +229,8 @@ impl Arrival {
             |_| Vec::new(),
             |mapping| mapping.missing_required(&state.catalog, &self.defaults()),
         );
-        let pakete = if self.committed {
-            Some(pakete::select(conn, state, Some(self.id), None).await?)
+        let packages = if self.committed {
+            Some(packages::select(conn, state, Some(self.id), None).await?)
         } else {
             None
         };
@@ -261,7 +262,7 @@ impl Arrival {
                 .as_ref()
                 .filter(|_| self.committed)
                 .map(|kept| kept.summary.clone()),
-            packages: pakete,
+            packages,
         })
     }
 }
@@ -386,7 +387,7 @@ pub async fn upload(
     Ok(Json(arrival.view(&state, &mut conn).await?))
 }
 
-/// Reads an arrival: its columns and mapping, and once committed its counts and Pakete.
+/// Reads an arrival: its columns and mapping, and once committed its counts and packages.
 #[utoipa::path(
     get, path = "/api/v1/arrivals/{id}", operation_id = "arrival_read", tag = "arrivals",
     params(("id" = Uuid, Path, description = "The arrival.")),
@@ -492,6 +493,7 @@ pub async fn map(
 pub async fn check(
     State(state): State<AppState>,
     _: Coordinator,
+    by: Command,
     ApiId(id): ApiId,
 ) -> ApiResult<Json<api::ArrivalResult>> {
     let mut conn = state.pool.acquire().await?;
@@ -504,6 +506,7 @@ pub async fn check(
         None,
         arrival.candidates(&state, &mapping),
         MAX_RESULT_ROWS,
+        &by,
     )
     .await?;
     result.arrival_id = Some(id);
@@ -526,6 +529,7 @@ pub async fn check(
 pub async fn commit(
     State(state): State<AppState>,
     _: Coordinator,
+    by: Command,
     ApiId(id): ApiId,
 ) -> ApiResult<Json<api::ArrivalResult>> {
     let mut tx = tx::begin(&state.pool).await?;
@@ -540,12 +544,19 @@ pub async fn commit(
             rows: Vec::new(),
             truncated: None,
             uncovered: kept.uncovered,
-            packages: Some(pakete::select(&mut tx, &state, Some(id), None).await?),
+            packages: Some(packages::select(&mut tx, &state, Some(id), None).await?),
         }));
     }
     let mapping = arrival.usable_mapping(&state)?;
     let candidates = arrival.candidates(&state, &mapping);
-    let result = arrive(&state, Some((&mut tx, id)), candidates, MAX_RESULT_ROWS).await?;
+    let result = arrive(
+        &state,
+        Some((&mut tx, id)),
+        candidates,
+        MAX_RESULT_ROWS,
+        &by,
+    )
+    .await?;
     sqlx::query("UPDATE arrival SET state = 'committed', rows = NULL, summary = $2 WHERE id = $1")
         .bind(id)
         .bind(kept(&result))
@@ -633,6 +644,7 @@ fn error_file(arrival: &Arrival, result: &api::ArrivalResult) -> ApiResult<Vec<u
 pub async fn errors(
     State(state): State<AppState>,
     _: Coordinator,
+    by: Command,
     ApiId(id): ApiId,
 ) -> ApiResult<Response> {
     let mut conn = state.pool.acquire().await?;
@@ -645,6 +657,7 @@ pub async fn errors(
         None,
         arrival.candidates(&state, &mapping),
         usize::MAX,
+        &by,
     )
     .await?;
     let mut response = error_file(&arrival, &result)?.into_response();

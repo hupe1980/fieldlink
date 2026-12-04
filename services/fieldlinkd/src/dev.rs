@@ -90,7 +90,7 @@ pub(crate) async fn firm_key(state: &AppState, firm: &str) -> ApiResult<String> 
     Ok(key)
 }
 
-/// A fresh Einsatz key of development mode for a person of a firm's entry.
+/// A fresh the field app key of development mode for a person of a firm's entry.
 pub(crate) async fn monteur_key(state: &AppState, firm: &str, person: &str) -> ApiResult<String> {
     let entry = state.firm(firm).ok_or_else(Problem::not_found)?;
     let person = entry.person(person).ok_or_else(Problem::not_found)?;
@@ -281,7 +281,7 @@ pub async fn clock_advance(
     Ok(clock(&state))
 }
 
-/// Empties jobs, Pakete, arrivals, remembered mappings, events and mail, visits with
+/// Empties jobs, packages, arrivals, remembered mappings, events and mail, visits with
 /// their photos, results and flags, assignments, Monteure, links, subscriptions,
 /// deliveries and the test receiver, and puts a simulated clock back to its
 /// configured start.
@@ -297,10 +297,11 @@ pub async fn reset(State(state): State<AppState>, _: NotCrossSite) -> ApiResult<
     // whom development mode keeps at hand for this, can empty them.
     let owner = state.owner.as_ref().ok_or_else(Problem::not_found)?;
     sqlx::query(
-        "TRUNCATE job_history, event, offer_link, mail, idempotency_key, job, paket, arrival,
+        "TRUNCATE job_history, event, offer_link, mail, idempotency_key, job, package, arrival,
          mapping, delivery_attempt, delivery, subscription, job_flag, result, photo, visit,
          assignment, monteur_link, monteur, firm_link, notice, acceptance, objection,
-         statement, statement_line, statement_payment, line_objection, objection_answer
+         statement, statement_line, statement_payment, line_objection, objection_answer,
+         visit_dispute
          RESTART IDENTITY",
     )
     .execute(owner)

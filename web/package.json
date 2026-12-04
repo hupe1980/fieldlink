@@ -1,7 +1,7 @@
 {
   "name": "fieldlink-web",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "The fieldlink screens: the coordinator's Desk, the firm's workspace and offer page, Einsatz for the Monteur and the development pages, over the documented HTTP interface.",
   "scripts": {

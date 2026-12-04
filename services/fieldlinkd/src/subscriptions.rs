@@ -11,7 +11,7 @@ use fieldlink_core::limits::{
 use fieldlink_core::subscription::PauseReason;
 use fieldlink_core::{AddressFault, DeliveryError, explain};
 use fieldlink_service::auth::Coordinator;
-use fieldlink_service::events::{self, StoredEvent, catalog};
+use fieldlink_service::events::{self, Command, StoredEvent, catalog};
 use fieldlink_service::{Fault, Problem, ProblemCode, outbound, tx, webhooks};
 use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row as _};
@@ -512,6 +512,7 @@ pub async fn subscription_secret(
 pub async fn subscription_ping(
     State(state): State<AppState>,
     _: Coordinator,
+    by: Command,
     ApiId(id): ApiId,
     ApiJson(_request): ApiJson<api::Empty>,
 ) -> ApiResult<Json<api::PingResult>> {
@@ -526,17 +527,18 @@ pub async fn subscription_ping(
         seq: 0,
         source: state.source(),
         kind: catalog::TEST_PING.to_owned(),
-        subject: String::new(),
+        // The subscription is the aggregate a ping is about.
+        subject: id.to_string(),
         time: now,
         job_id: None,
         job_seq: None,
         data: serde_json::json!({}),
+        correlation: by.correlation,
+        causation: None,
+        authtype: by.actor.authtype().to_owned(),
+        authid: by.actor.authid(),
     };
-    let mut envelope = event.envelope();
-    if let Some(members) = envelope.as_object_mut() {
-        members.remove("subject");
-    }
-    let body = envelope.to_string();
+    let body = event.envelope().to_string();
     drop(conn);
     // Sent first and written down finished: a row that waited would wait for good.
     let tried = delivery::send(&state, &to, event.id, &body).await;

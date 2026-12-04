@@ -252,7 +252,7 @@
   .timeline li:last-child { padding-bottom: 0; }
   .timeline li:last-child::after { display: none; }
   .timeline li:last-child::before { background: var(--accent); border-color: var(--accent); }
-  .timeline time { display: block; color: var(--ink-faint); font-size: var(--text-xs); }
+  .timeline .when { display: block; color: var(--ink-faint); font-size: var(--text-xs); }
   .timeline .note { display: block; color: var(--ink-soft); font-size: var(--text-s); overflow-wrap: anywhere; }
 
   /* ── Import result ───────────────────────────────────────────────────── */
@@ -266,9 +266,9 @@
   .samples { color: var(--ink-soft); }
   .samples span + span::before { content: " · "; color: var(--ink-faint); }
   .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-top: var(--space-5); }
-  .paket-card { display: grid; gap: var(--space-3); padding: var(--space-5); }
-  .paket-card h3 { margin: 0; }
-  .paket-card p { margin: 0; }
+  .package-card { display: grid; gap: var(--space-3); padding: var(--space-5); }
+  .package-card h3 { margin: 0; }
+  .package-card p { margin: 0; }
   .cards { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
 
   /* ── Sheet: a dialog that rises from the bottom on a phone ───────────── */
