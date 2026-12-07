@@ -4,3 +4,4 @@ bundesland   = "NW"
 sender_name  = "Stadtwerke Musterstadt, Messwesen"
 sender_email = "messwesen@stadtwerke-musterstadt.example"
 anrede       = "sie"                       # sie | du, for customer text
+phone        = "0800 1234 560"             # shown on the household's appointment page

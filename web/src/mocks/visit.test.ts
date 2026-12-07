@@ -75,14 +75,14 @@ describe("a visit", () => {
   it("measures a photo by its name and allows keeping from the third different picture", () => {
     const { person, visit: started } = seedStarted();
     expect(visit.upload(person, started.id, "old-photo", picture("alt-zaehler.jpg"))).toMatchObject({ sharp: true, sharpness: 412, upload: 1, may_keep: false });
-    // The same file sent again is no retake.
+    // The same file sent again is the photo already held, and no retake.
     const blurred = [0, 0, 1, 1, 2].map((retake) => visit.upload(person, started.id, "new-photo", picture("neu-zaehler-unscharf.jpg", retake)));
     expect(blurred.map((photo) => [photo.sharp, photo.sharpness, photo.upload, photo.may_keep])).toEqual([
       [false, 31, 1, false],
+      [false, 31, 1, false],
       [false, 31, 2, false],
-      [false, 31, 3, false],
-      [false, 31, 4, false],
-      [false, 31, 5, true],
+      [false, 31, 2, false],
+      [false, 31, 3, true],
     ]);
     expect(visit.upload(person, started.id, "new-photo", picture("neu-zaehler-dunkel.jpg"))).toMatchObject({ sharp: true, brightness: 22 });
     expect(refusal(() => visit.upload(person, started.id, "new-photo", new TextEncoder().encode("<html>"))).detail).toBe("Das ist kein JPEG-Foto.");
@@ -184,9 +184,12 @@ describe("a visit", () => {
     expect(refusal(() => visit.startVisit(person, job.id))).toMatchObject({ status: 422, code: "invalid-input", detail: "Dieser Auftrag darf erst ab dem 01.12.2026 ausgeführt werden.", faults: [{ field: "/day", code: "before-not-before" }] });
     db.cancel(job.id, "doppelt angelegt");
     expect(db.job(job.id).history.at(-1)).toMatchObject({ cause: "cancelled", label: "Storniert", reason: "doppelt angelegt" });
-    const cancelled = db.events(0, 500).items.find((event) => event.type === "de.fieldlink.job.cancelled");
-    expect(cancelled?.dataschema).toBe("urn:open-utility-stack:appointment:1");
-    expect(cancelled?.data).toMatchObject({ status: "cancelled", client_reference: job.reference, reason: "Vom Auftraggeber storniert", extensions: { "de.fieldlink": { job_id: job.id } } });
+    const items = db.events(0, 500).items;
+    const cancelled = items.find((event) => event.type === "de.fieldlink.job.cancelled");
+    expect(cancelled?.dataschema).toBe("https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.cancelled.json");
+    expect(cancelled?.data).toMatchObject({ job_id: job.id, client_reference: job.reference, reason: "Vom Auftraggeber storniert", cancelled_by: "client", appointment_called_off: false });
+    // No day was agreed: no appointment is called off.
+    expect(items.some((event) => event.type === "de.fieldlink.visit.cancelled")).toBe(false);
   });
 
   it("is hidden from the coordinator's reads while it is open: no person, no assignment", () => {
@@ -209,11 +212,11 @@ function seedFailedVisitOn() {
 
 describe("subscriptions", () => {
   it("refuse an address that is not https, carries credentials or is not public", () => {
-    const fault = (url: string) => refusal(() => hooks.create({ name: "x", url, patterns: ["de.fieldlink.*"] })).faults?.[0];
+    const fault = (url: string) => refusal(() => hooks.create({ name: "x", url, filters: [{ prefix: { type: "de.fieldlink." } }] })).faults?.[0];
     expect(fault("http://example.org/hook")).toMatchObject({ field: "/url", code: "not-https", sentence: "Die Adresse muss mit https beginnen." });
     expect(fault("https://user:pw@example.org/hook")).toMatchObject({ code: "credentials" });
     for (const host of ["127.0.0.1", "10.0.0.5", "169.254.169.254", "[::1]", "192.168.1.10", "intranet"]) expect(fault(`https://${host}/x`), host).toMatchObject({ code: "not-public" });
-    expect(refusal(() => hooks.create({ name: "x", url: "https://example.org/hook", patterns: [] })).faults).toMatchObject([{ field: "/patterns", sentence: "Bitte mindestens ein Ereignis wählen." }]);
+    expect(refusal(() => hooks.create({ name: "x", url: "https://example.org/hook", filters: [] })).faults).toMatchObject([{ field: "/filters", code: "missing" }]);
     expect(hooks.list().items).toEqual([]);
   });
 

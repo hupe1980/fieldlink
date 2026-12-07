@@ -4,8 +4,9 @@
 
 mod common;
 
+use common::catalog;
+
 use common::ctx;
-use fieldlink_service::events::catalog;
 use serde_json::{Value, json};
 
 const ASSIGN: &str = "/api/v1/firm/assignments";

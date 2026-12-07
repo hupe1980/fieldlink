@@ -285,11 +285,14 @@ fn the_library_s_result_schemas_are_the_published_ones() {
 /// The two types the receiver check reads are the service's.
 #[test]
 fn the_receiver_check_reads_the_service_s_types() {
-    use fieldlink_service::events::catalog;
+    use fieldlinkd::kinds as catalog;
     let types =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/posting/types.rs"))
             .unwrap();
-    for kind in [catalog::JOB_SUBMITTED, catalog::JOB_FAILED] {
+    for kind in [
+        catalog::JOB_SUBMITTED.as_str(),
+        catalog::JOB_FAILED.as_str(),
+    ] {
         assert!(types.contains(&format!("\"{kind}\"")), "{kind}");
     }
 }

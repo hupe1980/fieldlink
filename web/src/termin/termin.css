@@ -1,0 +1,41 @@
+/* The household's page: one calm column, the day first and large, read on a phone
+   held at arm's length by someone who did not expect to read anything today. */
+@layer theme, base, components, utilities;
+@layer components {
+  .termin { width: min(100%, var(--column)); margin-inline: auto; min-height: 100dvh; }
+  .termin-body { padding: var(--space-5) var(--gutter) var(--space-7); display: flex; flex-direction: column; gap: var(--space-3); }
+  .termin-body > p { margin: 0; }
+  .termin .from-name { font-size: var(--text-s); font-weight: 600; color: var(--ink-soft); margin: 0 0 var(--space-3); display: flex; align-items: center; gap: var(--space-2); }
+  .termin .kicker { font-size: var(--text-l); color: var(--ink-soft); }
+  .termin h1 { margin: 0; font-size: 2rem; line-height: 1.15; font-weight: 720; letter-spacing: -0.025em; text-wrap: balance; }
+  .termin h1:focus { outline: none; }
+  .termin .slot { font-size: 1.5rem; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .termin .period { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .termin .calendar { margin-top: var(--space-2); }
+  .termin .gone { text-align: center; padding-block: var(--space-8, 4rem); }
+  .termin h2 { margin: 0 0 var(--space-2); font-size: var(--text-l); font-weight: 680; }
+  .termin .wish, .termin .contact { margin-top: var(--space-5); padding-top: var(--space-5); border-top: var(--hairline) solid var(--line); display: flex; flex-direction: column; gap: var(--space-3); }
+  .termin .wish form { display: flex; flex-direction: column; gap: var(--space-4); }
+  .termin .wish p, .termin .contact p { margin: 0; }
+  .termin .wish-made { padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--accent-soft); }
+  .termin .wish-made:focus-visible { outline: var(--ring) solid var(--accent); outline-offset: var(--ring-offset); }
+  .termin .hint { color: var(--ink-soft); font-size: var(--text-s); }
+  .termin .days { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .termin .days > legend { padding: 0; font-size: var(--text-s); font-weight: 600; }
+  .termin .days:focus { outline: none; }
+  .termin .day-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--space-2); }
+  .termin .day {
+    display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--target-primary);
+    padding: var(--space-2); border: var(--hairline) solid var(--edge); border-radius: var(--radius); background: var(--bg);
+    cursor: pointer; font-variant-numeric: tabular-nums; font-weight: 600;
+  }
+  .termin .day:hover { border-color: var(--ink); }
+  .termin .day:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+  .termin .day:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+  .termin .day:has(input:focus-visible) { outline: var(--ring) solid var(--accent); outline-offset: var(--ring-offset); }
+  .termin .day input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--accent); }
+  .termin .contact a { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .termin-foot { margin-top: var(--space-7); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2) var(--space-4); color: var(--ink-faint); font-size: var(--text-s); }
+  .termin-foot p { margin: 0; }
+  .termin .link-button { background: none; border: 0; padding: var(--space-1) 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; min-height: var(--target, 2.75rem); }
+}

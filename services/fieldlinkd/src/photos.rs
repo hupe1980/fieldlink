@@ -150,6 +150,7 @@ async fn luminance(bytes: Vec<u8>, frame: jpeg::Frame) -> ApiResult<(Vec<u8>, Ve
     request_body(content = api::Jpeg, content_type = "image/jpeg", description = "The photo: a JPEG of at most 6 MB, no side above 4,096 pixels, the long side at least 256."),
     responses(
         (status = 201, description = "The stored photo with its measure. `sharp` is the service's verdict; `may_keep` says whether a photo that is not sharp may be kept with a reason.", body = api::Photo),
+        (status = 200, description = "The same picture for the same capture again, after a lost answer: the photo already held, stored once.", body = api::Photo),
         (status = "default", description = "A refusal: `unsupported-file` for what is no JPEG by its content or cannot be decoded, `limit` for bytes, pixels or the 41st upload of a visit, `invalid-input` for a picture that is too small or a capture that takes no photo, `wrong-state` for a visit that has ended.", body = api::Problem, content_type = "application/problem+json"),
     ),
     security(("bearer" = []))
@@ -228,6 +229,25 @@ pub async fn field_photo_upload(
         .await?;
     if open != "open" {
         return Err(closed());
+    }
+    // The same picture sent again after a lost answer is the one already held.
+    let held: Option<i16> = sqlx::query_scalar(
+        "SELECT upload FROM photo WHERE visit_id = $1 AND capture = $2 AND digest = $3
+         ORDER BY upload DESC LIMIT 1",
+    )
+    .bind(id)
+    .bind(&capture)
+    .bind(&digest)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(upload) = held {
+        let row = sqlx::query(UPLOADS)
+            .bind(id)
+            .bind(Some(&capture))
+            .bind(Some(upload))
+            .fetch_one(&mut *tx)
+            .await?;
+        return Ok((StatusCode::OK, Json(view(&row)?)));
     }
     let counts = sqlx::query(
         "SELECT COUNT(*) AS uploads,

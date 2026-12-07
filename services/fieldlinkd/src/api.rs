@@ -143,6 +143,8 @@ pub enum ProblemCode {
     InvalidInput,
     /// 413: a stated limit was exceeded.
     Limit,
+    /// 429: too many requests of one kind today; tomorrow takes them again.
+    RateLimited,
     /// 409: the request collides with what is stored.
     Conflict,
     /// 409: the firm or the person may not do the work; `faults` carry the reasons
@@ -162,6 +164,8 @@ pub enum ProblemCode {
     AlreadyStarted,
     /// 422: a subscription's address that is not allowed; `faults` say why at `/url`.
     AddressRefused,
+    /// 410: the household's data of the job was erased.
+    Erased,
     /// 503: the service cannot reach its database.
     Unavailable,
     /// 500: a fault of the service.
@@ -257,6 +261,8 @@ pub enum ByKind {
     System,
     /// A firm: its office, its Monteur or its offer page.
     Firm,
+    /// The household, on its appointment page.
+    Household,
     /// fieldlink itself: a deadline, a seal.
     Pass,
 }
@@ -898,8 +904,9 @@ pub struct HistoryEntry {
     /// What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,
     /// `mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,
     /// `visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,
-    /// `line-objected`, `agreed`. A failed visit, an acknowledgement, an objection to
-    /// a line and an agreed day leave the state as it was.
+    /// `line-objected`, `agreed`, `day-requested`. A failed visit, an acknowledgement,
+    /// an objection to a line, an agreed day and a household's wish leave the state
+    /// as it was.
     pub cause: String,
     /// The German label of the cause.
     pub label: String,
@@ -928,6 +935,12 @@ pub struct Job {
     /// The day the firm agreed with the customer.
     #[schema(required = true)]
     pub agreed: Option<AgreedAppointment>,
+    /// The household's open wish for another day.
+    #[schema(required = true)]
+    pub day_request: Option<DayRequest>,
+    /// When the job's live household link was made, RFC 3339.
+    #[schema(required = true)]
+    pub household_link_at: Option<String>,
     /// When the job arrived, RFC 3339.
     pub created_at: String,
     /// Every change of state, oldest first.
@@ -1370,13 +1383,11 @@ fn event_example() -> Value {
         "specversion": "1.0",
         "id": "01938f2e-7c1a-7b3e-9d43-0d6f1f4f2a10",
         "source": "urn:fieldlink:fieldlinkd:tenant:stadtwerke-musterstadt",
-        "type": fieldlink_service::events::catalog::JOB_PLACED,
+        "type": crate::kinds::JOB_PLACED.as_str(),
         "time": "2026-11-19T07:05:00Z",
         "subject": "PM-4711",
         "datacontenttype": "application/json",
-        "dataschema": fieldlink_service::events::own_schema(
-            fieldlink_service::events::catalog::JOB_PLACED
-        ),
+        "dataschema": crate::kinds::JOB_PLACED.dataschema(),
         "dataclassification": "confidential",
         "dataregulation": "GDPR",
         "datacategory": "standard",
@@ -2029,9 +2040,12 @@ pub struct VisitView {
     pub state: VisitState,
     /// When it began, RFC 3339.
     pub started_at: String,
-    /// When it ended, RFC 3339.
+    /// When the service received its end, RFC 3339.
     #[schema(required = true)]
     pub ended_at: Option<String>,
+    /// When the phone says it finished, RFC 3339; `null` when it said nothing.
+    #[schema(required = true)]
+    pub finished_at: Option<String>,
     /// The firm's id.
     pub firm: String,
     /// The firm's name.
@@ -2086,9 +2100,13 @@ pub struct SubscriptionInput {
     /// The address events are sent to: `https`, at most 2,000 characters, a public
     /// host or one the configuration lists.
     pub url: String,
-    /// 1 to 10 event types or patterns: a stored type, `de.fieldlink.job.*`,
-    /// `de.fieldlink.package.*`, `de.fieldlink.visit.*` or `de.fieldlink.*`.
-    pub patterns: Vec<String>,
+    /// 1 to 10 CloudEvents Subscriptions API filters (`exact`, `prefix`, `suffix`,
+    /// `all`, `any`, `not`, `sql`), at most 4 KiB as JSON; all must hold. They see the
+    /// envelope's attributes, never `data`. Every event:
+    /// `{"prefix": {"type": "de.fieldlink."}}`; every appointment fact:
+    /// `{"exact": {"dataschema": "urn:open-utility-stack:appointment:1"}}`.
+    #[schema(value_type = Vec<std::collections::BTreeMap<String, serde_json::Value>>)]
+    pub filters: Vec<serde_json::Value>,
 }
 
 /// A subscription's state.
@@ -2119,8 +2137,9 @@ pub struct Subscription {
     pub name: String,
     /// The address.
     pub url: String,
-    /// The event types and patterns.
-    pub patterns: Vec<String>,
+    /// The filters, as the service evaluates them (`cesql` is written `sql`).
+    #[schema(value_type = Vec<std::collections::BTreeMap<String, serde_json::Value>>)]
+    pub filters: serde_json::Value,
     /// The state.
     pub state: SubscriptionState,
     /// Why and since when it is paused.
@@ -2372,6 +2391,8 @@ pub struct FirmStreet {
     pub done: u32,
     /// Failed.
     pub failed: u32,
+    /// Placed jobs whose household wishes for another day.
+    pub wishes: u32,
     /// The earliest due day among the jobs that are not done, `YYYY-MM-DD`.
     #[schema(required = true)]
     pub earliest_due: Option<String>,
@@ -2462,6 +2483,12 @@ pub struct FirmJob {
     /// The day agreed with the customer.
     #[schema(required = true)]
     pub agreed: Option<AgreedAppointment>,
+    /// The household's open wish for another day.
+    #[schema(required = true)]
+    pub day_request: Option<DayRequest>,
+    /// The open visit: when it began and when the phone was last in touch.
+    #[schema(required = true)]
+    pub visit: Option<VisitUnderWay>,
     /// The accepted-job line, expected or later; `null` before the submission.
     #[schema(required = true)]
     pub line: Option<MoneyLine>,
@@ -2471,6 +2498,15 @@ pub struct FirmJob {
     /// The approved location label of a site-reference job.
     #[schema(required = true)]
     pub location_label: Option<String>,
+}
+
+/// A visit that has begun and has not reached the service's end yet.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct VisitUnderWay {
+    /// When it began, RFC 3339.
+    pub started_at: String,
+    /// The phone's latest contact for it, RFC 3339: the start or the latest photo received.
+    pub last_contact: String,
 }
 
 /// A page of a firm's jobs.
@@ -2692,6 +2728,104 @@ pub struct AgreedAppointment {
     pub half_day: Option<HalfDay>,
 }
 
+/// A household's open wish for another day: a wish, never a booking.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DayRequest {
+    /// One to three days, `YYYY-MM-DD`, in order.
+    pub days: Vec<String>,
+    /// The half of the day, if the household named one.
+    #[schema(required = true)]
+    pub half_day: Option<HalfDay>,
+    /// When, RFC 3339.
+    pub created_at: String,
+}
+
+/// A household link, shown once.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct HouseholdLink {
+    /// The page's address with its key. Only its digest is kept.
+    pub url: String,
+    /// When, RFC 3339.
+    pub created_at: String,
+}
+
+/// How a job stands, as its household is told.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HouseholdState {
+    /// Not yet done.
+    Open,
+    /// The work is done.
+    Done,
+    /// The Auftraggeber called the work off.
+    Cancelled,
+    /// The work could not be done.
+    Failed,
+}
+
+/// Whom a household asks.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct HouseholdContact {
+    /// The Auftraggeber's name.
+    pub name: String,
+    /// Its phone number.
+    #[schema(required = true)]
+    pub phone: Option<String>,
+    /// The address its messages come from.
+    pub email: String,
+}
+
+/// The days a job's work falls in.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct HouseholdPeriod {
+    /// The first day, `YYYY-MM-DD`, where the job names one.
+    #[schema(required = true)]
+    pub first: Option<String>,
+    /// The last day.
+    pub last: String,
+}
+
+/// One job as its household's page shows it: no name, no address, no serial, no
+/// reference.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct Household {
+    /// How the household is addressed: `sie` or `du`.
+    pub anrede: String,
+    /// Whom to ask.
+    pub auftraggeber: HouseholdContact,
+    /// The work, in German.
+    pub job_type_name: String,
+    /// The firm that does it, once placed.
+    #[schema(required = true)]
+    pub firm_name: Option<String>,
+    /// How the job stands.
+    pub state: HouseholdState,
+    /// The day the firm agreed, with exactly its precision.
+    #[schema(required = true)]
+    pub agreed: Option<AgreedAppointment>,
+    /// The days the work falls in.
+    pub period: HouseholdPeriod,
+    /// The open wish for another day.
+    #[schema(required = true)]
+    pub request: Option<DayRequest>,
+    /// The days a request may name: working days after today within the period, at
+    /// most 20.
+    pub choosable: Vec<String>,
+    /// Whether a request is taken now.
+    pub requestable: bool,
+}
+
+/// A household's wish for other days.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DayRequestInput {
+    /// One to three of the `choosable` days, `YYYY-MM-DD`.
+    pub days: Vec<String>,
+    /// `morning` or `afternoon`.
+    #[serde(default)]
+    pub half_day: Option<String>,
+}
+
 /// What an assignment did.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct AssignmentResult {
@@ -2803,6 +2937,9 @@ pub struct FieldLimits {
 /// What the field app opens with.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct FieldHome {
+    /// The Monteur's id, the same for each of his links: the phone keeps his
+    /// waiting visits under it, so a new link sends what the old one left.
+    pub monteur: Uuid,
     /// The Monteur.
     pub person: NameOnly,
     /// His firm.
@@ -3269,6 +3406,10 @@ pub enum CaptureInput {
 pub struct SubmitVisit {
     /// What was recorded, by capture id.
     pub captures: std::collections::BTreeMap<String, CaptureInput>,
+    /// When the phone finished the visit, RFC 3339: not before its start, at most five
+    /// minutes ahead of the service. Kept beside the service's receipt time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<String>,
 }
 
 /// Why a visit ended without the work.
@@ -3371,6 +3512,9 @@ pub struct OutcomeInput {
     /// The digest of a photo uploaded to this visit under the capture `outcome`.
     #[schema(required = true)]
     pub photo: Option<String>,
+    /// When the phone ended the visit, RFC 3339, checked as a submission's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<String>,
 }
 
 /// One line of what leaves.

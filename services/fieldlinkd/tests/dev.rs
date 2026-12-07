@@ -9,9 +9,8 @@ mod common;
 use std::collections::BTreeMap;
 
 use axum::http::StatusCode;
-use common::{COORDINATOR, Options, bearer, ctx, ctx_with, sample};
+use common::{COORDINATOR, Options, bearer, catalog, ctx, ctx_with, filter, sample};
 use fieldlink_service::Config;
-use fieldlink_service::events::catalog;
 use serde_json::json;
 
 #[tokio::test]
@@ -63,7 +62,7 @@ async fn in_production_no_development_route_exists() {
         "https://localhost/api/v1/dev/sink".to_owned(),
     ] {
         let body =
-            json!({ "name": "Testempfänger", "url": url, "patterns": [catalog::ALL_PATTERN] });
+            json!({ "name": "Testempfänger", "url": url, "filters": filter::list(&[filter::ALL]) });
         let (status, refused) = ctx.call("POST", "/api/v1/subscriptions", Some(body)).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{url}: {refused}");
         assert_eq!(refused["code"], "address-refused", "{url}");
@@ -486,8 +485,8 @@ async fn listening_on(address: &str) -> Option<common::Ctx> {
 async fn the_receiver_of_development_mode_checks_what_it_gets() {
     let Some(ctx) = listening().await else { return };
     let sink = format!("http://{}/api/v1/dev/sink", ctx.state.config.listen);
-    let patterns = [catalog::JOB_PATTERN];
-    let (id, _) = common::subscribe(&ctx, "Testempfänger", &sink, &patterns).await;
+    let areas = [filter::JOB];
+    let (id, _) = common::subscribe(&ctx, "Testempfänger", &sink, &areas).await;
     let path = format!("/api/v1/subscriptions/{id}");
     let ping = ctx.post(&format!("{path}/ping"), json!({})).await;
     assert_eq!(
@@ -568,8 +567,7 @@ async fn the_receiver_of_development_mode_checks_what_it_gets() {
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
 
     // `?fail=1` in the address makes it a receiver that fails.
-    let failing =
-        json!({ "name": "Testempfänger", "url": format!("{sink}?fail=1"), "patterns": patterns });
+    let failing = json!({ "name": "Testempfänger", "url": format!("{sink}?fail=1"), "filters": filter::list(&areas) });
     ctx.call("PUT", &path, Some(failing)).await;
     let ping = ctx.post(&format!("{path}/ping"), json!({})).await;
     assert_eq!(
@@ -760,7 +758,7 @@ async fn development_keys_photos_and_scans_and_a_reset_that_leaves_nothing() {
         .stored_photo(&again, visit, "old-photo", "alt-zaehler.jpg")
         .await;
     let sink = format!("http://{}/api/v1/dev/sink", ctx.state.config.listen);
-    let (id, _) = common::subscribe(&ctx, "Testempfänger", &sink, &[catalog::ALL_PATTERN]).await;
+    let (id, _) = common::subscribe(&ctx, "Testempfänger", &sink, &[filter::ALL]).await;
     ctx.post(&format!("/api/v1/subscriptions/{id}/ping"), json!({}))
         .await;
     assert!(ctx.state.blobs.get(&digest).is_some());
@@ -819,7 +817,7 @@ async fn the_receiver_of_development_mode_is_reached_on_an_ipv6_address() {
     let listen = ctx.state.config.listen.to_string();
     assert!(listen.starts_with("[::1]:"), "{listen}");
     let sink = format!("http://{listen}/api/v1/dev/sink");
-    let (id, _) = common::subscribe(&ctx, "Testempfänger", &sink, &[catalog::JOB_PATTERN]).await;
+    let (id, _) = common::subscribe(&ctx, "Testempfänger", &sink, &[filter::JOB]).await;
     let ping = ctx
         .post(&format!("/api/v1/subscriptions/{id}/ping"), json!({}))
         .await;
@@ -830,7 +828,7 @@ async fn the_receiver_of_development_mode_is_reached_on_an_ipv6_address() {
     );
     // Another port of the same address is no receiver.
     let other =
-        json!({ "name": "x", "url": "http://[::1]:9/in", "patterns": [catalog::JOB_PATTERN] });
+        json!({ "name": "x", "url": "http://[::1]:9/in", "filters": filter::list(&[filter::JOB]) });
     let (status, refused) = ctx.call("POST", "/api/v1/subscriptions", Some(other)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
     assert_eq!(refused["code"], "address-refused");

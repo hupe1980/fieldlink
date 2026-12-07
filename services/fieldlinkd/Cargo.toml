@@ -19,6 +19,8 @@ name = "fieldlinkd"
 path = "src/main.rs"
 
 [dependencies]
+fieldlink-events = { workspace = true }
+cloudevents-kit  = { workspace = true, features = ["json"] }
 fieldlink-core         = { workspace = true }
 fieldlink-service = { workspace = true }
 axum        = { workspace = true }

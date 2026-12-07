@@ -10,7 +10,7 @@ use fieldlink_core::job::{HistoryCause, JobState};
 use fieldlink_core::limits::{Limit, MAX_ASSIGN_JOBS};
 use fieldlink_core::{Date, FirmFile, Person, explain};
 use fieldlink_service::auth::{Coordinator, FirmOffice};
-use fieldlink_service::events::{self, Command, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent};
 use fieldlink_service::links::{self, Kind};
 use fieldlink_service::{Fault, Problem, ProblemCode, tx};
 use serde_json::json;
@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::api::{self, ApiId, ApiJson, ApiQuery};
 use crate::appointment::{Appointment, Slot as AppointmentSlot, Status};
 use crate::jobs::page_size;
+use crate::kinds;
 use crate::mail;
 use crate::state::{ApiResult, AppState, berlin_day, domain_day, rfc3339, sql_date};
 use crate::visits::{self, decide, eligibility_view, job_type_at, not_eligible};
@@ -255,9 +256,13 @@ const JOBS: &str = "
     SELECT j.id, j.reference, j.job_type, j.catalog_version, j.street, j.house_number, j.addition,
            j.postcode, j.town, j.location_label, j.customer_name, j.serial, j.not_before, j.due, j.state,
            j.failed_visits, j.returns, j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half, a.day AS assigned_day, m.person AS assigned_person,
-           m.name AS assigned_name, (v.id IS NOT NULL) AS started,
-           ob.rework_defects, ob.rework_note, ob.rework_at
+           m.name AS assigned_name, (v.id IS NOT NULL) AS started, v.started_at AS visit_started,
+           GREATEST(v.started_at, (SELECT MAX(p.created_at) FROM photo p WHERE p.visit_id = v.id))
+               AS visit_contact,
+           ob.rework_defects, ob.rework_note, ob.rework_at,
+           dr.days AS request_days, dr.half_day AS request_half, dr.created_at AS request_at
     FROM job j
+    LEFT JOIN day_request dr ON dr.job_id = j.id AND j.state = 'placed'
     LEFT JOIN assignment a ON a.job_id = j.id
     LEFT JOIN monteur m ON m.id = a.monteur_id
     LEFT JOIN visit v ON v.job_id = j.id AND v.state = 'open'
@@ -431,9 +436,21 @@ async fn job(
         attempts_allowed: u32::from(found.attempts),
         assignment,
         agreed: agreed_of(row)?,
+        day_request: crate::household::request_of(row)?,
+        visit: open_visit(row)?,
         line: crate::statements::accepted_line(state, conn, row.try_get("id")?).await?,
         rework: crate::acceptance::rework_of_row(row)?,
     })
+}
+
+/// The open visit of a row with `visit_started` and `visit_contact`.
+fn open_visit(row: &PgRow) -> ApiResult<Option<api::VisitUnderWay>> {
+    let started: Option<OffsetDateTime> = row.try_get("visit_started")?;
+    let contact: Option<OffsetDateTime> = row.try_get("visit_contact")?;
+    Ok(started.map(|started| api::VisitUnderWay {
+        started_at: rfc3339(started),
+        last_contact: rfc3339(contact.unwrap_or(started)),
+    }))
 }
 
 /// The appointment agreed with the customer, from a row with `agreed_on`,
@@ -572,8 +589,10 @@ pub async fn firm_streets(
                 COUNT(*) FILTER (WHERE j.state = 'placed' AND a.job_id IS NOT NULL) AS assigned,
                 COUNT(*) FILTER (WHERE j.state IN ('submitted', 'accepted', 'settled')) AS done,
                 COUNT(*) FILTER (WHERE j.state = 'failed') AS failed,
+                COUNT(dr.job_id) FILTER (WHERE j.state = 'placed') AS wishes,
                 MIN(j.due_day) FILTER (WHERE j.state = 'placed') AS earliest_due
          FROM job j LEFT JOIN assignment a ON a.job_id = j.id
+              LEFT JOIN day_request dr ON dr.job_id = j.id
          WHERE j.firm = $1 AND j.street IS NOT NULL
            AND (j.state = 'placed' OR (j.state IN ('submitted', 'failed', 'accepted', 'settled') AND j.ended_at > $2))
          GROUP BY j.postcode, j.street ORDER BY j.postcode, j.street",
@@ -593,6 +612,7 @@ pub async fn firm_streets(
                 assigned: count(row, "assigned")?,
                 done: count(row, "done")?,
                 failed: count(row, "failed")?,
+                wishes: count(row, "wishes")?,
                 earliest_due: row
                     .try_get::<Option<time::Date>, _>("earliest_due")?
                     .map(|day| domain_day(day).iso()),
@@ -1124,6 +1144,7 @@ pub async fn firm_assign(
 
 /// Records the day, and the window, agreed with the customer for each assigned job
 /// whose agreement changes, and tells the Auftraggeber: one `visit.scheduled` each.
+/// The household's open wish for another day is closed for every assigned job.
 #[allow(
     clippy::too_many_arguments,
     reason = "the parts of the one transaction of an assignment"
@@ -1139,6 +1160,11 @@ async fn agree(
     window: Option<Slot>,
     now: OffsetDateTime,
 ) -> ApiResult<()> {
+    // The firm stated what it agreed with the household: any wish it answered is closed.
+    sqlx::query("DELETE FROM day_request WHERE job_id = ANY($1)")
+        .bind(assigned)
+        .execute(&mut *tx)
+        .await?;
     let firm_name = state.firm_name(&who.firm);
     let (from, until, half) = match window {
         Some(Slot::Window(from, until)) => (Some(from), Some(until), None),
@@ -1214,7 +1240,7 @@ async fn agree(
         .document();
         events.push(NewEvent {
             job_id: Some(id),
-            kind: catalog::VISIT_SCHEDULED,
+            kind: kinds::VISIT_SCHEDULED,
             subject: reference,
             data,
         });

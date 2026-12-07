@@ -146,6 +146,8 @@ pub struct Auftraggeber {
     pub sender_email: String,
     /// How its customers are addressed.
     pub anrede: Anrede,
+    /// The number a household calls, shown on its appointment page.
+    pub phone: Option<String>,
 }
 
 /// A person who works for a firm.
@@ -328,6 +330,7 @@ fn build_auftraggeber(t: Table<'_>, e: &mut Errors) -> Option<Auftraggeber> {
             "sender_name",
             "sender_email",
             "anrede",
+            "phone",
         ],
     );
     let id = e.need_text(t, "id").and_then(|raw| e.id(raw));
@@ -345,6 +348,17 @@ fn build_auftraggeber(t: Table<'_>, e: &mut Errors) -> Option<Auftraggeber> {
             return Some(raw.text.to_owned());
         }
         e.push(raw.file, raw.at, CompileCode::InvalidEmail, raw.text);
+        None
+    });
+    // Digits and the separators people write: `+49 2161 123-456`, `(02161) 123 456`.
+    let phone = e.opt_text(t, "phone").and_then(|raw| {
+        let plain = raw.text.trim();
+        let allowed = |c: char| c.is_ascii_digit() || " +-/()".contains(c);
+        let digits = plain.chars().filter(char::is_ascii_digit).count();
+        if plain.chars().all(allowed) && (4..=20).contains(&digits) && plain.len() <= 40 {
+            return Some(plain.to_owned());
+        }
+        e.push(raw.file, raw.at, CompileCode::InvalidValue, "phone");
         None
     });
     let anrede = match e.opt_text(t, "anrede") {
@@ -366,6 +380,7 @@ fn build_auftraggeber(t: Table<'_>, e: &mut Errors) -> Option<Auftraggeber> {
         sender_name: sender_name?,
         sender_email: sender_email?,
         anrede: anrede?,
+        phone,
     })
 }
 

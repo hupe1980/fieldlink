@@ -1,11 +1,11 @@
 +++
 title = "The firm's workspace and the field app"
-description = "How a firm that took a package gets its workspace link, gives its Monteure their links and assigns jobs by street and day, and what the field app, the Monteur's page on a phone, needs and does not do."
+description = "How a firm gets its workspace link, gives its Monteure their links and assigns jobs by street and day, and how the field app on a phone finishes a visit without a connection and sends it once."
 weight = 58
 
 [extra]
 group = "The service"
-head_title = "The firm's workspace and the field app: links, assignments and the Monteur's phone"
+head_title = "The firm's workspace and the field app: links, assignments, and visits without a connection"
 +++
 
 A firm that took a [package](@/docs/packages.md) does the rest without an account:
@@ -96,6 +96,10 @@ The job then shows „vereinbart: Di, 01.12.2026, 08:00–10:00“ in the worksp
 on the coordinator's job page. The agreement stays when the assignment is taken
 back; the same agreement again sends nothing; another day needs a new agreement.
 
+A job whose visit is open shows when it began and when the Monteur's phone last
+reached the service, so a visit that waits on a phone in a cellar is told apart
+from one that was forgotten.
+
 **Zuteilung aufheben** takes jobs back. The office can always free a job: if a
 visit was begun for it, that visit is ended as not begun and counts as no
 attempt, and the answer's `abandoned` says how many were. Ending a person's link
@@ -130,9 +134,10 @@ again when the visit is [submitted](@/docs/visit.md#a-visit-that-is-done).
 
 What the field app needs of a phone:
 
-- A current browser with WebAssembly. Nothing is installed.
-- A connection. A request that fails shows „Keine Verbindung. Deine Eingaben
-  bleiben hier.“ and keeps what was entered for this visit in the page's session.
+- A current browser with WebAssembly. It can be added to the home screen, and
+  then opens without a signal.
+- A connection to start a visit: the service decides „Darf er?“ at the door.
+  After that, a cellar without signal is no obstacle (see below).
 - A camera, for the live [sharpness bar](@/docs/photo-checks.md). Without camera
   access a photo can be taken with the phone's camera app and chosen as a file.
 - Reading codes with the camera works where the browser offers it. The number can
@@ -140,8 +145,6 @@ What the field app needs of a phone:
 
 What it does not do:
 
-- **Work offline.** A visit is started, its photos are uploaded and it is
-  submitted online.
 - **Sign in.** The link is the credential. There is no account, no password and
   no second factor.
 - **Take a signature.** A job type with a capture of kind `signature` shows that
@@ -150,6 +153,37 @@ What it does not do:
   forbid it by `Permissions-Policy`.
 - **Plan a route or an appointment.** The day is a list by street and house
   number; a building's heading opens the phone's map app.
+
+## Without a connection
+
+A visit is begun online; everything after the start works without the service.
+
+- **Captures and photos.** A photo the service cannot take is measured on the
+  phone by the same [sharpness function](@/docs/photo-checks.md#the-measure) the
+  service runs, and kept: „Auf diesem Gerät gespeichert; es wird gesendet, sobald
+  Verbindung besteht.“ The service measures it again when it arrives.
+- **„Fertig“ and „Geht nicht“.** The visit is frozen with the time the Monteur
+  finished, on the service's clock as the phone last read it, and never before the
+  visit's start. The day shows „1 Einsatz wartet auf diesem Gerät aufs Senden.“
+  and the job „Auf diesem Gerät gespeichert“.
+- **Sending.** What waits is sent when the field app opens, when the connection
+  returns, when it comes back to the screen and every 30 seconds while it is open:
+  photos first, then the visit. A send cut off anywhere is sent again; the service
+  answers a repeated submission and the same photo sent again as it answered the
+  first, so a visit arrives once. „Angekommen“ marks what the service took.
+- **A refusal.** If the service refuses what was kept, for example a photo it
+  measures as blurred where the phone did not, the job shows „Braucht dich“ with
+  the service's sentence. The Monteur changes what it names, or discards the
+  visit by name.
+- **Opening without signal.** Installed, the field app's own files come from the
+  phone; the day and the jobs show as last read, with „Keine Verbindung. Du siehst
+  den Stand von 08:12 Uhr.“
+
+What waits is kept in the browser's storage under the Monteur, not under the link:
+a new link of the same person sends what the old one left, and another person's
+link on the same phone neither sees nor sends it. The phone keeps no answer of the
+service's interface in its cache, only the field app's own files. A visit the
+office ends while it waits on a lost phone is refused when the phone sends it.
 
 ## The routes
 

@@ -3,7 +3,7 @@ resolver = "3"
 members  = ["crates/*", "services/*", "tools/*", "xtask"]
 
 [workspace.package]
-version      = "0.3.0"
+version      = "0.4.0"
 authors      = ["hupe1980"]
 edition      = "2024"
 license      = "MIT OR Apache-2.0"
@@ -12,9 +12,10 @@ homepage     = "https://hupe1980.github.io/fieldlink"
 rust-version = "1.94"
 
 [workspace.dependencies]
-fieldlink-core    = { path = "crates/fieldlink-core", version = "0.3.0" }
-fieldlink-service = { path = "crates/fieldlink-service", version = "0.3.0" }
-fieldlinkd   = { path = "services/fieldlinkd", version = "0.3.0" }
+fieldlink-core    = { path = "crates/fieldlink-core", version = "0.4.0" }
+fieldlink-events  = { path = "crates/fieldlink-events", version = "0.4.0" }
+fieldlink-service = { path = "crates/fieldlink-service", version = "0.4.0" }
+fieldlinkd   = { path = "services/fieldlinkd", version = "0.4.0" }
 rust_decimal = { version = "1.43", default-features = false, features = ["std"] }
 serde        = { version = "1", features = ["derive"] }
 serde_json   = "1"
@@ -38,7 +39,9 @@ encoding_rs  = "0.8"
 calamine     = "0.39.0"
 zip          = { version = "9", default-features = false, features = ["deflate"] }
 lettre       = { version = "0.11.24", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "rustls-native-certs"] }
-metering     = "0.29"
+metering     = "0.32"
+# The CloudEvents envelope and the Subscriptions API filters, sans-I/O.
+cloudevents-kit = { version = "0.1", default-features = false }
 # The agent surface: MCP over Streamable HTTP, read tools only.
 rmcp         = { version = "3", default-features = false, features = ["server", "macros", "schemars", "transport-streamable-http-server"] }
 # Machine callers' access tokens: public-key verification only.

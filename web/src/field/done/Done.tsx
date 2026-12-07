@@ -1,4 +1,6 @@
 import { Link } from "../../lite/Link";
+import { useWaitingOfJob } from "../kept";
+import { KeptActions, KeptVisit, NeedsYou, useDiscard } from "./Kept";
 import { Status } from "../../ui/Status";
 import { Frame, Waiting } from "../Frame";
 import { useT } from "../i18n";
@@ -32,6 +34,29 @@ export function Done({ id }: { id: string }) {
   const t = useT();
   const job = useJob(id);
   const ended = lastEnded(id);
+  const wait = useWaitingOfJob(id);
+  const discarding = useDiscard(wait);
+  if (wait) {
+    const where = job.data ? addressLine(job.data) : wait.label;
+    return (
+      <Frame
+        back={dayPath()}
+        where={where}
+        heading={t(wait.state === "needs" ? "field.waiting.needs" : wait.state === "sending" ? "field.waiting.sending" : "field.waiting.stored")}
+        actions={
+          <>
+            {wait.state === "needs" ? null : <KeptActions wait={wait} onDiscard={discarding.ask} />}
+            <Link to={wait.state === "needs" ? jobPath(id) : dayPath()} className="btn primary large">
+              {t(wait.state === "needs" ? "field.capture.toJob" : "field.toDay")}
+            </Link>
+          </>
+        }
+      >
+        {wait.state === "needs" ? <NeedsYou wait={wait} onDiscard={discarding.ask} /> : <KeptVisit wait={wait} />}
+        {discarding.sheet}
+      </Frame>
+    );
+  }
   if (!job.data && !ended) {
     return job.error ? (
       <Frame back={dayPath()} where={t("field.name")} heading={t("field.name")}>

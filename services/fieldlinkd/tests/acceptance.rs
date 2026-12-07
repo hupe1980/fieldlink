@@ -57,8 +57,9 @@ async fn a_submission_carries_its_notice_and_silence_accepts_at_its_date() {
     // Thursday 19.11. to Thursday 03.12., both counted.
     assert_eq!(job["working_days_left"], 11);
 
-    // The last second of the date: still submitted.
-    ctx.clock_to("2026-12-03T23:59:59+01:00").await;
+    // The last minute of the date: still submitted. A minute, not a second: the
+    // simulated clock runs on with the wall while the test waits on the database.
+    ctx.clock_to("2026-12-03T23:59:00+01:00").await;
     assert_eq!(job_state(&ctx, road.job).await, "submitted");
     // The next day's first pass accepts it with the date.
     ctx.clock_to("2026-12-04T00:01:00+01:00").await;
@@ -653,6 +654,8 @@ async fn an_objection_while_the_pass_runs_on_the_lapse_day_lets_exactly_one_take
     );
     let pass = fieldlinkd::acceptance::lapse(&ctx.state);
     let (answer, _) = tokio::join!(object, pass);
+    // A pass that looked before midnight took nothing; the next one does.
+    fieldlinkd::acceptance::lapse(&ctx.state).await.unwrap();
     let objections: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM objection")
         .fetch_one(&ctx.pool)
         .await
@@ -661,8 +664,8 @@ async fn an_objection_while_the_pass_runs_on_the_lapse_day_lets_exactly_one_take
         .fetch_one(&ctx.pool)
         .await
         .unwrap();
-    // The simulated clock runs on: whether the date has ended when each looks, exactly
-    // one of them takes effect.
+    // The simulated clock runs on: whether the date has ended when each looks, never
+    // both take effect, and once the pass has run again exactly one has.
     assert_eq!(objections + acceptances, 1, "{}", answer.text());
     ctx.close().await;
 }

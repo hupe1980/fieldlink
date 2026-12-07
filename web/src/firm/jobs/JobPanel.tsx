@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { FirmJob } from "../../api/contract";
 import { useT } from "../../i18n";
-import { formatAgreed, formatDate } from "../../i18n/format";
+import { formatAgreed, formatDate, formatDateTime, formatWish } from "../../i18n/format";
 import { Button } from "../../ui/Button";
 import { shapes } from "../../ui/icons";
 import { MoneyLines } from "../../ui/MoneyLines";
@@ -71,12 +71,30 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
                 <dd>{formatAgreed(job.agreed)}</dd>
               </div>
             ) : null}
+            {job.day_request ? (
+              <div>
+                <dt>{t("firm.job.wish")}</dt>
+                <dd>
+                  <strong>{formatWish(job.day_request)}</strong>
+                  <span className="soft block">{t("firm.job.wishHint", { date: formatDate(job.day_request.created_at) })}</span>
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt>{t("firm.job.state")}</dt>
               <dd>
                 <JobState job={job} />
               </dd>
             </div>
+            {job.visit ? (
+              <div>
+                <dt>{t("firm.job.underWay")}</dt>
+                <dd>
+                  {t("firm.job.underWayText", { started: formatDateTime(job.visit.started_at), contact: formatDateTime(job.visit.last_contact) })}
+                  <span className="soft block">{t("firm.job.underWayHint")}</span>
+                </dd>
+              </div>
+            ) : null}
           </dl>
           {read && (read.notice || read.objections.length > 0) ? (
             <section className="stack gap-2" aria-labelledby="firm-job-acceptance">

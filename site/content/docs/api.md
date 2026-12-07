@@ -32,6 +32,7 @@ and types that serve it.
 | `/api/v1/arrivals` | [Importing a list](@/docs/import.md): upload, mapping, check, commit, error list. |
 | `/api/v1/packages`, `/api/v1/inbox` | [Packages](@/docs/packages.md): list, read, call off; the Eingang. |
 | `/api/v1/offers/{key}` | The firm's [offer](@/docs/packages.md#the-offer-page): read, take, decline. |
+| `/api/v1/household/{key}`, `/api/v1/jobs/{id}/household-link` | The [household's appointment page](@/docs/household.md): the link, the page, a wish for another day. |
 | `/api/v1/firms/{firm}/link` | A new [workspace link](@/docs/field-app.md#the-two-links) for a firm. |
 | `/api/v1/firm`, `/api/v1/field` | The firm's workspace and the Monteur's [field app](@/docs/field-app.md). |
 | `/api/v1/visits/{id}/dispute`, `…/resolution` | A customer's [dispute](@/docs/visit.md#disputes) of a failed visit and its resolution. |
@@ -160,6 +161,7 @@ Every refusal is `application/problem+json` as RFC 9457 describes it:
 | `invalid-input` | 422 | The request cannot be read or breaks a rule. |
 | `idempotency-mismatch` | 422 | The `Idempotency-Key` was used with another request. |
 | `limit` | 413 | A stated limit was exceeded; `detail` names it. |
+| `rate-limited` | 429 | Too many requests of one kind today, such as a household's [wishes for another day](@/docs/household.md); tomorrow takes them again. |
 | `unsupported-file` | 415 | An upload is no spreadsheet, or a photo is no JPEG. |
 | `conflict` | 409 | The request collides with what is stored. |
 | `wrong-state` | 409 | The action does not fit the state of its subject, such as a second answer to an offer. |
@@ -356,7 +358,8 @@ published with this site and kept in the repository under `schemas/events/v1/`.
 | [`de.fieldlink.visit.scheduled`](../../schemas/events/v1/de.fieldlink.visit.scheduled.json) | The firm agreed the day, and perhaps a half day or a window, with the customer. `appointment@1` `confirmed`. |
 | [`de.fieldlink.visit.failed`](../../schemas/events/v1/de.fieldlink.visit.failed.json) | A visit ended with an [outcome](@/docs/visit.md#a-visit-that-cannot-be-done). `appointment@1` `failed`; `final` in the extension says whether it ended the job. Recorded again when the customer [disputes](@/docs/visit.md#disputes) it and when the dispute is resolved. |
 | [`de.fieldlink.job.submitted`](../../schemas/events/v1/de.fieldlink.job.submitted.json) | A visit was submitted and is complete. `appointment@1` `completed`; the extension names the [result](@/docs/result-document.md) by shape, address and digest. |
-| [`de.fieldlink.job.cancelled`](../../schemas/events/v1/de.fieldlink.job.cancelled.json) | The client cancelled the job. `appointment@1` `cancelled`. |
+| [`de.fieldlink.job.cancelled`](../../schemas/events/v1/de.fieldlink.job.cancelled.json) | The client cancelled the job: the cause's label, `cancelled_at`, `cancelled_by` and `appointment_called_off`. |
+| [`de.fieldlink.visit.cancelled`](../../schemas/events/v1/de.fieldlink.visit.cancelled.json) | A day agreed with the customer was called off with its job. `appointment@1` `cancelled`, recorded directly after `job.cancelled`. |
 | [`de.fieldlink.job.failed`](../../schemas/events/v1/de.fieldlink.job.failed.json) | The last allowed visit failed, or an outcome ended the job. Recorded directly after that visit's `visit.failed`. |
 | [`de.fieldlink.job.accepted`](../../schemas/events/v1/de.fieldlink.job.accepted.json) | A submitted job was [accepted](@/docs/acceptance.md): by silence (`lapsed`), by a person or by a system, with the date, any reserved defects and `result.done_at`, when the accepted visit ended. |
 | [`de.fieldlink.job.returned`](../../schemas/events/v1/de.fieldlink.job.returned.json) | An objection returned the job to its firm, with the defects' codes and labels and how often it was returned; never the note. |
@@ -365,7 +368,7 @@ published with this site and kept in the repository under `schemas/events/v1/`.
 | [`de.fieldlink.package.offered`](../../schemas/events/v1/de.fieldlink.package.offered.json) | A package was called off to its firm. |
 | [`de.fieldlink.package.taken`](../../schemas/events/v1/de.fieldlink.package.taken.json) | The firm took the package. |
 | [`de.fieldlink.package.unplaced`](../../schemas/events/v1/de.fieldlink.package.unplaced.json) | The firm declined the package, or the answer deadline passed. |
-| `de.fieldlink.erasure.confirmed` | fieldlink answered an [erasure](#erasure): the `erasure@1` Confirmation, `dataschema` `urn:open-utility-stack:erasure:1#/$defs/Confirmation`, `subject` the erased person's reference. |
+| `de.fieldlink.erasure.confirmed` | fieldlink answered an [erasure](#erasure): the `erasure@1` Confirmation, valid against `urn:open-utility-stack:erasure:1#/$defs/Confirmation`; `dataschema` names the profile, `urn:open-utility-stack:erasure:1`, since CloudEvents allows no fragment there. `subject` is the erased person's reference. |
 
 A call-off records `package.offered` and no event per job; the jobs' histories
 keep the change. A statement's events have the statement's id as `subject` and
@@ -378,8 +381,8 @@ abandoned visit and an acknowledged flag record no event.
 [test event](@/docs/webhooks.md#the-test-event-and-the-log) of a subscription,
 with the subscription's id as `subject`, and is never in this log.
 
-**Visit facts as `appointment@1`.** A day agreed, a visit done or failed and a
-cancelled job are published once each, in the Open Utility Stack's role contract
+**Visit facts as `appointment@1`.** A day agreed, a visit done or failed and an
+agreed day called off are published once each, in the Open Utility Stack's role contract
 [`appointment@1`](https://hupe1980.github.io/open-utility-stack/contracts/profiles/appointment@1.schema.json)
 (TMF646 Appointment), so a receiver that decides on missed visits reads any
 field-service system the same way. fieldlink's own detail is under
@@ -388,12 +391,14 @@ field-service system the same way. fieldlink's own detail is under
 | Type | `status` | `on` | Other fields |
 |---|---|---|---|
 | `visit.scheduled` | `confirmed` | the agreed day | `half_day` (`morning`, `afternoon`) or `from` and `until` when one was agreed, `performer` |
-| `job.submitted` | `completed` | the Berlin day the visit ended | `performer` |
-| `visit.failed` | `failed` | the Berlin day the visit ended | `performer`; `reason`, the outcome's German label; `responsible`: `customer`, `firm`, `client` or `nobody`; `disputed: true` while a dispute is open |
-| `job.cancelled` | `cancelled` | the Berlin day of the cancel | `reason`, the cause's German label; `cancelled_at`; `cancelled_by` `client`; `performer` once a firm had the job |
+| `job.submitted` | `completed` | the Berlin day the visit was finished: the phone's `finished_at` when it sent one, else its receipt | `performer` |
+| `visit.failed` | `failed` | the Berlin day the visit was finished, as for `job.submitted` | `performer`; `reason`, the outcome's German label; `responsible`: `customer`, `firm`, `client` or `nobody`; `disputed: true` while a dispute is open |
+| `visit.cancelled` | `cancelled` | the agreed day | `half_day` or `from` and `until` as agreed; `reason`, the cause's German label; `cancelled_at`; `cancelled_by` `client`; `performer` |
 
 `appointment.id` is the visit's id, or the job's where no visit exists (an agreed
-day, a cancel). `on` is a calendar day in Europe/Berlin: a visit that ends at
+day, a call-off). A job cancelled before a day was agreed records `job.cancelled`
+alone, with `appointment_called_off: false`: there was no appointment, so a
+receiver that awards for late call-offs (§ 58 TKG) has nothing to weigh. `on` is a calendar day in Europe/Berlin: a visit that ends at
 00:30 in Berlin is on that day, whatever the UTC date.
 
 **`data` stands on its own.** It holds ids, codes, counts and labels, and never

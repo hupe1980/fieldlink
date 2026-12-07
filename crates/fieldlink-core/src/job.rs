@@ -578,6 +578,8 @@ pub enum HistoryCause {
     LineObjected,
     /// The firm agreed the day of a visit with the customer.
     Agreed,
+    /// The household asked for another day on its appointment page.
+    DayRequested,
     /// A failed visit was disputed.
     Disputed,
     /// A dispute was resolved.
@@ -588,7 +590,7 @@ pub enum HistoryCause {
 
 impl HistoryCause {
     /// Every cause.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Arrived,
         Self::CalledOff,
         Self::Taken,
@@ -606,6 +608,7 @@ impl HistoryCause {
         Self::Settled,
         Self::LineObjected,
         Self::Agreed,
+        Self::DayRequested,
         Self::Disputed,
         Self::Resolved,
         Self::Erased,
@@ -631,6 +634,7 @@ impl HistoryCause {
             Self::Settled => "settled",
             Self::LineObjected => "line-objected",
             Self::Agreed => "agreed",
+            Self::DayRequested => "day-requested",
             Self::Disputed => "disputed",
             Self::Resolved => "resolved",
             Self::Erased => "erased",
@@ -838,7 +842,7 @@ impl Walk {
                 self.fault(field, FaultCode::TooLong, explain::too_long(field, max));
                 None
             }
-            Some(text) if text.chars().any(char::is_control) => {
+            Some(text) if !crate::text::is_plain(text) => {
                 self.fault(field, FaultCode::InvalidText, explain::invalid_text(field));
                 None
             }
@@ -1118,7 +1122,7 @@ pub fn validate(
         job
     });
     let reference = w.need(root, "reference", "/reference").and_then(|text| {
-        if exceeds_chars(text, MAX_REFERENCE_CHARS) || text.chars().any(char::is_control) {
+        if exceeds_chars(text, MAX_REFERENCE_CHARS) || !crate::text::is_plain(text) {
             let sentence = explain::invalid_reference();
             w.fault("/reference", FaultCode::InvalidReference, sentence);
             return None;

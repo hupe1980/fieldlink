@@ -19,7 +19,7 @@ use fieldlink_core::settle::{self, ExpectContext, Line, Placement, Sealing, Sett
 use fieldlink_core::week::Week;
 use fieldlink_core::{Date, FlagKind, HistoryCause, Id, JobState, Party, explain};
 use fieldlink_service::auth::{Coordinator, CoordinatorOrSystem, Credential, FirmOffice, Role};
-use fieldlink_service::events::{self, Command, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent};
 use fieldlink_service::{Fault, Problem, ProblemCode, tx};
 use serde_json::{Value, json};
 use sqlx::postgres::PgRow;
@@ -29,6 +29,7 @@ use uuid::Uuid;
 
 use crate::api::{self, ApiJson, ApiQuery};
 use crate::jobs::{Change, Moving, move_jobs};
+use crate::kinds;
 use crate::state::{ApiResult, AppState, berlin_day, domain_day, end_of_day, rfc3339, sql_date};
 
 // ── A job's money ────────────────────────────────────────────────────────────
@@ -1276,7 +1277,7 @@ pub async fn statement_paid(
         .await?;
         let event = NewEvent {
             job_id: None,
-            kind: catalog::STATEMENT_PAID,
+            kind: kinds::STATEMENT_PAID,
             subject: id.clone(),
             data: json!({ "statement_id": id, "firm": firm, "paid_on": paid_on.iso() }),
         };
@@ -1827,7 +1828,7 @@ async fn seal_week(
     move_jobs(conn, state, now, &moving, &change, None).await?;
     let event = NewEvent {
         job_id: None,
-        kind: catalog::STATEMENT_SEALED,
+        kind: kinds::STATEMENT_SEALED,
         subject: statement.id.clone(),
         data: json!({
             "statement_id": statement.id,

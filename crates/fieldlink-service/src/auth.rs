@@ -196,6 +196,11 @@ pub enum Actor {
         /// The link.
         credential: String,
     },
+    /// A household on its appointment page: the link is the capability, never a person.
+    Household {
+        /// The link's id.
+        link: String,
+    },
     /// The service's own clock.
     Pass,
 }
@@ -207,6 +212,7 @@ impl Actor {
             Self::Coordinator { .. } => "user",
             Self::System { .. } => "service_account",
             Self::Firm { .. } => "app_user",
+            Self::Household { .. } => "unauthenticated",
             Self::Pass => "system",
         }
     }
@@ -221,7 +227,7 @@ impl Actor {
             Self::Coordinator { credential, .. } => Some(format!("token:{credential}")),
             Self::System { credential } => Some(format!("system:{credential}")),
             Self::Firm { firm, .. } => Some(format!("firm:{firm}")),
-            Self::Pass => None,
+            Self::Household { .. } | Self::Pass => None,
         }
     }
 
@@ -244,6 +250,7 @@ impl Actor {
             },
             Self::System { .. } => serde_json::json!({ "kind": "system" }),
             Self::Firm { firm, .. } => serde_json::json!({ "kind": "firm", "firm": firm }),
+            Self::Household { .. } => serde_json::json!({ "kind": "household" }),
             Self::Pass => serde_json::json!({ "kind": "pass" }),
         }
     }

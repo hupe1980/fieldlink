@@ -1,14 +1,16 @@
 // What a Monteur has entered for a visit that is still open. The camera app
-// can push the page out of memory, so every change is written to the tab's
-// storage at once and read back after a reload. It is dropped when the visit ends.
-// This is no outbox: nothing here is sent later by itself.
+// can push the page out of memory, so every change is written to the phone's
+// store at once and read back before the first screen. It is dropped when the
+// service has the visit's end, or when the Monteur discards it.
 import { useCallback, useSyncExternalStore } from "react";
+import { deleteEntry, entries, keyOf, onNamespace, writeEntry } from "./store";
 
 export type Kept = { reason: string; note: string | null };
 export type CaptureDraft =
   | { kind: "scan"; value: string; entered: "scanned" | "typed" }
   /** Each register's reading as it was typed, comma and all. */
   | { kind: "reading"; values: Record<string, string> }
+  /** `digest` is the service's, or `local:<id>` for a photo still on the phone. */
   | { kind: "photo"; digest: string; kept: Kept | null }
   | { kind: "choice"; option: string }
   | { kind: "text"; value: string }
@@ -16,50 +18,37 @@ export type CaptureDraft =
 export type OutcomeDraft = { outcome: string | null; reason: string | null; note: string; photo: string | null };
 export type Draft = { captures: Record<string, CaptureDraft>; outcome: OutcomeDraft };
 
-const PREFIX = "fieldlink.visit.";
 const EMPTY: Draft = { captures: {}, outcome: { outcome: null, reason: null, note: "", photo: null } };
-
-const storage = (): Storage | null => {
-  try {
-    return sessionStorage;
-  } catch {
-    return null;
-  }
-};
 
 const drafts = new Map<string, Draft>();
 const listeners = new Set<() => void>();
+const notify = () => {
+  for (const listener of listeners) listener();
+};
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
 
-/** The draft of a visit: from this page's memory, else from the tab's storage, else empty. */
-export function readDraft(visit: string): Draft {
-  const known = drafts.get(visit);
-  if (known) return known;
-  let draft = EMPTY;
-  try {
-    const stored = storage()?.getItem(PREFIX + visit);
-    if (stored) {
-      const parsed = JSON.parse(stored) as Partial<Draft>;
-      draft = { captures: parsed.captures ?? {}, outcome: { ...EMPTY.outcome, ...parsed.outcome } };
-    }
-  } catch {
-    /* an unreadable draft is an empty one */
-  }
-  drafts.set(visit, draft);
-  return draft;
+const complete = (stored: Partial<Draft>): Draft => ({ captures: stored.captures ?? {}, outcome: { ...EMPTY.outcome, ...stored.outcome } });
+
+/** The namespace's drafts, read into memory. */
+async function load() {
+  const stored = await entries<Partial<Draft>>("draft");
+  drafts.clear();
+  for (const [visit, draft] of stored) drafts.set(visit, complete(draft));
+  notify();
 }
+onNamespace(load);
+
+/** The draft of a visit, or the empty one. */
+export const readDraft = (visit: string): Draft => drafts.get(visit) ?? EMPTY;
 
 function write(visit: string, draft: Draft) {
   drafts.set(visit, draft);
-  try {
-    storage()?.setItem(PREFIX + visit, JSON.stringify(draft));
-  } catch {
-    /* without storage the draft lives as long as the page */
-  }
-  for (const listener of listeners) listener();
+  // Without a store the draft lives as long as the page.
+  void writeEntry(keyOf("draft", visit), draft).catch(() => undefined);
+  notify();
 }
 
 /** Set one capture's value, or remove it with `null`. */
@@ -77,19 +66,24 @@ export function setOutcome(visit: string, change: Partial<OutcomeDraft>) {
   write(visit, { ...draft, outcome: { ...draft.outcome, ...change } });
 }
 
-/** The visit has ended: its draft is gone from the page and from the tab's storage. */
-export function dropDraft(visit: string) {
-  drafts.delete(visit);
-  try {
-    storage()?.removeItem(PREFIX + visit);
-  } catch {
-    /* nothing to remove */
+/** A photo still on the phone reached the service: every draft names its digest instead. */
+export function replacePhoto(local: string, digest: string) {
+  for (const [visit, draft] of drafts) {
+    const captures = Object.fromEntries(Object.entries(draft.captures).map(([id, value]) => [id, value.kind === "photo" && value.digest === local ? { ...value, digest } : value]));
+    const photo = draft.outcome.photo === local ? digest : draft.outcome.photo;
+    if (JSON.stringify(captures) !== JSON.stringify(draft.captures) || photo !== draft.outcome.photo) write(visit, { captures, outcome: { ...draft.outcome, photo } });
   }
-  for (const listener of listeners) listener();
 }
 
-/** Forget what this page holds in memory, as a reload does; for tests. */
-export const forgetDrafts = () => drafts.clear();
+/** The visit has ended or was discarded: its draft is gone. */
+export function dropDraft(visit: string) {
+  drafts.delete(visit);
+  void deleteEntry(keyOf("draft", visit)).catch(() => undefined);
+  notify();
+}
+
+/** Forget what this page holds in memory and read the store again, as a reload does; for tests. */
+export const forgetDrafts = () => load();
 
 /** The draft of a visit, kept current; of no visit, the empty draft. */
 export function useDraft(visit: string | null | undefined): Draft {

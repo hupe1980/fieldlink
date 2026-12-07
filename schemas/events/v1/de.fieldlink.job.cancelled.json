@@ -1,18 +1,44 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.job.cancelled.json",
-  "title": "fieldlink's detail of a cancelled job",
-  "description": "The `data` of this type is an `appointment@1` document (`dataschema` names the profile). This schema is fieldlink's own detail of a cancelled job, under `extensions[\"de.fieldlink\"]`.",
+  "title": "A withdrawn job",
+  "description": "The client withdrew the job, directly or by an erasure. Sent for every cancel; when a day had been agreed with the customer, `de.fieldlink.visit.cancelled` calls that day off beside it, with the same `correlationid`.",
   "type": "object",
   "properties": {
     "job_id": {
       "type": "string",
       "format": "uuid",
       "description": "The job."
+    },
+    "client_reference": {
+      "type": "string",
+      "description": "The client's reference of the job, as the client wrote it."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why, as a fixed German label of the cause; never the client's own words."
+    },
+    "cancelled_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When it was withdrawn, RFC 3339 in UTC."
+    },
+    "cancelled_by": {
+      "const": "client",
+      "description": "Who withdrew it: the client."
+    },
+    "appointment_called_off": {
+      "type": "boolean",
+      "description": "Whether an agreed day was called off with the job, in a `de.fieldlink.visit.cancelled`."
     }
   },
   "required": [
-    "job_id"
+    "job_id",
+    "client_reference",
+    "reason",
+    "cancelled_at",
+    "cancelled_by",
+    "appointment_called_off"
   ],
   "additionalProperties": false
 }

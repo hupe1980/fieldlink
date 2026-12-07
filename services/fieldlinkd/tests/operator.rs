@@ -4,8 +4,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{COORDINATOR, Options, SYSTEM, bearer, ctx_with};
-use fieldlink_service::events::catalog;
+use common::{COORDINATOR, Options, SYSTEM, bearer, catalog, ctx_with};
 use serde_json::json;
 
 const USER: &str = "x-forwarded-user";

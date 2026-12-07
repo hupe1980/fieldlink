@@ -7,8 +7,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{Options, ctx, ctx_with, data_dir_with, sample};
-use fieldlink_service::events::catalog;
+use common::{Options, catalog, ctx, ctx_with, data_dir_with, sample};
 use fieldlinkd::{load, packages};
 use serde_json::{Value, json};
 use sqlx::Executor;

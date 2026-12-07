@@ -78,7 +78,7 @@ export function commands(origin: string, road: RoadState, offerKey: string | und
     },
     subscribe: {
       curl: [
-        `curl -s -X POST ${auth} -H "Content-Type: application/json" -d '{"name":"Testempfänger","url":"${v1}/dev/sink","patterns":["de.fieldlink.job.*","de.fieldlink.visit.*"]}' ${v1}/subscriptions`,
+        `curl -s -X POST ${auth} -H "Content-Type: application/json" -d '{"name":"Testempfänger","url":"${v1}/dev/sink","filters":[{"any":[{"prefix":{"type":"de.fieldlink.job."}},{"prefix":{"type":"de.fieldlink.visit."}}]}]}' ${v1}/subscriptions`,
         `curl -s -X POST ${auth} ${v1}/subscriptions/${road.subscription?.id ?? "<id>"}/ping`,
       ],
       cli: null,

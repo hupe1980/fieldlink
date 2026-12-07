@@ -1,40 +1,54 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { dropDraft, forgetDrafts, readDraft, readingFault, setCapture, setOutcome, toDecimal } from "./draft";
+import { dropDraft, forgetDrafts, readDraft, readingFault, replacePhoto, setCapture, setOutcome, toDecimal } from "./draft";
+import { entries, identify, readEntry, resetStore } from "./store";
 
-beforeEach(() => forgetDrafts());
+beforeEach(() => resetStore("m-1"));
 
 describe("a visit's draft", () => {
-  it("is written to the tab's storage under the visit's id at every change", () => {
+  it("is written to the Monteur's store under the visit's id at every change", async () => {
     setCapture("v1", "old-serial", { kind: "scan", value: "1ESY1160131375", entered: "typed" });
     setCapture("v1", "old-reading", { kind: "reading", values: { "1.8.1": "45210,5" } });
-    expect(JSON.parse(sessionStorage.getItem("fieldlink.visit.v1") ?? "{}")).toMatchObject({
+    expect(await readEntry("m-1:draft:v1")).toMatchObject({
       captures: { "old-serial": { kind: "scan", value: "1ESY1160131375", entered: "typed" }, "old-reading": { values: { "1.8.1": "45210,5" } } },
     });
-    expect(sessionStorage.getItem("fieldlink.visit.v2")).toBeNull();
+    expect(await readEntry("m-1:draft:v2")).toBeUndefined();
   });
 
-  it("is read back after a reload", () => {
+  it("is read back after a reload", async () => {
     setCapture("v1", "old-photo", { kind: "photo", digest: "sha256:aa", kept: { reason: "too-dark", note: null } });
     setOutcome("v1", { outcome: "no-access", reason: "room-locked" });
-    forgetDrafts();
+    await forgetDrafts();
     const draft = readDraft("v1");
     expect(draft.captures["old-photo"]).toEqual({ kind: "photo", digest: "sha256:aa", kept: { reason: "too-dark", note: null } });
     expect(draft.outcome).toEqual({ outcome: "no-access", reason: "room-locked", note: "", photo: null });
   });
 
-  it("loses a capture that is taken back, and everything when the visit ends", () => {
+  it("loses a capture that is taken back, and everything when the visit ends", async () => {
     setCapture("v1", "marks", { kind: "choice", option: "intact" });
     setCapture("v1", "marks", null);
     expect(readDraft("v1").captures).toEqual({});
     setCapture("v1", "marks", { kind: "choice", option: "damaged" });
     dropDraft("v1");
-    expect(sessionStorage.getItem("fieldlink.visit.v1")).toBeNull();
+    expect(await readEntry("m-1:draft:v1")).toBeUndefined();
     expect(readDraft("v1").captures).toEqual({});
   });
 
-  it("starts empty when what is stored cannot be read", () => {
-    sessionStorage.setItem("fieldlink.visit.v9", "{not json");
-    expect(readDraft("v9")).toEqual({ captures: {}, outcome: { outcome: null, reason: null, note: "", photo: null } });
+  it("names the service's digest once a photo on the phone has been sent", () => {
+    setCapture("v1", "old-photo", { kind: "photo", digest: "local:p1", kept: null });
+    setOutcome("v1", { photo: "local:p2" });
+    replacePhoto("local:p1", "sha256:aa");
+    replacePhoto("local:p2", "sha256:bb");
+    expect(readDraft("v1").captures["old-photo"]).toEqual({ kind: "photo", digest: "sha256:aa", kept: null });
+    expect(readDraft("v1").outcome.photo).toBe("sha256:bb");
+  });
+
+  it("is another person's under another link, and not shown", async () => {
+    setCapture("v1", "marks", { kind: "choice", option: "intact" });
+    await identify("m-2");
+    expect(readDraft("v1").captures).toEqual({});
+    expect(await entries("draft")).toEqual([]);
+    await identify("m-1");
+    expect(readDraft("v1").captures).toEqual({ marks: { kind: "choice", option: "intact" } });
   });
 });
 

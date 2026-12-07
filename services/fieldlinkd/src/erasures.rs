@@ -8,7 +8,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use fieldlink_core::{HistoryCause, JobState, explain};
 use fieldlink_service::auth::{CoordinatorOrSystem, Credential};
-use fieldlink_service::events::{self, Command, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent};
 use fieldlink_service::{Fault, Problem, ProblemCode, blobs, tx};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::api;
 use crate::jobs;
+use crate::kinds;
 use crate::state::{ApiResult, AppState, berlin_day, rfc3339};
 use crate::visits;
 
@@ -72,18 +73,6 @@ pub async fn refuse_erased(conn: &mut PgConnection, job: Uuid) -> ApiResult<()> 
         )),
         None => Ok(()),
     }
-}
-
-/// The parts of the `CloudEvent` fieldlink reads; extensions are allowed and ignored.
-#[derive(Debug, Deserialize)]
-struct Envelope {
-    specversion: String,
-    id: String,
-    source: String,
-    #[serde(rename = "type")]
-    kind: String,
-    dataschema: Option<String>,
-    data: Option<Value>,
 }
 
 /// A reference the erasure names.
@@ -175,7 +164,7 @@ pub async fn receive(
     // `confirm_to` is never read: the answer leaves only over the subscriptions.
     let event = NewEvent {
         job_id: None,
-        kind: catalog::ERASURE_CONFIRMED,
+        kind: kinds::ERASURE_CONFIRMED,
         subject: erasure.subject["id"]
             .as_str()
             .unwrap_or_default()
@@ -201,17 +190,16 @@ pub async fn receive(
 /// The erasure the body states, or the refusal naming what does not fit.
 fn read(state: &AppState, body: &[u8]) -> ApiResult<Erasure> {
     let not_profile = || Problem::invalid(message::not_profile());
-    let envelope: Envelope = serde_json::from_slice(body).map_err(|_| not_profile())?;
+    // The kit reads the envelope strictly: the id becomes this answer's causationid.
+    let envelope = cloudevents_kit::json::from_slice(body).map_err(|_| not_profile())?;
     let bounded = |text: &str, most: usize| !text.trim().is_empty() && text.len() <= most;
-    if envelope.specversion != "1.0"
-        || !bounded(&envelope.id, 256)
-        || !bounded(&envelope.source, 512)
-        || envelope.kind.trim().is_empty()
-        || envelope.dataschema.as_deref() != Some(catalog::ERASURE)
+    if !bounded(envelope.id(), 256)
+        || !bounded(envelope.source(), 512)
+        || envelope.dataschema() != Some(kinds::ERASURE)
     {
         return Err(not_profile());
     }
-    let data = envelope.data.ok_or_else(not_profile)?;
+    let data: Value = envelope.data_as().map_err(|_| not_profile())?;
     let faults: Vec<Fault> = state
         .erasure_schema
         .iter_errors(&data)
@@ -231,6 +219,13 @@ fn read(state: &AppState, body: &[u8]) -> ApiResult<Erasure> {
     let also = data.get("also_known_as").cloned().unwrap_or(json!([]));
     let mut references: Vec<Reference> = serde_json::from_value(also).map_err(|_| not_profile())?;
     references.push(serde_json::from_value(data["subject"].clone()).map_err(|_| not_profile())?);
+    // The subject's id is the Confirmation event's subject.
+    if references
+        .iter()
+        .any(|reference| !fieldlink_core::text::is_plain(&reference.id))
+    {
+        return Err(not_profile());
+    }
     if references.len() > MAX_REFERENCES {
         let detail = message::references(references.len(), MAX_REFERENCES);
         return Err(Problem::new(ProblemCode::Limit, detail));
@@ -242,9 +237,9 @@ fn read(state: &AppState, body: &[u8]) -> ApiResult<Erasure> {
         })
         .ok_or_else(not_profile)?;
     Ok(Erasure {
-        event_id: envelope.id,
+        event_id: envelope.id().to_owned(),
         erased_at,
-        source: envelope.source,
+        source: envelope.source().to_owned(),
         subject: data["subject"].clone(),
         references,
         basis: data["basis"].as_str().unwrap_or_default().to_owned(),
@@ -413,13 +408,13 @@ async fn confirmation(
 
 /// The refusals of an erasure; they name the profile, so they live with its mapping.
 mod message {
-    use fieldlink_service::events::catalog;
+    use crate::kinds;
 
     /// `invalid-input`: an erasure that is no `erasure@1` event.
     pub fn not_profile() -> String {
         format!(
             "Bitte ein CloudEvent 1.0 mit `id`, `source`, `type` und `dataschema` {} senden.",
-            catalog::ERASURE
+            kinds::ERASURE
         )
     }
 

@@ -1,0 +1,33 @@
+[package]
+name         = "fieldlink-events"
+description  = "The CloudEvents types fieldlink sends: name, schema URI, data classification and personal data per type, with an optional strict envelope. no_std, no dependencies by default."
+readme       = "README.md"
+keywords     = ["field-service", "cloudevents", "events", "catalogue", "no-std"]
+categories   = ["no-std", "encoding"]
+version.workspace      = true
+authors.workspace      = true
+edition.workspace      = true
+license.workspace      = true
+repository.workspace   = true
+homepage.workspace     = true
+rust-version.workspace = true
+
+[features]
+default  = []
+## Build and open events on cloudevents-kit, with a receiver's attributes as required arguments.
+envelope = ["dep:cloudevents-kit", "dep:serde_json", "dep:time"]
+
+[dependencies]
+cloudevents-kit = { workspace = true, optional = true, features = ["json", "time"] }
+serde_json      = { workspace = true, optional = true }
+time            = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+time       = { workspace = true, features = ["macros"] }
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true

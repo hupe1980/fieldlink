@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useT } from "../../i18n";
 import { formatDate } from "../../i18n/format";
 import { Page } from "../../ui/Page";
+import { Status } from "../../ui/Status";
 import { EmptyState, ErrorState, Skeleton } from "../../ui/states";
 import { SiteJobs } from "./SiteJobs";
 import { firmHomeQuery, firmStreetsQuery } from "../queries";
@@ -51,6 +52,12 @@ export function Streets() {
                       <Link to="/f/strasse/$postcode/$street" params={params} className="firm-rowlink">
                         {street.street}
                       </Link>
+                      {/* The office calls these households before it plans the street. */}
+                      {street.wishes > 0 ? (
+                        <span className="block">
+                          <Status kind="mark">{t("firm.jobs.wishes", { count: street.wishes })}</Status>
+                        </span>
+                      ) : null}
                     </td>
                     {counts.map((count) => (
                       <td key={count} role="cell" className="c-count num" data-label={t(`firm.jobs.columns.${count}`)} {...(street[count] === 0 ? { "data-zero": "" } : {})}>

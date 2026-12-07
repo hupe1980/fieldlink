@@ -5,7 +5,7 @@ import { Checkbox, CheckboxGroup, FieldError, Label } from "react-aria-component
 import { api, call, type Schemas } from "../../api/client";
 import { ApiProblem } from "../../api/problem";
 import { subscriptionsQuery } from "../../api/queries";
-import { useT, type MessageKey, type T } from "../../i18n";
+import { useT } from "../../i18n";
 import { formatDateTime } from "../../i18n/format";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
@@ -15,61 +15,67 @@ import { Sheet } from "../../ui/Sheet";
 import { EmptyState, problemText } from "../../ui/states";
 import { Status } from "../../ui/Status";
 import { hostOf } from "../format";
+import { AREAS, areaLabel, filtersLabel, filtersOf, type Area, type Filter } from "./filters";
 import { Rows, type RowColumn } from "./Rows";
 import { SecretDialog } from "./SecretDialog";
 
 const route = getRouteApi("/desk/abos/");
 type Subscription = Schemas["Subscription"];
 
-/** The patterns a subscription can be made with here, widest first. */
-export const PATTERNS = ["de.fieldlink.*", "de.fieldlink.job.*", "de.fieldlink.visit.*", "de.fieldlink.package.*", "de.fieldlink.statement.*", "de.fieldlink.erasure.*"] as const;
-
-const PATTERN_WORD: Record<string, MessageKey> = {
-  "de.fieldlink.*": "abos.pattern.all",
-  "de.fieldlink.job.*": "abos.pattern.job",
-  "de.fieldlink.visit.*": "abos.pattern.visit",
-  "de.fieldlink.package.*": "abos.pattern.package",
-  "de.fieldlink.statement.*": "abos.pattern.statement",
-  "de.fieldlink.erasure.*": "abos.pattern.erasure",
-};
-
-/** A pattern in words; one the screen has no word for (a single event type) is shown as it is. */
-export const patternLabel = (t: T, pattern: string): string => {
-  const word = PATTERN_WORD[pattern];
-  return word ? t(word) : pattern;
-};
-
 export function SubscriptionState({ subscription }: { subscription: Pick<Subscription, "state"> }) {
   const t = useT();
   return <Status kind={subscription.state === "active" ? "yes" : "mark"}>{t(`abos.state.${subscription.state}`)}</Status>;
 }
 
-type Faults = { name?: string | undefined; url?: string | undefined; patterns?: string | undefined; other?: string | undefined };
+type Faults = { name?: string | undefined; url?: string | undefined; filters?: string | undefined; other?: string | undefined };
+
+/** The custom list as typed: filters, or `null` when it is no JSON list of objects. */
+function typed(text: string): Filter[] | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return Array.isArray(value) && value.every((item) => typeof item === "object" && item !== null && !Array.isArray(item)) ? (value as Filter[]) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The sheet that creates a subscription. Each refusal is said at the field it is about. */
 function Create({ isOpen, onClose, onCreated }: { isOpen: boolean; onClose: () => void; onCreated: (made: Schemas["SubscriptionSecret"]) => void }) {
   const t = useT();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [patterns, setPatterns] = useState<string[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [custom, setCustom] = useState(false);
+  const [text, setText] = useState("");
   const [faults, setFaults] = useState<Faults>({});
   const [pending, setPending] = useState(false);
 
   // Plain state, no mutation: the answer holds the secret and must not rest in any cache.
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const filters = custom ? typed(text) : filtersOf(areas);
+    if (!filters) {
+      setFaults({ filters: t("abos.customInvalid") });
+      return;
+    }
     setPending(true);
     setFaults({});
     try {
-      const made = await call(api.POST("/api/v1/subscriptions", { body: { name: name.trim(), url: url.trim(), patterns } }));
+      const made = await call(api.POST("/api/v1/subscriptions", { body: { name: name.trim(), url: url.trim(), filters } }));
       setName("");
       setUrl("");
-      setPatterns([]);
+      setAreas([]);
+      setText("");
       onCreated(made);
     } catch (error) {
-      const at = (field: string) => (error instanceof ApiProblem ? error.faults.find((fault) => fault.field === field)?.sentence : undefined);
-      const found: Faults = { name: at("/name"), url: at("/url"), patterns: at("/patterns") };
-      setFaults(found.name || found.url || found.patterns ? found : { other: problemText(t, error) });
+      const faultsOf = error instanceof ApiProblem ? error.faults : [];
+      const at = (field: string) => faultsOf.find((fault) => fault.field === field)?.sentence;
+      // A filter's own fault names its place in the list.
+      const filter = faultsOf.find((fault) => fault.field.startsWith("/filters"));
+      const place = filter?.field.match(/^\/filters\/(\d+)$/)?.[1];
+      const filterSentence = !filter ? undefined : place !== undefined && custom ? t("abos.filterAt", { n: Number(place) + 1, sentence: filter.sentence }) : !custom && filter.code === "missing" ? t("abos.areasNeeded") : filter.sentence;
+      const found: Faults = { name: at("/name"), url: at("/url"), filters: filterSentence };
+      setFaults(found.name || found.url || found.filters ? found : { other: problemText(t, error) });
     } finally {
       setPending(false);
     }
@@ -80,18 +86,31 @@ function Create({ isOpen, onClose, onCreated }: { isOpen: boolean; onClose: () =
       <form onSubmit={(event) => void submit(event)} noValidate className="grid gap-4">
         <Field label={t("abos.name")} value={name} onChange={setName} maxLength={100} autoFocus error={faults.name} />
         <Field label={t("abos.url")} value={url} onChange={setUrl} type="url" inputMode="url" maxLength={2000} error={faults.url} />
-        <CheckboxGroup className="field" value={patterns} onChange={setPatterns} isInvalid={Boolean(faults.patterns)}>
-          <Label className="field-label">{t("abos.patterns")}</Label>
+        <CheckboxGroup className="field" value={areas} onChange={(chosen) => setAreas(chosen as Area[])} isDisabled={custom} isInvalid={Boolean(faults.filters) && !custom}>
+          <Label className="field-label">{t("abos.filters")}</Label>
           <div className="checks">
-            {PATTERNS.map((pattern) => (
-              <Checkbox key={pattern} value={pattern} className="check">
+            {AREAS.map((area) => (
+              <Checkbox key={area || "all"} value={area} className="check">
                 <span className="box" aria-hidden="true" />
-                {patternLabel(t, pattern)}
+                {areaLabel(t, area)}
               </Checkbox>
             ))}
           </div>
-          <FieldError className="field-error">{faults.patterns}</FieldError>
+          <FieldError className="field-error">{custom ? undefined : faults.filters}</FieldError>
         </CheckboxGroup>
+        <Checkbox
+          isSelected={custom}
+          onChange={(on) => {
+            setCustom(on);
+            setFaults({});
+            if (on && !text) setText(JSON.stringify(filtersOf(areas.length ? areas : [""]), null, 2));
+          }}
+          className="check"
+        >
+          <span className="box" aria-hidden="true" />
+          {t("abos.custom")}
+        </Checkbox>
+        {custom ? <Field label={t("abos.customLabel")} hint={t("abos.customHint")} value={text} onChange={setText} multiline code error={faults.filters} /> : null}
         {faults.other ? (
           <p className="field-error" role="alert">
             {faults.other}
@@ -124,7 +143,7 @@ export function Abos() {
   const columns: RowColumn<Subscription>[] = [
     { id: "name", header: t("abos.columns.name"), cell: (row) => <span className="ref">{row.name}</span> },
     { id: "url", header: t("abos.columns.url"), cell: (row) => <span title={row.url}>{hostOf(row.url)}</span> },
-    { id: "patterns", header: t("abos.columns.patterns"), cell: (row) => row.patterns.map((pattern) => patternLabel(t, pattern).replace(/ \(.*\)$/, "")).join(", ") },
+    { id: "filters", header: t("abos.columns.filters"), cell: (row) => filtersLabel(t, row.filters) },
     { id: "state", header: t("abos.columns.state"), cell: (row) => <SubscriptionState subscription={row} /> },
     { id: "pending", header: t("abos.columns.pending"), cell: (row) => row.pending },
     { id: "failed", header: t("abos.columns.failed"), cell: (row) => row.failed },

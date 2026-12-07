@@ -487,6 +487,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "cloudevents-kit"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "965a35b31891572365e619ba1cbcd42319d629b8da5799ce3422a0fc01f06536"
+dependencies = [
+ "serde",
+ "serde_json",
+ "time",
+]
+
+[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1022,7 +1033,7 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "fieldlink"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "clap",
@@ -1047,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "fieldlink-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -1063,11 +1074,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "fieldlink-events"
+version = "0.4.0"
+dependencies = [
+ "cloudevents-kit",
+ "serde_json",
+ "time",
+]
+
+[[package]]
 name = "fieldlink-service"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "cloudevents-kit",
+ "fieldlink-events",
  "getrandom 0.4.3",
  "hmac",
  "http-body-util",
@@ -1093,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "fieldlink-wasm"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "fieldlink-core",
@@ -1103,14 +1125,16 @@ dependencies = [
 
 [[package]]
 name = "fieldlinkd"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
  "calamine",
+ "cloudevents-kit",
  "csv",
  "encoding_rs",
  "fieldlink-core",
+ "fieldlink-events",
  "fieldlink-service",
  "getrandom 0.4.3",
  "http-body-util",
@@ -2027,9 +2051,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "metering"
-version = "0.29.1"
+version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb11b53af70e9313ea477b8895b2e03848f0ab626780bfb400a849fa82cc79c2"
+checksum = "e036da9356f05d0e9308ea2b736f1d21f77c545922f4a111b4a2802000173888"
 dependencies = [
  "bnum",
  "jiff",
@@ -3232,9 +3256,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",

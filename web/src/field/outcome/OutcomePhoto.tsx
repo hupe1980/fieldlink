@@ -42,7 +42,7 @@ function Taking({ job, home, visit }: { job: JobDetail; home: Home; visit: strin
     },
     [visit, back],
   );
-  const shutter = useShutter(job.id, visit, "outcome", onDone);
+  const shutter = useShutter(job, home, visit, "outcome", onDone);
   const stream = useStream(!shutter.pending);
   const dev = useDev(home.development);
   const samples = dev ? <dev.SamplePhotos onPick={(picture) => void shutter.send(picture)} /> : null;
@@ -84,6 +84,11 @@ function Taking({ job, home, visit }: { job: JobDetail; home: Home; visit: strin
       {shutter.unreadable ? (
         <Band kind="no" urgent>
           {t("field.capture.photo.unreadable")}
+        </Band>
+      ) : null}
+      {shutter.noRoom ? (
+        <Band kind="no" urgent>
+          {t("field.capture.photo.noRoom")}
         </Band>
       ) : null}
       {shutter.pending && shutter.shown ? (

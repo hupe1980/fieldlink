@@ -1,8 +1,9 @@
 [package]
 name         = "fieldlink-service"
-description  = "The kit a fieldlink daemon is built from: configuration, the clock, bearer tokens and access tokens, problems, the event catalogue, idempotency, the operations listener with probes and metrics, logs and traces. No domain."
+description  = "The kit a fieldlink daemon is built from: configuration, the clock, bearer tokens and access tokens, problems, the event table and envelope, idempotency, the operations listener with probes and metrics, logs and traces. No domain."
 readme       = "README.md"
-publish      = false
+keywords     = ["field-service", "service", "cloudevents", "axum", "postgres"]
+categories   = ["web-programming::http-server"]
 version.workspace      = true
 authors.workspace      = true
 edition.workspace      = true
@@ -12,6 +13,8 @@ homepage.workspace     = true
 rust-version.workspace = true
 
 [dependencies]
+fieldlink-events = { workspace = true, features = ["envelope"] }
+cloudevents-kit  = { workspace = true, features = ["json", "time"] }
 axum        = { workspace = true }
 tokio       = { workspace = true }
 sqlx        = { workspace = true }

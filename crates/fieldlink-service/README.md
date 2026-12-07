@@ -6,13 +6,13 @@ knows what a job or a package is.
 
 | Module | What it owns |
 |---|---|
-| `config` | `fieldlinkd.toml` and `FIELDLINK_*`; every fault of a configuration at once |
+| `config` | `fieldlinkd.toml` and `FIELDLINK_*`; a secret also from the file `FIELDLINK_<NAME>_FILE` names, as container secrets are mounted; every fault of a configuration at once |
 | `clock` | the only read of the wall clock; a simulated clock keeps its offset in the `clock` table |
 | `auth` | bearer tokens as SHA-256 digests, the roles `coordinator`, `system` and `subscriber`, link keys through a lookup the daemon gives, the operator's sign-in proxy headers beside the coordinator's token, the credential layer, the actor and the extractors of each kind |
 | `links` | the keys of a firm's and a Monteur's link: minted from 32 random bytes, stored and found by their digest |
 | `signing` | the Ed25519 key that signs bundles and statements: loaded from a file the service's user alone may read, refused when it is the development key outside development mode; `keygen` writes one with mode 0600; `Debug` shows the fingerprint only |
 | `problem` | RFC 9457 refusals: `type`, `title`, `status`, `detail`, `code`, `faults` |
-| `events` | the catalogue of event types, the `event` table (appended in the change's transaction, read in order) and the CloudEvents 1.0 envelope with `partitionkey`, a ten-digit `sequence`, `correlationid`, `causationid`, `authtype` and `authid` |
+| `events` | the `event` table (appended in the change's transaction, read in order) with each type's schema and classification, and the CloudEvents 1.0 envelope built by [`fieldlink-events`](https://crates.io/crates/fieldlink-events): `partitionkey`, a ten-digit `sequence`, `correlationid`, `causationid`, `authtype` and `authid`. An envelope the kit refuses fails the append, never a reader |
 | `idempotency` | the `Idempotency-Key` layer for `POST` |
 | `blobs` | files named by the SHA-256 of their bytes, for the service's user alone, hashed again when read |
 | `webhooks` | the secret, the signature and the verification of a delivery as Standard Webhooks describes them |
@@ -49,3 +49,15 @@ knows what a job or a package is.
 
 The tables the kit reads and writes (`clock`, `event`, `idempotency_key`) are part
 of the daemon's one schema file.
+
+## A daemon on the kit
+
+`examples/minimal.rs` is a public port that refuses as
+RFC 9457 problems and logs route templates, and the operations listener with
+`/livez`, `/readyz` and a gauge on `/metrics`, both draining on `SIGTERM`:
+
+```sh
+DATABASE_URL=postgres://… cargo run -p fieldlink-service --example minimal
+curl -i 127.0.0.1:8080/nothing
+curl 127.0.0.1:8081/readyz
+```

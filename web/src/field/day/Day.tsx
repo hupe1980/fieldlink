@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { markDevelopment } from "../../api/development";
 import { formatDate, formatWeekday } from "../../i18n/format";
+import { Band } from "../../lite/Band";
 import { Button } from "../../lite/Button";
 import { Link } from "../../lite/Link";
 import { Field } from "../../lite/Field";
 import { navigate, useLocation, withQuery } from "../../lite/location";
 import { Status } from "../../ui/Status";
 import { loadDomain } from "../domain";
+import { hasArrived, useAllWaiting, type WaitingVisit } from "../kept";
 import { Frame, Waiting } from "../Frame";
 import { useT } from "../i18n";
 import { dayPath, jobPath } from "../paths";
@@ -45,6 +47,17 @@ function DayOf({ home }: { home: Home }) {
   const hasSerial = buildings.some((building) => building.jobs.some((job) => job.serial));
   const scanning = hasSerial && query.get("scannen") === "1";
   const first = home.person.name.split(" ")[0] ?? home.person.name;
+  const waiting = useAllWaiting();
+  const waitOf = (job: string): WaitingVisit | undefined => waiting.find((wait) => wait.job === job);
+  const needs = waiting.filter((wait) => wait.state === "needs").length;
+  const stored = waiting.length - needs;
+  const stateOf = (job: { id: string; state: keyof typeof JOB_SHAPE; state_label: string }) => {
+    const wait = waitOf(job.id);
+    if (wait) return wait.state === "needs" ? { kind: "no" as const, label: t("field.waiting.needs") } : { kind: "wait" as const, label: t(wait.state === "sending" ? "field.waiting.sending" : "field.waiting.stored") };
+    // Until the day is read again its row still says open or begun; the service's own word wins once it has one.
+    if (hasArrived(job.id) && (job.state === "open" || job.state === "started")) return { kind: "yes" as const, label: t("field.waiting.arrived") };
+    return { kind: JOB_SHAPE[job.state], label: job.state_label };
+  };
   const others = home.days.filter((other) => other.day !== shown);
 
   // The development line shows wherever the service says it runs in development mode.
@@ -67,6 +80,12 @@ function DayOf({ home }: { home: Home }) {
       )}
     >
       <p className="e-lead">{t("field.day.hello", { name: first })}</p>
+      {waiting.length > 0 ? (
+        <Band kind={needs > 0 ? "no" : "warn"}>
+          {stored > 0 ? <p>{t("field.waiting.count", { count: stored })}</p> : null}
+          {needs > 0 ? <p>{t("field.waiting.needsCount", { count: needs })}</p> : null}
+        </Band>
+      ) : null}
       <Problem error={day.error} />
       {buildings.length > 0 ? (
         <Field type="search" label={t("field.day.search")} value={reference} onChange={setReference}
@@ -102,11 +121,13 @@ function DayOf({ home }: { home: Home }) {
                 <small className="num">{open > 0 ? t("field.day.open", { count: open }) : t("field.day.allDone")}</small>
               </h2>
               <ul aria-label={t("field.day.jobs", { address })}>
-                {building.jobs.map((job) => (
+                {building.jobs.map((job) => {
+                  const state = stateOf(job);
+                  return (
                   <li key={job.id}>
                     <Link to={jobPath(job.id)} className="e-job">
-                      <Status kind={JOB_SHAPE[job.state]}>
-                        <span className="sr-only">{job.state_label}</span>
+                      <Status kind={state.kind}>
+                        <span className="sr-only">{state.label}</span>
                       </Status>
                       {job.serial ? (
                         <span className="e-serial" aria-label={t("field.day.meter", { serial: job.serial })}>
@@ -117,7 +138,7 @@ function DayOf({ home }: { home: Home }) {
                       )}
                       <span className="e-name">{job.customer_name || job.job_type_name}</span>
                       <span className="e-state" aria-hidden="true">
-                        {job.state_label}
+                        {state.label}
                       </span>
                       {job.rework || (job.not_before && job.not_before.slice(0, 10) > shown) ? (
                         <span className="e-extra">
@@ -127,7 +148,8 @@ function DayOf({ home }: { home: Home }) {
                       ) : null}
                     </Link>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </section>
           );

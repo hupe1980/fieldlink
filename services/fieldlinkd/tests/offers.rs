@@ -7,9 +7,8 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{PUBLIC_URL, bearer, ctx, sample};
+use common::{PUBLIC_URL, bearer, catalog, ctx, sample};
 use fieldlink_service::Config;
-use fieldlink_service::events::catalog;
 use serde_json::{Value, json};
 use sqlx::Row as _;
 

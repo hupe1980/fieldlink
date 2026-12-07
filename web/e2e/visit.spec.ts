@@ -318,7 +318,7 @@ test("Abos by keyboard: a refused address, a secret shown once, and a subscripti
   const sheet = page.getByRole("dialog", { name: "Abo anlegen" });
   await sheet.getByRole("textbox", { name: "Name" }).fill("Abrechnung");
   await sheet.getByRole("textbox", { name: "Adresse (https)" }).fill("https://127.0.0.1/x");
-  for (const name of ["Aufträge (de.fieldlink.job.*)", "Besuche (de.fieldlink.visit.*)"]) {
+  for (const name of ["Aufträge", "Besuche"]) {
     await tabTo(page, sheet.getByRole("checkbox", { name }));
     await page.keyboard.press("Space");
     await expect(sheet.getByRole("checkbox", { name })).toBeChecked();

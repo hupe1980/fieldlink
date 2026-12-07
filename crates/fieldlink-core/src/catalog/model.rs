@@ -454,13 +454,15 @@ impl Check {
 /// How long a job's record is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Retention {
-    /// Work on a measuring device: five years.
+    /// Work on a measuring device: five years, the most § 31 Abs. 2 Nr. 4 MessEG asks
+    /// of the Verwender (three months past the Eichfrist, at most five years); the
+    /// Eichfrist is the Verwender's to know, so the record keeps the maximum.
     #[serde(rename = "messgeraet-5")]
     Messgeraet5,
-    /// A work: two years.
+    /// A work: two years, the limitation of § 634a Abs. 1 Nr. 1 BGB.
     #[serde(rename = "werk-2")]
     Werk2,
-    /// A building work: five years.
+    /// A building work: five years, the limitation of § 634a Abs. 1 Nr. 2 BGB.
     #[serde(rename = "bauwerk-5")]
     Bauwerk5,
 }

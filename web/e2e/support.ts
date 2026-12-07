@@ -154,3 +154,9 @@ export async function watchLocation(page: Page) {
   });
   return async () => expect(await page.evaluate(() => (window as unknown as { __asked: { count: number } }).__asked.count)).toBe(0);
 }
+
+/** The brand mark keeps its icon size on every entry: it has no size of its own. */
+export async function expectSmallMark(page: Page) {
+  const box = await page.locator(".brand-mark").first().boundingBox();
+  expect(box?.width ?? 0).toBeLessThanOrEqual(40);
+}

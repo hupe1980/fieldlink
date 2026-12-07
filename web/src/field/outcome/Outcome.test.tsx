@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { clearResources } from "../../lite/resource";
 import * as db from "../../mocks/db";
 import { seedFailedVisit, seedStarted } from "../../mocks/seed";
@@ -10,6 +10,9 @@ import { forgetDrafts } from "../draft";
 import { connectionBack } from "../net";
 import { jobPath, outcomePath, outcomePhotoPath } from "../paths";
 import { enter } from "../session";
+import { resetStore } from "../store";
+
+beforeEach(() => resetStore(mock.monteurId("jonas-keller")));
 
 function open(path: string, key: string) {
   clearResources();

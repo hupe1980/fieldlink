@@ -85,10 +85,25 @@ export function formatAgreed(agreed: { on: string; from: string | null; until: s
   return agreed.half_day ? `${day}, ${HALF_DAY[agreed.half_day]}` : day;
 }
 
+/** `Di, 15.12.2026 oder Mi, 16.12.2026, nachmittags`: a household's wish, each day as named. */
+export function formatWish(request: { days: readonly string[]; half_day?: keyof typeof HALF_DAY | null }): string {
+  const days = request.days.map(formatWeekday).join(" oder ");
+  return request.half_day ? `${days}, ${HALF_DAY[request.half_day]}` : days;
+}
+
 /** `Do, 19.11.2026 08:00` */
 export function formatDateTime(instant: string): string {
   const p = read(instant);
   return p ? `${p.weekday}, ${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}` : instant;
+}
+
+/** Whether two instants read the same to the minute: a phone's finish time and the service's receipt are told apart only when they differ. */
+export const sameMinute = (a: string, b: string): boolean => formatDateTime(a) === formatDateTime(b);
+
+/** `07:42` in Berlin. */
+export function formatTime(instant: string): string {
+  const p = read(instant);
+  return p ? `${p.hour}:${p.minute}` : instant;
 }
 
 /** `48143–48149`, or the one postcode. */

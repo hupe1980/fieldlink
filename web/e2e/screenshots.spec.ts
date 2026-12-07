@@ -1,6 +1,6 @@
 // The screenshots the README and the site show, taken from a service in
 // development mode and written to site/static/screenshots: the Desk, the firm's
-// offer and workspace, Einsatz on a phone, a job with its visit, Abnahme, a sealed
+// offer and workspace, the household's page and Einsatz on a phone, a job with its visit, Abnahme, a sealed
 // statement with its lines, and the Akte:
 //
 //   SCREENSHOTS=1 npm run e2e -- screenshots
@@ -143,6 +143,33 @@ for (const scheme of ["light", "dark"] as const) {
     await sheet.getByRole("heading").click();
     await shot("firm-assign");
     await page.keyboard.press("Escape");
+
+    // The household's page on a phone: a window agreed for one job, the link from the Desk.
+    const householdPath = await page.evaluate(async () => {
+      const session = async (role: string) => ((await (await fetch(`/api/v1/dev/session?role=${role}`)).json()) as { token: string }).token;
+      const desk = { authorization: `Bearer ${await session("coordinator")}`, "content-type": "application/json" };
+      const firm = { authorization: `Bearer ${await session("firm")}`, "content-type": "application/json" };
+      const placed = (await (await fetch("/api/v1/jobs?state=placed", { headers: desk })).json()) as { items: { id: string; street: string | null }[] };
+      const job = placed.items.find((item) => item.street !== "Hauptstraße");
+      if (!job) throw new Error("no placed job outside Hauptstraße");
+      const now = ((await (await fetch("/api/v1/dev/clock")).json()) as { now: string }).now;
+      const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date(now));
+      const agreed = { person: "jonas-keller", day, jobs: [job.id], agreed: { from: "08:00", until: "10:00" } };
+      if (!(await fetch("/api/v1/firm/assignments", { method: "POST", headers: firm, body: JSON.stringify(agreed) })).ok) throw new Error("agreement refused");
+      const link = (await (await fetch(`/api/v1/jobs/${job.id}/household-link`, { method: "POST", headers: desk, body: "{}" })).json()) as { url: string };
+      return new URL(link.url).pathname;
+    });
+    const home = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, colorScheme: scheme, locale: "de-DE" });
+    await home.route("**/api/v1/dev/clock", (route) =>
+      route.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ type: "https://fieldlink.dev/problems/not-found", title: "Nicht gefunden", status: 404, code: "not-found", detail: "Das gibt es nicht." }) }),
+    );
+    const household = await home.newPage();
+    await household.goto(householdPath);
+    await expect(household.locator(".slot")).toContainText(/bis 10/);
+    await settle(household);
+    await household.evaluate(() => document.documentElement.style.setProperty("--dev-bar", "0rem"));
+    await household.screenshot({ path: `${OUT}/termin${suffix}.png` });
+    await home.close();
 
     // The coordinator's page of the job, at the visit and what it recorded.
     await page.goto("/desk/auftraege?state=submitted");

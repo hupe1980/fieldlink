@@ -36,9 +36,17 @@ for a receiving system and exports its record for verification.
   link and assigns jobs by street and day; a day agreed with the household goes
   to the client as a confirmed appointment, for the whole day, a half day or a
   window. „Darf er?“ is decided for the person and the day.
+- The household's appointment page: a link the Auftraggeber sends in its own
+  letter shows the agreed day at its precision, puts it into the calendar, names
+  whom to call, and takes a wish for other days that the firm sees and answers.
+  It shows no name, no address and no meter.
 - The visit in a phone's browser, without an install: the Monteur opens an assigned
   job by its reference or scans a meter, with one capture per screen, and „Fertig“ only when the evidence is
   complete. The service decides again when the visit is submitted.
+- A cellar without signal: after the start, captures, photos, „Fertig“ and an
+  outcome are kept on the phone under the Monteur and sent once the connection
+  returns, exactly once; installed, the field app opens without a signal. The
+  record keeps the phone's finish time beside the service's receipt.
 - Photo checks: sharpness is measured by one function, in the browser before the
   shutter and on the service after the upload, and the service's number counts.
   A stored photo carries no metadata.
@@ -88,10 +96,11 @@ for a receiving system and exports its record for verification.
 
 **What does not exist**
 
-- **Offline use.** Starting a visit, uploading a photo and submitting need a
-  connection.
-- **Letters to the customer.** fieldlink writes to no household; a firm records
-  the day it agreed by its own means.
+- **Starting a visit without a connection.** „Darf er?“ is decided by the
+  service at the door; what follows the start works offline.
+- **Letters to the customer.** fieldlink writes to no household: the
+  Auftraggeber sends the appointment page's link, and a firm records the day it
+  agreed by its own means.
 - **Invoices.** A statement is no Gutschrift and no invoice: no VAT, no number
   range, no correction of a sealed statement. Payment is recorded by hand.
 - **A trusted timestamp.** A bundle is signed by the deployment's key; nothing
@@ -229,7 +238,8 @@ goes on from here on both paths.
 | [`crates/fieldlink-core`](crates/fieldlink-core) | The library: the catalogue compiler, both decisions, the job document, frameworks and packages, the rules of a visit's end, the photo measure, the result document, acceptance, the weekly statement, the record and its signed bundle. No I/O, no clock, no float. |
 | [`crates/fieldlink`](crates/fieldlink) | The `fieldlink` command. |
 | [`tools/fieldlink-wasm`](tools/fieldlink-wasm) | The library as a WebAssembly module, for the playground, for the field app and for the verifier page. |
-| [`crates/fieldlink-service`](crates/fieldlink-service) | What a daemon is built from: configuration, the clock, credentials and link keys, the signing key, refusals, events, idempotency, a store of photos, signed deliveries and the guard of their addresses. |
+| [`crates/fieldlink-events`](crates/fieldlink-events) | The event types fieldlink sends, with schema, classification and personal data per type, for a receiver to match on; the strict envelope behind a feature. `no_std`. |
+| [`crates/fieldlink-service`](crates/fieldlink-service) | What a daemon is built from: configuration, the clock, credentials and link keys, the signing key, refusals, events, idempotency, a store of photos, signed deliveries and the guard of their addresses, the operations listener. |
 | [`services/fieldlinkd`](services/fieldlinkd) | The daemon, its schema and its OpenAPI document. |
 | [`web`](web) | The screens, three entries of one build: the coordinator's Desk with the firm's workspace and the development pages, the firm's offer page, and the field app for the Monteur's phone. |
 | [`catalog/example-field-work`](catalog/example-field-work) · [mixed deployment](examples/field-work) | Four field jobs, their receiver contracts, scoped site grant and sample orders. |

@@ -1,13 +1,16 @@
+import { useEffect } from "react";
 import { useLocation } from "../lite/location";
 import { DevSlot } from "../lite/DevSlot";
 import { match } from "../lite/route";
-import { Announcer } from "../ui/announce";
+import { announce, Announcer } from "../ui/announce";
 import { Capture } from "./capture/Capture";
 import { Day } from "./day/Day";
 import { Done } from "./done/Done";
 import { Frame } from "./Frame";
 import { useT } from "./i18n";
 import { Job } from "./job/Job";
+import { useAllWaiting } from "./kept";
+import { startSender } from "./outbox";
 import { Outcome } from "./outcome/Outcome";
 import { OutcomePhoto } from "./outcome/OutcomePhoto";
 import { ROUTES } from "./paths";
@@ -39,12 +42,15 @@ export function App() {
   const t = useT();
   const invalid = useInvalid();
   const { path } = useLocation();
+  const waiting = useAllWaiting();
+  useEffect(() => startSender((count) => announce(t("field.waiting.announced", { count }))), [t]);
   return (
     <>
       <DevSlot role="monteur" />
       {invalid ? (
         <main id="content" className="field-app e-invalid" tabIndex={-1}>
           <h1 tabIndex={-1}>{t("field.invalid")}</h1>
+          {waiting.length > 0 ? <p className="e-lead">{t("field.invalidWaiting", { count: waiting.length })}</p> : null}
         </main>
       ) : (
         <>

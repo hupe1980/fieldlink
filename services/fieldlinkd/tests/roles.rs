@@ -12,7 +12,7 @@ use uuid::Uuid;
 const KINDS: [&str; 5] = ["C", "S", "U", "F", "M"];
 
 /// Every protected route with the kinds that may use it.
-const TABLE: [(&str, &str, &str); 75] = [
+const TABLE: [(&str, &str, &str); 76] = [
     ("GET", "/api/v1/me", "CSU"),
     ("GET", "/api/v1/events", "CSU"),
     ("POST", "/api/v1/jobs", "CS"),
@@ -20,6 +20,7 @@ const TABLE: [(&str, &str, &str); 75] = [
     ("GET", "/api/v1/jobs/{id}", "CS"),
     ("GET", "/api/v1/jobs/{id}/why", "CS"),
     ("POST", "/api/v1/jobs/{id}/cancel", "CS"),
+    ("POST", "/api/v1/jobs/{id}/household-link", "CS"),
     ("POST", "/api/v1/visits/{id}/dispute", "CS"),
     ("POST", "/api/v1/visits/{id}/resolution", "CS"),
     ("POST", "/api/v1/erasures", "CS"),
@@ -106,6 +107,7 @@ const TABLE: [(&str, &str, &str); 75] = [
 /// document in development mode and the development routes.
 fn is_open(path: &str) -> bool {
     path.starts_with("/api/v1/offers/")
+        || path.starts_with("/api/v1/household/")
         || path.starts_with("/api/v1/dev/")
         || path == "/openapi.json"
         || path == "/.well-known/fieldlink-keys.json"

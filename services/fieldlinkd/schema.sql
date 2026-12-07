@@ -190,6 +190,10 @@ CREATE TABLE event (
     causation_id   text,
     authtype       text NOT NULL CHECK (authtype IN ('user', 'app_user', 'service_account', 'system')),
     authid         text CHECK ((authid IS NULL) = (authtype = 'system')),
+    -- What the event went out with, so a replay repeats it whatever the type says later.
+    dataschema     text NOT NULL,
+    classification text NOT NULL CHECK (classification IN ('public', 'confidential')),
+    datacategory   text CHECK (datacategory IN ('standard')),
     UNIQUE (job_id, job_seq)
 );
 CREATE INDEX event_subject ON event (subject, seq);
@@ -213,6 +217,26 @@ CREATE TABLE firm_link (
     development boolean     NOT NULL DEFAULT false
 );
 CREATE UNIQUE INDEX firm_link_live ON firm_link (firm, development) WHERE ended_at IS NULL;
+
+-- The household's appointment page: only the digest of a key is stored. A link
+-- ends; it is never removed. One live link per job.
+CREATE TABLE household_link (
+    id          uuid PRIMARY KEY,
+    key_digest  text        NOT NULL UNIQUE,
+    job_id      uuid        NOT NULL REFERENCES job (id),
+    created_at  timestamptz NOT NULL,
+    ended_at    timestamptz
+);
+CREATE UNIQUE INDEX household_link_live ON household_link (job_id) WHERE ended_at IS NULL;
+
+-- The household's open wish for another day; the history keeps every request. The
+-- firm agreeing a day removes it.
+CREATE TABLE day_request (
+    job_id      uuid        PRIMARY KEY REFERENCES job (id),
+    days        date[]      NOT NULL CHECK (cardinality(days) BETWEEN 1 AND 3),
+    half_day    text        CHECK (half_day IN ('morning', 'afternoon')),
+    created_at  timestamptz NOT NULL
+);
 
 CREATE TABLE mail (
     id         uuid PRIMARY KEY,
@@ -304,7 +328,10 @@ CREATE TABLE visit (
     ended_link      uuid REFERENCES monteur_link (id),
     state           text        NOT NULL CHECK (state IN ('open', 'submitted', 'failed', 'abandoned')),
     started_at      timestamptz NOT NULL,
+    -- When the service received the visit's end.
     ended_at        timestamptz,
+    -- When the phone says it finished: its clock, checked against the start and ours.
+    finished_at     timestamptz CHECK (finished_at IS NULL OR finished_at >= started_at),
     catalog_version text        NOT NULL REFERENCES catalog_version (version),
     -- What was recorded, by capture id, with what the service measured.
     captures        jsonb,
@@ -551,7 +578,8 @@ CREATE TABLE subscription (
     id                    uuid PRIMARY KEY,
     name                  text        NOT NULL,
     url                   text        NOT NULL,
-    patterns              text[]      NOT NULL,
+    -- CloudEvents Subscriptions API filters, as cloudevents-kit writes them back.
+    filters               jsonb       NOT NULL CHECK (jsonb_typeof(filters) = 'array'),
     -- Readable, because every delivery is signed with it. Returned once, logged never.
     secret                text        NOT NULL,
     previous_secret       text,
@@ -775,8 +803,10 @@ BEGIN
         RAISE EXCEPTION 'no job %', target USING ERRCODE = 'no_data_found';
     END IF;
     PERFORM set_config('fieldlink.erasing', target::text, true);
-    UPDATE job_history SET detail = detail - 'reason' - 'note'
-    WHERE job_id = target AND (detail ? 'reason' OR detail ? 'note');
+    UPDATE job_history SET detail = detail - 'reason' - 'note' - 'days'
+    WHERE job_id = target AND (detail ? 'reason' OR detail ? 'note' OR detail ? 'days');
+    UPDATE household_link SET ended_at = at WHERE job_id = target AND ended_at IS NULL;
+    DELETE FROM day_request WHERE job_id = target;
     UPDATE result SET document = '' WHERE job_id = target AND document <> '';
     UPDATE objection SET note = NULL WHERE job_id = target AND note IS NOT NULL;
     UPDATE objection_answer SET text = '' WHERE text <> ''
@@ -811,7 +841,7 @@ GRANT SELECT, INSERT ON framework_version, notice, acceptance, objection, statem
     statement_line, statement_payment, line_objection, objection_answer, visit_dispute
     TO fieldlink_app;
 -- A link ends and a visit closes by an update; neither is ever deleted.
-GRANT SELECT, INSERT, UPDATE ON firm_link, monteur, monteur_link, visit, job_flag, delivery TO fieldlink_app;
+GRANT SELECT, INSERT, UPDATE ON firm_link, monteur, monteur_link, visit, job_flag, delivery, household_link TO fieldlink_app;
 GRANT SELECT, INSERT, DELETE ON photo TO fieldlink_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON assignment, subscription TO fieldlink_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON assignment, subscription, day_request TO fieldlink_app;
 GRANT USAGE ON SEQUENCE event_seq_seq TO fieldlink_app;

@@ -8,8 +8,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{COORDINATOR, SYSTEM, bearer, ctx};
-use fieldlink_service::events::catalog;
+use common::{COORDINATOR, SYSTEM, bearer, catalog, ctx};
 use serde_json::{Value, json};
 use uuid::Uuid;
 

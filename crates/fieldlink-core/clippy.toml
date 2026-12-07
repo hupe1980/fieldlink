@@ -15,4 +15,4 @@ disallowed-methods = [
 ]
 
 # German domain terms read as words, not code.
-doc-valid-idents = ["..", "WebAssembly", "OBIS"]
+doc-valid-idents = ["..", "WebAssembly", "OBIS", "CloudEvents", "MessEG"]

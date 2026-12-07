@@ -24,6 +24,17 @@
       "assets/offer.css"
     ]
   },
+  "termin.html": {
+    "file": "assets/termin.js",
+    "src": "termin.html",
+    "isEntry": true,
+    "imports": [
+      "_shared.js"
+    ],
+    "dynamicImports": [
+      "src/en.ts"
+    ]
+  },
   "einsatz.html": {
     "file": "assets/einsatz.js",
     "src": "einsatz.html",

@@ -60,6 +60,7 @@ fn failed(attempt: u8) -> FailedVisit {
     FailedVisit {
         attempt,
         ended_at: "2026-11-20T10:15:00Z".to_owned(),
+        finished_at: None,
         outcome: Outcome::NoAccess,
         reason: Some(OutcomeReason::RoomLocked),
         party: Party::Customer,
@@ -78,6 +79,7 @@ fn submitted() -> SubmittedVisit {
         attempt: 1,
         started_at: "2026-11-24T09:31:07Z".to_owned(),
         ended_at: "2026-11-24T09:52:40Z".to_owned(),
+        finished_at: None,
         firm_id: "elektro-meier".to_owned(),
         firm_name: "Elektro Meier GmbH".to_owned(),
         person_id: "jonas-keller".to_owned(),
@@ -411,6 +413,7 @@ fn failed_visit() -> impl Strategy<Value = FailedVisit> {
         .prop_map(|(attempt, reason, nobody, photo, note)| FailedVisit {
             attempt,
             ended_at: "2026-11-20T10:15:00Z".to_owned(),
+            finished_at: None,
             outcome: if nobody {
                 Outcome::NobodyHome
             } else {

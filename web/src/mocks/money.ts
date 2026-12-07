@@ -74,7 +74,7 @@ export const berlinDay = (ms: number) => berlin.format(new Date(ms));
 export const today = () => berlinDay(db().now);
 const utc = (day: string) => Date.parse(`${day}T00:00:00Z`);
 export const addDays = (day: string, days: number) => new Date(utc(day) + days * DAY).toISOString().slice(0, 10);
-const isWorkday = (day: string) => {
+export const isWorkday = (day: string) => {
   const weekday = new Date(utc(day)).getUTCDay();
   return weekday !== 0 && weekday !== 6 && !HOLIDAYS.has(day);
 };
@@ -1103,6 +1103,8 @@ function templateJob(): Job {
     id: "",
     erased_at: null,
     agreed: null,
+    day_request: null,
+    household_link_at: null,
     reference: "",
     job_type: "zaehlerwechsel",
     job_type_name: "Zählerwechsel",

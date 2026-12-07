@@ -61,6 +61,7 @@ pub mod scan;
 pub mod settle;
 pub mod sheet;
 pub mod subscription;
+pub mod text;
 pub mod visit;
 pub mod week;
 pub mod workdays;

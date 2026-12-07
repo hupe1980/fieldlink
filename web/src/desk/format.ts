@@ -1,12 +1,4 @@
 // German forms the Desk's visit and delivery screens need beyond dates and money.
-const time = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-
-/** `09:31`, the time of day in Europe/Berlin. */
-export function formatTime(instant: string): string {
-  const at = new Date(instant);
-  return Number.isNaN(at.getTime()) ? instant : time.format(at);
-}
-
 /** `45.210,5` from the exact decimal `45210.5`; the digits never pass through a float. Anything else is shown as it is. */
 export function formatDecimal(value: string): string {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(value);

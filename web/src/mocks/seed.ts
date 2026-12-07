@@ -1,6 +1,7 @@
 // Worlds for tests and for looking at a screen in mock mode: each walks the
 // road by the mock's own functions up to a point and says what it made.
 import type { Schemas } from "../api/lite";
+import { filtersOf } from "../desk/subscriptions/filters";
 import * as db from "./db";
 import * as hooks from "./hooks";
 import * as money from "./money";
@@ -80,7 +81,7 @@ export function seedFailedJob() {
 
 /** A subscription to the built-in receiver for job and visit events; `fail` makes the receiver answer 500. */
 export function seedSubscription(fail = false) {
-  return hooks.create({ name: "Testempfänger", url: `${location.origin}/api/v1/dev/sink${fail ? "?fail=1" : ""}`, patterns: ["de.fieldlink.job.*", "de.fieldlink.visit.*"] });
+  return hooks.create({ name: "Testempfänger", url: `${location.origin}/api/v1/dev/sink${fail ? "?fail=1" : ""}`, filters: filtersOf(["job", "visit"]) });
 }
 
 /** What `POST /dev/play` does by the mock's own functions, one step each. */

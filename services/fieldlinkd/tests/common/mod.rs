@@ -730,6 +730,7 @@ impl Ctx {
             "arrival" => "SELECT COUNT(*) FROM arrival",
             "idempotency_key" => "SELECT COUNT(*) FROM idempotency_key",
             "erasure" => "SELECT COUNT(*) FROM erasure",
+            "day_request" => "SELECT COUNT(*) FROM day_request",
             other => panic!("no count for {other}"),
         };
         sqlx::query_scalar(query)
@@ -987,10 +988,72 @@ impl fieldlink_service::outbound::Lookup for Names {
 }
 
 /// A subscription made by the coordinator; its id and its secret.
-pub async fn subscribe(ctx: &Ctx, name: &str, url: &str, patterns: &[&str]) -> (String, String) {
-    let body = json!({ "name": name, "url": url, "patterns": patterns });
+pub async fn subscribe(ctx: &Ctx, name: &str, url: &str, areas: &[&str]) -> (String, String) {
+    let body = json!({ "name": name, "url": url, "filters": filter::list(areas) });
     let (status, made) = ctx.call("POST", "/api/v1/subscriptions", Some(body)).await;
     assert_eq!(status, StatusCode::CREATED, "{made}");
     let id = made["subscription"]["id"].as_str().unwrap().to_owned();
     (id, made["secret"].as_str().unwrap().to_owned())
+}
+
+/// The event types as text, as the tests compare them with JSON.
+#[allow(dead_code, reason = "each test uses some")]
+pub mod catalog {
+    use fieldlinkd::kinds as k;
+
+    pub const JOB_CREATED: &str = k::JOB_CREATED.as_str();
+    pub const JOB_PLACED: &str = k::JOB_PLACED.as_str();
+    pub const JOB_UNPLACED: &str = k::JOB_UNPLACED.as_str();
+    pub const JOB_CANCELLED: &str = k::JOB_CANCELLED.as_str();
+    pub const JOB_SUBMITTED: &str = k::JOB_SUBMITTED.as_str();
+    pub const JOB_FAILED: &str = k::JOB_FAILED.as_str();
+    pub const JOB_ACCEPTED: &str = k::JOB_ACCEPTED.as_str();
+    pub const JOB_RETURNED: &str = k::JOB_RETURNED.as_str();
+    pub const STATEMENT_SEALED: &str = k::STATEMENT_SEALED.as_str();
+    pub const STATEMENT_PAID: &str = k::STATEMENT_PAID.as_str();
+    pub const VISIT_FAILED: &str = k::VISIT_FAILED.as_str();
+    pub const VISIT_SCHEDULED: &str = k::VISIT_SCHEDULED.as_str();
+    pub const VISIT_CANCELLED: &str = k::VISIT_CANCELLED.as_str();
+    pub const PACKAGE_OFFERED: &str = k::PACKAGE_OFFERED.as_str();
+    pub const PACKAGE_TAKEN: &str = k::PACKAGE_TAKEN.as_str();
+    pub const PACKAGE_UNPLACED: &str = k::PACKAGE_UNPLACED.as_str();
+    pub const ERASURE_CONFIRMED: &str = k::ERASURE_CONFIRMED.as_str();
+    pub const TEST_PING: &str = k::TEST_PING.as_str();
+    /// Every type the service sends.
+    pub fn all() -> impl Iterator<Item = &'static str> {
+        k::all().map(fieldlink_events::EventType::as_str)
+    }
+
+    pub const APPOINTMENT: &str = k::APPOINTMENT;
+    pub const ERASURE: &str = k::ERASURE;
+    pub const ERASURE_CONFIRMATION: &str = k::ERASURE_CONFIRMATION;
+}
+
+/// Subscription filters by area: the aggregate in the type, `ALL` for every event.
+#[allow(dead_code, reason = "each test uses some")]
+pub mod filter {
+    use serde_json::{Value, json};
+
+    pub const ALL: &str = "";
+    pub const JOB: &str = "job";
+    pub const VISIT: &str = "visit";
+    pub const STATEMENT: &str = "statement";
+
+    /// The filter of one area: a prefix of the type.
+    pub fn of(area: &str) -> Value {
+        let prefix = if area.is_empty() {
+            fieldlink_events::PREFIX.to_owned()
+        } else {
+            format!("{}{area}.", fieldlink_events::PREFIX)
+        };
+        json!({ "prefix": { "type": prefix } })
+    }
+
+    /// The filters of these areas, as the Desk makes them: one alone, several in `any`.
+    pub fn list(areas: &[&str]) -> Value {
+        match areas {
+            [area] => json!([of(area)]),
+            _ => json!([{ "any": areas.iter().map(|area| of(area)).collect::<Vec<_>>() }]),
+        }
+    }
 }

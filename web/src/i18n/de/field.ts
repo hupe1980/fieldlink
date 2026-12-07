@@ -4,6 +4,11 @@ export const field = {
     name: "Einsatz",
     back: "Zurück",
     invalid: "Dieser Link gilt nicht mehr. Bitte dein Büro um einen neuen.",
+    invalidWaiting: {
+      one: "Auf diesem Gerät wartet noch ein Einsatz. Öffne deinen neuen Link, dann wird er gesendet.",
+      other: "Auf diesem Gerät warten noch {count} Einsätze. Öffne deinen neuen Link, dann werden sie gesendet.",
+    },
+    stale: "Keine Verbindung. Du siehst den Stand von {time} Uhr.",
     connection: {
       lost: "Keine Verbindung. Deine Eingaben bleiben hier.",
       retry: "Erneut versuchen",
@@ -68,6 +73,32 @@ export const field = {
       sent: "Das ist gesendet:",
       done: "Dieser Auftrag ist erledigt.",
       over: "Dieser Auftrag ist gescheitert und zurück beim Auftraggeber.",
+      startOffline: "Einen Besuch beginnen geht nur mit Verbindung: Dabei wird geprüft, ob du ihn machen darfst. Danach geht alles auch ohne.",
+    },
+    waiting: {
+      stored: "Auf diesem Gerät gespeichert",
+      sending: "Wird gesendet",
+      arrived: "Angekommen",
+      needs: "Braucht dich",
+      text: "Wird gesendet, sobald das Telefon Verbindung hat. Lass Einsatz dafür offen.",
+      finished: "Fertig um {time} Uhr",
+      sendNow: "Jetzt senden",
+      discard: "Verwerfen",
+      discardTitle: "Einsatz verwerfen?",
+      discardText: "„{job}“ wird von diesem Gerät gelöscht, mit allem, was du dafür erfasst hast. Beim Auftraggeber ist davon nichts angekommen; der Auftrag bleibt offen.",
+      refused: "Das hat der Dienst nicht angenommen:",
+      count: {
+        one: "1 Einsatz wartet auf diesem Gerät aufs Senden.",
+        other: "{count} Einsätze warten auf diesem Gerät aufs Senden.",
+      },
+      needsCount: {
+        one: "1 Einsatz braucht dich.",
+        other: "{count} Einsätze brauchen dich.",
+      },
+      announced: {
+        one: "Ein Einsatz ist angekommen.",
+        other: "{count} Einsätze sind angekommen.",
+      },
     },
     abandon: {
       title: "Besuch verwerfen?",
@@ -132,6 +163,8 @@ export const field = {
         noCamera: "Ohne Kamerazugriff geht es so:",
         fromApp: "Foto mit der Kamera-App aufnehmen",
         unreadable: "Dieses Bild lässt sich nicht lesen. Bitte noch einmal aufnehmen.",
+        noRoom: "Auf dem Telefon ist kein Platz für das Foto. Gib Speicher frei und nimm es noch einmal auf.",
+        onPhone: "Auf diesem Gerät gespeichert; es wird gesendet, sobald Verbindung besteht.",
         loadFailed: "Das Foto lässt sich gerade nicht zeigen.",
         sample: "Beispielfoto verwenden",
         sampleTitle: "Beispielfoto",

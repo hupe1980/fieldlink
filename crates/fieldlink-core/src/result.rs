@@ -109,6 +109,8 @@ pub struct SubmittedVisit {
     pub started_at: String,
     /// When its submission was accepted, RFC 3339 UTC.
     pub ended_at: String,
+    /// When the phone says it finished, RFC 3339 UTC, if it said.
+    pub finished_at: Option<String>,
     /// The firm's id.
     pub firm_id: String,
     /// The firm's name.
@@ -126,6 +128,8 @@ pub struct FailedVisit {
     pub attempt: u8,
     /// When it ended, RFC 3339 UTC.
     pub ended_at: String,
+    /// When the phone says it ended, RFC 3339 UTC, if it said.
+    pub finished_at: Option<String>,
     /// The outcome.
     pub outcome: Outcome,
     /// Its reason.
@@ -238,6 +242,9 @@ pub struct VisitPart {
     pub started_at: String,
     /// When its submission was accepted.
     pub ended_at: String,
+    /// When the phone says it finished; absent when it said nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<String>,
     /// The firm.
     pub firm: FirmPart,
     /// The person.
@@ -333,6 +340,9 @@ pub struct FailedVisitPart {
     pub attempt: u8,
     /// When it ended.
     pub ended_at: String,
+    /// When the phone says it ended; absent when it said nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<String>,
     /// The outcome.
     pub outcome: Labelled,
     /// Its reason.
@@ -571,6 +581,7 @@ pub fn device_change(job_type: &JobType, input: &ResultInput) -> Result<DeviceCh
         .map(|visit| FailedVisitPart {
             attempt: visit.attempt,
             ended_at: visit.ended_at.clone(),
+            finished_at: visit.finished_at.clone(),
             outcome: visit.outcome.into(),
             reason: visit.reason.map(Labelled::from),
             responsible: visit.party.into(),
@@ -627,6 +638,7 @@ pub fn device_change(job_type: &JobType, input: &ResultInput) -> Result<DeviceCh
             attempt: visit.attempt,
             started_at: visit.started_at.clone(),
             ended_at: visit.ended_at.clone(),
+            finished_at: visit.finished_at.clone(),
             firm: FirmPart {
                 id: visit.firm_id.clone(),
                 name: visit.firm_name.clone(),
@@ -682,6 +694,8 @@ struct ProfileVisit {
     id: String,
     attempt: u8,
     ended_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finished_at: Option<String>,
 }
 
 /// Projects only declared captures or typed terminal facts, with the job's pinned contract.
@@ -711,6 +725,7 @@ pub fn build(
                 id: visit.id.clone(),
                 attempt: visit.attempt,
                 ended_at: visit.ended_at.clone(),
+                finished_at: visit.finished_at.clone(),
             },
             data,
         )
@@ -751,6 +766,7 @@ pub fn build(
                 id: closing.to_owned(),
                 attempt: visit.attempt,
                 ended_at: visit.ended_at.clone(),
+                finished_at: visit.finished_at.clone(),
             },
             data,
         )

@@ -3,7 +3,7 @@
   "info": {
     "title": "fieldlink",
     "description": "The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form packages, are called off to a firm and answered from a link.\n\n**Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path or a cookie. A static token stands for one role: `coordinator` may do everything on the Auftraggeber's side, `system` (a client system) may send and read jobs, read results and photos and read events, `subscriber` may read events and nothing else. A link key stands for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended token of any kind is answered with one and the same `401`; a valid token on a route of another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. Where the operator configures `[operator] header`, a coordinator request also carries the sign-in proxy's header naming the person, else it is refused with `401`; events name the person by that id only. The routes under `/api/v1/offers/{key}` need no token: the key of the link is the capability. Probes and metrics are on the operations listener, not on this port.\n\n**Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act on, and `faults` by field where there are any.\n\n**Idempotency.** A `POST` with an `Idempotency-Key` header is answered once: the same key and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the same key with another request is refused with `idempotency-mismatch`. Keys are kept per role; the routes of a link do not use them, and answer a visit ended twice with the same body as the first time.\n\n**Times** are RFC 3339 in UTC. Every time comes from the service's clock.\n\n**Development mode.** The routes under `/api/v1/dev` exist only when the service is started with `environment = \"development\"`; otherwise they answer `404`.",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/.well-known/fieldlink-keys.json": {
@@ -1663,6 +1663,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same picture for the same capture again, after a lost answer: the photo already held, stored once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          },
           "201": {
             "description": "The stored photo with its measure. `sharp` is the service's verdict; `may_keep` says whether a photo that is not sharp may be kept with a reason.",
             "content": {
@@ -2594,6 +2604,110 @@
         ]
       }
     },
+    "/api/v1/household/{key}": {
+      "get": {
+        "tags": [
+          "household"
+        ],
+        "summary": "Shows one job's appointment. Reading it any number of times, by any program,\nchanges nothing.",
+        "operationId": "household_read",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The key of the household link.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The appointment as the household sees it: no name, address, serial or reference. `Cache-Control: no-store`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The same answer for every key that leads nowhere: unknown, replaced, of an erased job, or 14 days after the job ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/household/{key}/day-request": {
+      "post": {
+        "tags": [
+          "household"
+        ],
+        "summary": "Records the household's wish for other days. The agreed day stands until the firm\nagrees a new one.",
+        "operationId": "household_day_request",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The key of the household link.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayRequestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The page's view with the wish. A newer wish replaces the open one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request did not come from the page: it needs `Sec-Fetch-Site: same-origin` or an `Origin` equal to the service's public address.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal: `invalid-input` with faults at `/days` (`count`, `twice`), `/days/<i>` (`not-choosable`) and `/half_day` (`unknown`); `wrong-state` for a job that takes no wish or whose visit is under way; `rate-limited` after five wishes today.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/inbox": {
       "get": {
         "tags": [
@@ -3070,6 +3184,64 @@
           },
           "default": {
             "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/household-link": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Makes the job's household link and ends the one before.",
+        "operationId": "job_household_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The job.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The link, shown this once: only a digest of its key is kept. The job's previous link leads nowhere from now on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal: `wrong-state` for a job that is cancelled, submitted, failed, accepted, settled or erased.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4288,7 +4460,7 @@
         "tags": [
           "subscriptions"
         ],
-        "summary": "Changes a subscription's name, address and patterns; its secret stays.",
+        "summary": "Changes a subscription's name, address and filters; its secret stays.",
         "operationId": "subscription_update",
         "parameters": [
           {
@@ -5881,6 +6053,7 @@
           "coordinator",
           "system",
           "firm",
+          "household",
           "pass"
         ]
       },
@@ -6389,6 +6562,63 @@
           "name": {
             "type": "string",
             "description": "The name; 1 to 200 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DayRequest": {
+        "type": "object",
+        "description": "A household's open wish for another day: a wish, never a booking.",
+        "required": [
+          "days",
+          "half_day",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "description": "When, RFC 3339."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One to three days, `YYYY-MM-DD`, in order."
+          },
+          "half_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HalfDay",
+                "description": "The half of the day, if the household named one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "DayRequestInput": {
+        "type": "object",
+        "description": "A household's wish for other days.",
+        "required": [
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One to three of the `choosable` days, `YYYY-MM-DD`."
+          },
+          "half_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`morning` or `afternoon`."
           }
         },
         "additionalProperties": false
@@ -7223,6 +7453,7 @@
         "type": "object",
         "description": "What the field app opens with.",
         "required": [
+          "monteur",
           "person",
           "firm",
           "auftraggeber",
@@ -7273,6 +7504,11 @@
           "link_expires_at": {
             "type": "string",
             "description": "Until when the link is valid, RFC 3339."
+          },
+          "monteur": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The Monteur's id, the same for each of his links: the phone keeps his\nwaiting visits under it, so a new link sends what the old one left."
           },
           "outcomes": {
             "type": "array",
@@ -7731,6 +7967,8 @@
           "attempts_allowed",
           "assignment",
           "agreed",
+          "day_request",
+          "visit",
           "line",
           "rework",
           "location_label"
@@ -7777,6 +8015,17 @@
               "null"
             ],
             "description": "The customer's name."
+          },
+          "day_request": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DayRequest",
+                "description": "The household's open wish for another day."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "due": {
             "type": "string",
@@ -7883,6 +8132,17 @@
               "null"
             ],
             "description": "The town."
+          },
+          "visit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisitUnderWay",
+                "description": "The open visit: when it began and when the phone was last in touch."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -8074,6 +8334,7 @@
           "assigned",
           "done",
           "failed",
+          "wishes",
           "earliest_due"
         ],
         "properties": {
@@ -8119,6 +8380,12 @@
           "town": {
             "type": "string",
             "description": "The town."
+          },
+          "wishes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Placed jobs whose household wishes for another day.",
+            "minimum": 0
           }
         }
       },
@@ -8218,7 +8485,7 @@
           },
           "cause": {
             "type": "string",
-            "description": "What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,\n`mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,\n`visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,\n`line-objected`, `agreed`. A failed visit, an acknowledgement, an objection to\na line and an agreed day leave the state as it was."
+            "description": "What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,\n`mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,\n`visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,\n`line-objected`, `agreed`, `day-requested`. A failed visit, an acknowledgement,\nan objection to a line, an agreed day and a household's wish leave the state\nas it was."
           },
           "from": {
             "oneOf": [
@@ -8252,6 +8519,159 @@
             "description": "The state after."
           }
         }
+      },
+      "Household": {
+        "type": "object",
+        "description": "One job as its household's page shows it: no name, no address, no serial, no\nreference.",
+        "required": [
+          "anrede",
+          "auftraggeber",
+          "job_type_name",
+          "firm_name",
+          "state",
+          "agreed",
+          "period",
+          "request",
+          "choosable",
+          "requestable"
+        ],
+        "properties": {
+          "agreed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgreedAppointment",
+                "description": "The day the firm agreed, with exactly its precision."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "anrede": {
+            "type": "string",
+            "description": "How the household is addressed: `sie` or `du`."
+          },
+          "auftraggeber": {
+            "$ref": "#/components/schemas/HouseholdContact",
+            "description": "Whom to ask."
+          },
+          "choosable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The days a request may name: working days after today within the period, at\nmost 20."
+          },
+          "firm_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The firm that does it, once placed."
+          },
+          "job_type_name": {
+            "type": "string",
+            "description": "The work, in German."
+          },
+          "period": {
+            "$ref": "#/components/schemas/HouseholdPeriod",
+            "description": "The days the work falls in."
+          },
+          "request": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DayRequest",
+                "description": "The open wish for another day."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestable": {
+            "type": "boolean",
+            "description": "Whether a request is taken now."
+          },
+          "state": {
+            "$ref": "#/components/schemas/HouseholdState",
+            "description": "How the job stands."
+          }
+        }
+      },
+      "HouseholdContact": {
+        "type": "object",
+        "description": "Whom a household asks.",
+        "required": [
+          "name",
+          "phone",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The address its messages come from."
+          },
+          "name": {
+            "type": "string",
+            "description": "The Auftraggeber's name."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its phone number."
+          }
+        }
+      },
+      "HouseholdLink": {
+        "type": "object",
+        "description": "A household link, shown once.",
+        "required": [
+          "url",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "description": "When, RFC 3339."
+          },
+          "url": {
+            "type": "string",
+            "description": "The page's address with its key. Only its digest is kept."
+          }
+        }
+      },
+      "HouseholdPeriod": {
+        "type": "object",
+        "description": "The days a job's work falls in.",
+        "required": [
+          "first",
+          "last"
+        ],
+        "properties": {
+          "first": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first day, `YYYY-MM-DD`, where the job names one."
+          },
+          "last": {
+            "type": "string",
+            "description": "The last day."
+          }
+        }
+      },
+      "HouseholdState": {
+        "type": "string",
+        "description": "How a job stands, as its household is told.",
+        "enum": [
+          "open",
+          "done",
+          "cancelled",
+          "failed"
+        ]
       },
       "Inbox": {
         "type": "object",
@@ -8430,6 +8850,8 @@
               "catalog_version",
               "not_before",
               "agreed",
+              "day_request",
+              "household_link_at",
               "created_at",
               "history",
               "attempts_allowed",
@@ -8483,6 +8905,17 @@
                 "type": "string",
                 "description": "When the job arrived, RFC 3339."
               },
+              "day_request": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DayRequest",
+                    "description": "The household's open wish for another day."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "document": {
                 "$ref": "#/components/schemas/JobDocument",
                 "description": "The document as stored: reference and assets byte for byte."
@@ -8500,6 +8933,13 @@
                   "$ref": "#/components/schemas/HistoryEntry"
                 },
                 "description": "Every change of state, oldest first."
+              },
+              "household_link_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When the job's live household link was made, RFC 3339."
               },
               "marks": {
                 "type": "array",
@@ -10069,6 +10509,13 @@
           "photo"
         ],
         "properties": {
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the phone ended the visit, RFC 3339, checked as a submission's."
+          },
           "note": {
             "type": [
               "string",
@@ -10908,6 +11355,7 @@
           "not-found",
           "invalid-input",
           "limit",
+          "rate-limited",
           "conflict",
           "not-eligible",
           "wrong-state",
@@ -10916,6 +11364,7 @@
           "not-complete",
           "already-started",
           "address-refused",
+          "erased",
           "unavailable",
           "internal"
         ]
@@ -12262,6 +12711,13 @@
             "propertyNames": {
               "type": "string"
             }
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the phone finished the visit, RFC 3339: not before its start, at most five\nminutes ahead of the service. Kept beside the service's receipt time."
           }
         },
         "additionalProperties": false
@@ -12273,7 +12729,7 @@
           "id",
           "name",
           "url",
-          "patterns",
+          "filters",
           "state",
           "paused",
           "created_at",
@@ -12294,6 +12750,17 @@
             "description": "The deliveries that failed.",
             "minimum": 0
           },
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {},
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "description": "The filters, as the service evaluates them (`cesql` is written `sql`)."
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -12309,13 +12776,6 @@
           "name": {
             "type": "string",
             "description": "The name."
-          },
-          "patterns": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The event types and patterns."
           },
           "paused": {
             "oneOf": [
@@ -12364,19 +12824,23 @@
         "required": [
           "name",
           "url",
-          "patterns"
+          "filters"
         ],
         "properties": {
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {},
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "description": "1 to 10 CloudEvents Subscriptions API filters (`exact`, `prefix`, `suffix`,\n`all`, `any`, `not`, `sql`), at most 4 KiB as JSON; all must hold. They see the\nenvelope's attributes, never `data`. Every event:\n`{\"prefix\": {\"type\": \"de.fieldlink.\"}}`; every appointment fact:\n`{\"exact\": {\"dataschema\": \"urn:open-utility-stack:appointment:1\"}}`."
+          },
           "name": {
             "type": "string",
             "description": "The name, 1 to 100 characters."
-          },
-          "patterns": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "1 to 10 event types or patterns: a stored type, `de.fieldlink.job.*`,\n`de.fieldlink.package.*`, `de.fieldlink.visit.*` or `de.fieldlink.*`."
           },
           "url": {
             "type": "string",
@@ -12747,6 +13211,24 @@
           }
         }
       },
+      "VisitUnderWay": {
+        "type": "object",
+        "description": "A visit that has begun and has not reached the service's end yet.",
+        "required": [
+          "started_at",
+          "last_contact"
+        ],
+        "properties": {
+          "last_contact": {
+            "type": "string",
+            "description": "The phone's latest contact for it, RFC 3339: the start or the latest photo received."
+          },
+          "started_at": {
+            "type": "string",
+            "description": "When it began, RFC 3339."
+          }
+        }
+      },
       "VisitView": {
         "type": "object",
         "description": "A visit of a job.",
@@ -12756,6 +13238,7 @@
           "state",
           "started_at",
           "ended_at",
+          "finished_at",
           "firm",
           "firm_name",
           "person",
@@ -12810,7 +13293,14 @@
               "string",
               "null"
             ],
-            "description": "When it ended, RFC 3339."
+            "description": "When the service received its end, RFC 3339."
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the phone says it finished, RFC 3339; `null` when it said nothing."
           },
           "firm": {
             "type": "string",

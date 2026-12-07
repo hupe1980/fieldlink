@@ -25,7 +25,7 @@ describe("creating a subscription", () => {
     const { user, sheet } = await openSheet();
     const url = within(sheet).getByRole("textbox", { name: "Adresse (https)" });
     await user.type(within(sheet).getByRole("textbox", { name: "Name" }), "Abrechnung");
-    await user.click(within(sheet).getByRole("checkbox", { name: "Aufträge (de.fieldlink.job.*)" }));
+    await user.click(within(sheet).getByRole("checkbox", { name: "Aufträge" }));
     for (const [address, sentence] of [
       ["http://example.org/hook", "Die Adresse muss mit https beginnen."],
       ["https://tom:geheim@example.org/hook", "Die Adresse darf keine Zugangsdaten enthalten."],
@@ -44,9 +44,48 @@ describe("creating a subscription", () => {
     const { user, sheet } = await openSheet();
     await user.type(within(sheet).getByRole("textbox", { name: "Name" }), "Buchhaltung");
     await user.type(within(sheet).getByRole("textbox", { name: "Adresse (https)" }), "https://example.org/hook");
-    await user.click(within(sheet).getByRole("checkbox", { name: "Abrechnungen (de.fieldlink.statement.*)" }));
+    await user.click(within(sheet).getByRole("checkbox", { name: "Abrechnungen" }));
     await user.click(within(sheet).getByRole("button", { name: "Anlegen" }));
-    await waitFor(() => expect(hooks.list().items.map((item) => item.patterns)).toEqual([["de.fieldlink.statement.*"]]));
+    await waitFor(() => expect(hooks.list().items.map((item) => item.filters)).toEqual([[{ prefix: { type: "de.fieldlink.statement." } }]]));
+  });
+
+  it("puts several areas in one `any`, since every filter of a list must hold", async () => {
+    const { user, sheet } = await openSheet();
+    await user.type(within(sheet).getByRole("textbox", { name: "Name" }), "Termine");
+    await user.type(within(sheet).getByRole("textbox", { name: "Adresse (https)" }), "https://example.org/hook");
+    await user.click(within(sheet).getByRole("checkbox", { name: "Aufträge" }));
+    await user.click(within(sheet).getByRole("checkbox", { name: "Besuche" }));
+    await user.click(within(sheet).getByRole("button", { name: "Anlegen" }));
+    await waitFor(() =>
+      expect(hooks.list().items.map((item) => item.filters)).toEqual([[{ any: [{ prefix: { type: "de.fieldlink.job." } }, { prefix: { type: "de.fieldlink.visit." } }] }]]),
+    );
+  });
+
+  it("takes a custom filter as JSON, starting from the areas chosen, and says which filter is wrong", async () => {
+    const { user, sheet } = await openSheet();
+    await user.type(within(sheet).getByRole("textbox", { name: "Name" }), "Nur PM");
+    await user.type(within(sheet).getByRole("textbox", { name: "Adresse (https)" }), "https://example.org/hook");
+    await user.click(within(sheet).getByRole("checkbox", { name: "Aufträge" }));
+    await user.click(within(sheet).getByRole("checkbox", { name: "Eigener Filter" }));
+    const json = within(sheet).getByRole("textbox", { name: "Filter (JSON)" });
+    expect(JSON.parse((json as HTMLTextAreaElement).value)).toEqual([{ prefix: { type: "de.fieldlink.job." } }]);
+    expect(within(sheet).getByRole("checkbox", { name: "Aufträge" })).toBeDisabled();
+
+    await user.clear(json);
+    await user.type(json, "nicht json");
+    await user.click(within(sheet).getByRole("button", { name: "Anlegen" }));
+    await waitFor(() => expect(json).toHaveAccessibleDescription(/Bitte eine JSON-Liste von Filtern angeben/));
+
+    await user.clear(json);
+    await user.paste('[{"prefix": {"type": "de.fieldlink.job."}}, {"sql": "subject LIKE \'PM-%\'"}]');
+    await user.click(within(sheet).getByRole("button", { name: "Anlegen" }));
+    await waitFor(() => expect(json).toHaveAccessibleDescription(/Filter 2: Diesen Filter prüft nur der Dienst/));
+
+    await user.clear(json);
+    await user.paste('[{"prefix": {"type": "de.fieldlink.job."}}, {"prefix": {"subject": "PM-"}}]');
+    await user.click(within(sheet).getByRole("button", { name: "Anlegen" }));
+    await waitFor(() => expect(hooks.list().items).toHaveLength(1));
+    expect(hooks.list().items[0]?.filters).toEqual([{ prefix: { type: "de.fieldlink.job." } }, { prefix: { subject: "PM-" } }]);
   });
 
   it("asks for a name and at least one event at their fields", async () => {

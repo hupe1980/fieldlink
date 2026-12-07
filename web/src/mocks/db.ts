@@ -12,6 +12,7 @@ import type * as C from "../api/contract";
 import type { Schemas } from "../api/lite";
 import { formatDate, formatMoney, formatPostcodes, formatWeekday } from "../i18n/format";
 import * as hooks from "./hooks";
+import * as household from "./household";
 import * as money from "./money";
 import * as visit from "./visit";
 
@@ -39,7 +40,8 @@ export type Db = {
   events: Schemas["Event"][];
 } & visit.State &
   hooks.State &
-  money.State;
+  money.State &
+  household.State;
 
 export const AUFTRAGGEBER = { id: "stadtwerke-musterstadt", name: "Stadtwerke Musterstadt" };
 export const TOKEN = "dev-coordinator-0123456789abcdef0123456789abcdef";
@@ -52,7 +54,7 @@ const STORE = "fieldlink.mock";
 // An identifier of the schema, never fetched.
 const EVENT_SCHEMA = "https://fieldlink.dev/schemas/events/v1/";
 /** The visit facts the service publishes as `appointment@1`. */
-const APPOINTMENT_TYPES = new Set(["visit.failed", "visit.scheduled", "job.submitted", "job.cancelled"]);
+const APPOINTMENT_TYPES = new Set(["visit.failed", "visit.scheduled", "visit.cancelled", "job.submitted"]);
 const JOB_LABEL: Record<Job["state"], string> = {
   created: "Angelegt",
   offered: "Abgerufen",
@@ -68,7 +70,7 @@ const PACKAGE_LABEL: Record<Package["state"], string> = { proposed: "Vorgeschlag
 const setJob = (job: Job, state: Job["state"]) => Object.assign(job, { state, state_label: JOB_LABEL[state] });
 const setPackage = (pkg: Package, state: Package["state"]) => Object.assign(pkg, { state, state_label: PACKAGE_LABEL[state] });
 
-const fresh = (): Db => ({ now: START, ids: 0, arrivals: {}, remembered: null, jobs: [], packages: [], offers: {}, mail: [], events: [], ...visit.fresh(), ...hooks.fresh(), ...money.fresh() });
+const fresh = (): Db => ({ now: START, ids: 0, arrivals: {}, remembered: null, jobs: [], packages: [], offers: {}, mail: [], events: [], ...visit.fresh(), ...hooks.fresh(), ...money.fresh(), ...household.fresh() });
 
 const store = (): Storage | null => {
   try {
@@ -308,6 +310,8 @@ function checkRows(found: Arrival): Checked[] {
       job_type: JOB_TYPE.id,
       job_type_name: JOB_TYPE.name,
       agreed: null,
+      day_request: null,
+      household_link_at: null,
       state: "created",
       state_label: JOB_LABEL.created,
       street: cell("street"),
@@ -766,21 +770,30 @@ export function cancel(jobId: string, reason: string): C.Job {
   record(found, "cancelled", "cancelled", "Storniert", reason);
   delete db.assignments[jobId];
   // The reason is a person's own words: it stays in the history.
-  const cancelledOn = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date(db.now));
-  event(
-    "job.cancelled",
-    found.reference,
-    {
-      profile: "appointment@1",
-      appointment: { id: found.id },
-      status: "cancelled",
-      on: { date: cancelledOn, zone: "Europe/Berlin" },
-      ...(found.firm_name ? { performer: found.firm_name } : {}),
-      reason: "Vom Auftraggeber storniert",
-      extensions: { "de.fieldlink": { job_id: found.id } },
-    },
-    found,
-  );
+  const agreed = found.agreed;
+  const at = iso(db.now);
+  event("job.cancelled", found.reference, { job_id: found.id, reason: "Vom Auftraggeber storniert", cancelled_at: at, cancelled_by: "client", appointment_called_off: Boolean(agreed) }, found);
+  // An agreed day is called off as `appointment@1`, with the day and slot that were agreed.
+  if (agreed) {
+    const slot = agreed.from && agreed.until ? { from: agreed.from, until: agreed.until } : agreed.half_day ? { half_day: agreed.half_day } : {};
+    event(
+      "visit.cancelled",
+      found.reference,
+      {
+        profile: "appointment@1",
+        appointment: { id: found.id },
+        status: "cancelled",
+        on: { date: agreed.on, zone: "Europe/Berlin" },
+        ...slot,
+        ...(found.firm_name ? { performer: found.firm_name } : {}),
+        reason: "Vom Auftraggeber storniert",
+        cancelled_at: at,
+        cancelled_by: "client",
+        extensions: { "de.fieldlink": { job_id: found.id, firm: FIRM.id } },
+      },
+      found,
+    );
+  }
   save();
   return job(jobId);
 }

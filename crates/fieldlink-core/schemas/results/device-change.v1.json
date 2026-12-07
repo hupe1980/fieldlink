@@ -81,6 +81,11 @@
           "description": "When the submission was accepted, by the service's clock.",
           "format": "date-time"
         },
+        "finished_at": {
+          "type": "string",
+          "description": "When the phone says the visit ended, by its clock: not before its start, at most five minutes ahead of the service. Absent when the phone said nothing.",
+          "format": "date-time"
+        },
         "firm": {
           "type": "object",
           "properties": {
@@ -483,6 +488,11 @@
           "ended_at": {
             "type": "string",
             "description": "When the visit ended.",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": "string",
+            "description": "When the phone says the visit ended, by its clock: not before its start, at most five minutes ahead of the service. Absent when the phone said nothing.",
             "format": "date-time"
           },
           "outcome": {

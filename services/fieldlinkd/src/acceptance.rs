@@ -10,7 +10,7 @@ use fieldlink_core::framework::FrameworkTerms;
 use fieldlink_core::limits::MAX_ACCEPT_JOBS;
 use fieldlink_core::{Date, FlagKind, HistoryCause, JobState, explain};
 use fieldlink_service::auth::{CoordinatorOrSystem, Credential};
-use fieldlink_service::events::{Command, NewEvent, catalog};
+use fieldlink_service::events::{Command, NewEvent};
 use fieldlink_service::{Fault, Problem, ProblemCode, Role, tx};
 use serde_json::{Value, json};
 use sqlx::postgres::PgRow;
@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson, ApiQuery};
 use crate::jobs::{Change, Moving, move_jobs};
+use crate::kinds;
 use crate::state::{ApiResult, AppState, berlin_day, domain_day, rfc3339, sql_date};
 
 /// The terms of the framework version a job's package was called off under.
@@ -480,7 +481,7 @@ async fn accept_jobs(
     }
     let event = |moving: &Moving| NewEvent {
         job_id: Some(moving.id),
-        kind: catalog::JOB_ACCEPTED,
+        kind: kinds::JOB_ACCEPTED,
         subject: moving.reference.clone(),
         data: data.get(&moving.id).cloned().unwrap_or(Value::Null),
     };
@@ -581,7 +582,7 @@ async fn return_job(
     });
     let event = |moving: &Moving| NewEvent {
         job_id: Some(moving.id),
-        kind: catalog::JOB_RETURNED,
+        kind: kinds::JOB_RETURNED,
         subject: moving.reference.clone(),
         data: data.clone(),
     };

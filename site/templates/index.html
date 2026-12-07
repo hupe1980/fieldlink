@@ -571,7 +571,7 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
         <ul>
           <li>Jobs arrive over REST or as a spreadsheet, with a check that stores nothing.</li>
           <li>Frameworks name the firm for a postcode. A package is offered by e-mail and taken from a link.</li>
-          <li>The firm assigns jobs to its <span lang="de">Monteure</span> from a workspace and states the day, half day or window agreed with the household; a <span lang="de">Monteur</span> does the visit in his phone's browser.</li>
+          <li>The firm assigns jobs to its <span lang="de">Monteure</span> from a workspace and states the day, half day or window agreed with the household; a <span lang="de">Monteur</span> does the visit in his phone's browser, and finishes it in a cellar without signal: it is sent once the connection returns.</li>
           <li>Photos are measured for sharpness on the phone and again by the service. A visit that cannot be done ends with a reason and the party responsible; a customer's dispute holds the <span lang="de">Fehlfahrt</span> until it is resolved.</li>
           <li>A result document for every finished job, and an event for every change, read or sent as a signed webhook; visit facts in the stack's <code>appointment@1</code>.</li>
           <li>Acceptance by silence or by act, the sealed weekly statement and the record of each job, a signed bundle anyone can verify offline.</li>
@@ -586,8 +586,8 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
           Not part of it
         </h3>
         <ul>
-          <li>Offline use: the visit needs a connection.</li>
-          <li>Letters to the customer and a household's page for the appointment.</li>
+          <li>Starting a visit without a connection: <span lang="de">„Darf er?“</span> is decided at the door.</li>
+          <li>Letters to the customer: the client sends the household its appointment page's link.</li>
           <li>Invoices: a statement is a net calculation, no invoice and no <span lang="de">Gutschrift</span>.</li>
           <li>A trusted timestamp: a bundle is signed by the deployment's key.</li>
         </ul>

@@ -7,13 +7,15 @@ import { navigate } from "../../lite/location";
 import { Radios } from "../../lite/Radio";
 import { Photo as Picture } from "../../ui/Photo";
 import { Redirect } from "../capture/Capture";
-import { dropDraft, setOutcome, useDraft } from "../draft";
+import { setOutcome, useDraft } from "../draft";
+import { useWaitingFor } from "../kept";
+import { finishVisit, WaitRefused } from "../outbox";
 import { Frame, Waiting } from "../Frame";
 import { useT } from "../i18n";
 import { useAction } from "../net";
 import { dayPath, donePath, jobPath, outcomePhotoPath } from "../paths";
 import { Problem } from "../Problem";
-import { endVisit, photoBytes, useHome, useJob, type Home, type JobDetail } from "../queries";
+import { photoBytes, useHome, useJob, type Home, type JobDetail } from "../queries";
 import { addressLine } from "../words";
 
 type Code = Schemas["OutcomeCode"];
@@ -43,7 +45,14 @@ export function Outcome({ id }: { id: string }) {
     );
   }
   if (!job.visit) return <Redirect to={jobPath(id)} />;
-  return <OutcomeOf job={job} home={home} visit={job.visit.id} />;
+  return <Open job={job} home={home} visit={job.visit.id} />;
+}
+
+/** A visit frozen on the phone is shown on its job, not changed here. */
+function Open({ job, home, visit }: { job: JobDetail; home: Home; visit: string }) {
+  const wait = useWaitingFor(visit);
+  if (wait && wait.state !== "needs") return <Redirect to={jobPath(job.id)} />;
+  return <OutcomeOf job={job} home={home} visit={visit} />;
 }
 
 function OutcomeOf({ job, home, visit }: { job: JobDetail; home: Home; visit: string }) {
@@ -64,8 +73,22 @@ function OutcomeOf({ job, home, visit }: { job: JobDetail; home: Home; visit: st
   const send = () =>
     end.run(async () => {
       if (!chosen) return;
-      await endVisit(job.id, visit, { outcome: chosen.code, reason: reason?.code ?? null, note: note || null, photo: photo?.digest ?? null });
-      dropDraft(visit);
+      try {
+        await finishVisit(
+          {
+          visit,
+          job: job.id,
+          label: `${job.job_type_name} · ${addressLine(job)}`,
+          kind: "outcome",
+          body: { outcome: chosen.code, reason: reason?.code ?? null, note: note || null, photo: photo?.digest ?? null },
+          },
+          job.visit?.started_at ?? "",
+        );
+      } catch (error) {
+        // The refusal is the waiting visit's: the job shows it.
+        if (error instanceof WaitRefused) return navigate(jobPath(job.id), { replace: true });
+        throw error;
+      }
       navigate(donePath(job.id), { replace: true });
     });
 

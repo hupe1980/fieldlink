@@ -8,9 +8,10 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{COORDINATOR, Ctx, Names, Options, ctx, ctx_with, document, submission};
+use common::{
+    COORDINATOR, Ctx, Names, Options, catalog, ctx, ctx_with, document, filter, submission,
+};
 use fieldlink_service::blobs;
-use fieldlink_service::events::catalog;
 use fieldlinkd::load;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -249,8 +250,16 @@ async fn the_service_decides_whether_a_visit_is_complete() {
 
     // The same picture sent again is no retake.
     for _ in 0..2 {
-        ctx.stored_photo(key, visit, "new-photo", "neu-zaehler-unscharf.jpg")
+        let again = ctx
+            .put_photo(
+                key,
+                visit,
+                "new-photo",
+                common::photo("neu-zaehler-unscharf.jpg"),
+            )
             .await;
+        assert_eq!(again.status, StatusCode::OK, "{}", again.text());
+        assert_eq!(again.json()["digest"], json!(blurred));
     }
     let refused = submit(&ctx, key, visit, &kept).await;
     assert_eq!(
@@ -1382,13 +1391,7 @@ async fn text_that_reads_like_a_statement_is_stored_and_read_as_text() {
     assert_eq!(ended.status, StatusCode::OK, "{}", ended.text());
 
     // As the name of a subscription.
-    common::subscribe(
-        &ctx,
-        TEXT,
-        "https://hooks.example.com/in",
-        &[catalog::ALL_PATTERN],
-    )
-    .await;
+    common::subscribe(&ctx, TEXT, "https://hooks.example.com/in", &[filter::ALL]).await;
 
     let page = ctx.get(&format!("/api/v1/jobs/{}", road.jobs[0])).await;
     let captures = page["visits"][0]["captures"].as_array().unwrap();

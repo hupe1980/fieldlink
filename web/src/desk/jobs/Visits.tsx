@@ -2,11 +2,10 @@ import { useState } from "react";
 import type { Schemas } from "../../api/client";
 import type { Job } from "../../api/contract";
 import { useT } from "../../i18n";
-import { formatDate } from "../../i18n/format";
+import { formatDate, formatDateTime, formatTime, sameMinute } from "../../i18n/format";
 import { Button } from "../../ui/Button";
 import { Status } from "../../ui/Status";
 import { Answer } from "../Answer";
-import { formatTime } from "../format";
 import { DisputeSheets, type DisputeAction } from "./Dispute";
 import { Evidence, EvidencePhoto } from "./Evidence";
 
@@ -60,8 +59,11 @@ function Block({ jobId, visit, allowed, act }: { jobId: string; visit: Visit; al
   return (
     <li className="visit" aria-labelledby={id}>
       <h3 id={id} className="num">
-        {visit.ended_at ? t("visit.head", { ...head, to: formatTime(visit.ended_at) }) : t("visit.headOpen", head)}
+        {visit.ended_at ? t("visit.head", { ...head, to: formatTime(visit.finished_at ?? visit.ended_at) }) : t("visit.headOpen", head)}
       </h3>
+      {visit.finished_at && visit.ended_at && !sameMinute(visit.finished_at, visit.ended_at) ? (
+        <p className="soft">{t("visit.late", { finished: formatDateTime(visit.finished_at), received: formatDateTime(visit.ended_at) })}</p>
+      ) : null}
       {/* Who did it is attribution of a closed visit; while it runs, that is the firm's business. */}
       {visit.person ? <p className="soft">{t("visit.by", { name: visit.person.name })}</p> : null}
       {visit.state === "submitted" ? (

@@ -151,7 +151,7 @@ test("markup in a scan, a note and a subscription's name is text on the Desk and
   await ask("/api/v1/subscriptions", {
     method: "POST",
     token: await session("coordinator"),
-    json: { name: ABO, url: `${new URL(page.url()).origin}/api/v1/dev/sink`, patterns: ["de.fieldlink.*"] },
+    json: { name: ABO, url: `${new URL(page.url()).origin}/api/v1/dev/sink`, filters: [{ prefix: { type: "de.fieldlink." } }] },
   });
 
   const clean = async () => {

@@ -845,6 +845,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/household/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shows one job's appointment. Reading it any number of times, by any program,
+         *     changes nothing.
+         */
+        get: operations["household_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/household/{key}/day-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Records the household's wish for other days. The agreed day stands until the firm
+         *     agrees a new one.
+         */
+        post: operations["household_day_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox": {
         parameters: {
             query?: never;
@@ -946,6 +986,23 @@ export interface paths {
         put?: never;
         /** Acknowledges a flag of a job: „Gesehen". */
         post: operations["job_flag_seen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{id}/household-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes the job's household link and ends the one before. */
+        post: operations["job_household_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1305,7 +1362,7 @@ export interface paths {
         };
         /** Reads a subscription. */
         get: operations["subscription_read"];
-        /** Changes a subscription's name, address and patterns; its secret stays. */
+        /** Changes a subscription's name, address and filters; its secret stays. */
         put: operations["subscription_update"];
         post?: never;
         /** Removes a subscription with its pending deliveries and its log. */
@@ -1835,7 +1892,7 @@ export interface components {
          * @description Who did something.
          * @enum {string}
          */
-        ByKind: "coordinator" | "system" | "firm" | "pass";
+        ByKind: "coordinator" | "system" | "firm" | "household" | "pass";
         /** @description Why a job is cancelled. */
         CancelRequest: {
             /** @description The reason, 1 to 500 characters. */
@@ -2011,6 +2068,21 @@ export interface components {
         Customer: {
             /** @description The name; 1 to 200 characters. */
             name: string;
+        };
+        /** @description A household's open wish for another day: a wish, never a booking. */
+        DayRequest: {
+            /** @description When, RFC 3339. */
+            created_at: string;
+            /** @description One to three days, `YYYY-MM-DD`, in order. */
+            days: string[];
+            half_day: components["schemas"]["HalfDay"] | null;
+        };
+        /** @description A household's wish for other days. */
+        DayRequestInput: {
+            /** @description One to three of the `choosable` days, `YYYY-MM-DD`. */
+            days: string[];
+            /** @description `morning` or `afternoon`. */
+            half_day?: string | null;
         };
         /**
          * @description Accept or object.
@@ -2393,6 +2465,12 @@ export interface components {
             limits: components["schemas"]["FieldLimits"];
             /** @description Until when the link is valid, RFC 3339. */
             link_expires_at: string;
+            /**
+             * Format: uuid
+             * @description The Monteur's id, the same for each of his links: the phone keeps his
+             *     waiting visits under it, so a new link sends what the old one left.
+             */
+            monteur: string;
             /** @description How a visit can end without the work. */
             outcomes: components["schemas"]["OutcomeDef"][];
             /** @description The Monteur. */
@@ -2585,6 +2663,7 @@ export interface components {
             attempts_allowed: number;
             /** @description The customer's name. */
             customer_name: string | null;
+            day_request: components["schemas"]["DayRequest"] | null;
             /** @description The moment by which the work must be done, as the job states it. */
             due: string;
             /**
@@ -2623,6 +2702,7 @@ export interface components {
             street: string | null;
             /** @description The town. */
             town: string | null;
+            visit: components["schemas"]["VisitUnderWay"] | null;
         };
         /** @description A firm's job with its visits. */
         FirmJobDetail: components["schemas"]["FirmJob"] & {
@@ -2708,6 +2788,11 @@ export interface components {
             street: string;
             /** @description The town. */
             town: string;
+            /**
+             * Format: int32
+             * @description Placed jobs whose household wishes for another day.
+             */
+            wishes: number;
         };
         /** @description A firm's streets. */
         FirmStreetList: {
@@ -2750,8 +2835,9 @@ export interface components {
              * @description What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,
              *     `mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,
              *     `visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,
-             *     `line-objected`, `agreed`. A failed visit, an acknowledgement, an objection to
-             *     a line and an agreed day leave the state as it was.
+             *     `line-objected`, `agreed`, `day-requested`. A failed visit, an acknowledgement,
+             *     an objection to a line, an agreed day and a household's wish leave the state
+             *     as it was.
              */
             cause: string;
             from: components["schemas"]["JobState"] | null;
@@ -2770,6 +2856,61 @@ export interface components {
             /** @description The state after. */
             to: components["schemas"]["JobState"];
         };
+        /**
+         * @description One job as its household's page shows it: no name, no address, no serial, no
+         *     reference.
+         */
+        Household: {
+            agreed: components["schemas"]["AgreedAppointment"] | null;
+            /** @description How the household is addressed: `sie` or `du`. */
+            anrede: string;
+            /** @description Whom to ask. */
+            auftraggeber: components["schemas"]["HouseholdContact"];
+            /**
+             * @description The days a request may name: working days after today within the period, at
+             *     most 20.
+             */
+            choosable: string[];
+            /** @description The firm that does it, once placed. */
+            firm_name: string | null;
+            /** @description The work, in German. */
+            job_type_name: string;
+            /** @description The days the work falls in. */
+            period: components["schemas"]["HouseholdPeriod"];
+            request: components["schemas"]["DayRequest"] | null;
+            /** @description Whether a request is taken now. */
+            requestable: boolean;
+            /** @description How the job stands. */
+            state: components["schemas"]["HouseholdState"];
+        };
+        /** @description Whom a household asks. */
+        HouseholdContact: {
+            /** @description The address its messages come from. */
+            email: string;
+            /** @description The Auftraggeber's name. */
+            name: string;
+            /** @description Its phone number. */
+            phone: string | null;
+        };
+        /** @description A household link, shown once. */
+        HouseholdLink: {
+            /** @description When, RFC 3339. */
+            created_at: string;
+            /** @description The page's address with its key. Only its digest is kept. */
+            url: string;
+        };
+        /** @description The days a job's work falls in. */
+        HouseholdPeriod: {
+            /** @description The first day, `YYYY-MM-DD`, where the job names one. */
+            first: string | null;
+            /** @description The last day. */
+            last: string;
+        };
+        /**
+         * @description How a job stands, as its household is told.
+         * @enum {string}
+         */
+        HouseholdState: "open" | "done" | "cancelled" | "failed";
         /** @description What needs a person. */
         Inbox: {
             /**
@@ -2851,12 +2992,15 @@ export interface components {
             catalog_version: string;
             /** @description When the job arrived, RFC 3339. */
             created_at: string;
+            day_request: components["schemas"]["DayRequest"] | null;
             /** @description The document as stored: reference and assets byte for byte. */
             document: components["schemas"]["JobDocument"];
             /** @description What a person is asked to look at. */
             flags: components["schemas"]["Flag"][];
             /** @description Every change of state, oldest first. */
             history: components["schemas"]["HistoryEntry"][];
+            /** @description When the job's live household link was made, RFC 3339. */
+            household_link_at: string | null;
             /** @description Why a person is asked to look at the job. */
             marks: components["schemas"]["Mark"][];
             /** @description What the job earns. */
@@ -3470,6 +3614,8 @@ export interface components {
         };
         /** @description How a visit ends without the work. */
         OutcomeInput: {
+            /** @description When the phone ended the visit, RFC 3339, checked as a submission's. */
+            finished_at?: string | null;
             /** @description A note of at most 500 characters; required for the reason `other`. */
             note: string | null;
             /** @description The outcome. */
@@ -3837,7 +3983,7 @@ export interface components {
          * @description The stable code of a refusal.
          * @enum {string}
          */
-        ProblemCode: "unauthorised" | "forbidden" | "not-found" | "invalid-input" | "limit" | "conflict" | "not-eligible" | "wrong-state" | "idempotency-mismatch" | "unsupported-file" | "not-complete" | "already-started" | "address-refused" | "unavailable" | "internal";
+        ProblemCode: "unauthorised" | "forbidden" | "not-found" | "invalid-input" | "limit" | "rate-limited" | "conflict" | "not-eligible" | "wrong-state" | "idempotency-mismatch" | "unsupported-file" | "not-complete" | "already-started" | "address-refused" | "erased" | "unavailable" | "internal";
         /** @description A key the deployment signs or signed with. */
         PublishedKey: {
             /** @description The algorithm. */
@@ -4350,6 +4496,11 @@ export interface components {
             captures: {
                 [key: string]: components["schemas"]["CaptureInput"];
             };
+            /**
+             * @description When the phone finished the visit, RFC 3339: not before its start, at most five
+             *     minutes ahead of the service. Kept beside the service's receipt time.
+             */
+            finished_at?: string | null;
         };
         /** @description A subscription. It never holds its secret. */
         Subscription: {
@@ -4360,6 +4511,10 @@ export interface components {
              * @description The deliveries that failed.
              */
             failed: number;
+            /** @description The filters, as the service evaluates them (`cesql` is written `sql`). */
+            filters: {
+                [key: string]: unknown;
+            }[];
             /**
              * Format: uuid
              * @description The subscription.
@@ -4369,8 +4524,6 @@ export interface components {
             last_delivered_at: string | null;
             /** @description The name. */
             name: string;
-            /** @description The event types and patterns. */
-            patterns: string[];
             paused: components["schemas"]["Paused"] | null;
             /**
              * Format: int32
@@ -4388,13 +4541,18 @@ export interface components {
         };
         /** @description What a subscription is made or changed with. */
         SubscriptionInput: {
+            /**
+             * @description 1 to 10 CloudEvents Subscriptions API filters (`exact`, `prefix`, `suffix`,
+             *     `all`, `any`, `not`, `sql`), at most 4 KiB as JSON; all must hold. They see the
+             *     envelope's attributes, never `data`. Every event:
+             *     `{"prefix": {"type": "de.fieldlink."}}`; every appointment fact:
+             *     `{"exact": {"dataschema": "urn:open-utility-stack:appointment:1"}}`.
+             */
+            filters: {
+                [key: string]: unknown;
+            }[];
             /** @description The name, 1 to 100 characters. */
             name: string;
-            /**
-             * @description 1 to 10 event types or patterns: a stored type, `de.fieldlink.job.*`,
-             *     `de.fieldlink.package.*`, `de.fieldlink.visit.*` or `de.fieldlink.*`.
-             */
-            patterns: string[];
             /**
              * @description The address events are sent to: `https`, at most 2,000 characters, a public
              *     host or one the configuration lists.
@@ -4553,6 +4711,13 @@ export interface components {
             /** @description The heading: „Erledigt." or „Besuch beendet." */
             title: string;
         };
+        /** @description A visit that has begun and has not reached the service's end yet. */
+        VisitUnderWay: {
+            /** @description The phone's latest contact for it, RFC 3339: the start or the latest photo received. */
+            last_contact: string;
+            /** @description When it began, RFC 3339. */
+            started_at: string;
+        };
         /** @description A visit of a job. */
         VisitView: {
             /**
@@ -4564,8 +4729,10 @@ export interface components {
             captures: components["schemas"]["CaptureView"][];
             dispute: components["schemas"]["VisitDispute"] | null;
             eligibility: components["schemas"]["VisitEligibility"] | null;
-            /** @description When it ended, RFC 3339. */
+            /** @description When the service received its end, RFC 3339. */
             ended_at: string | null;
+            /** @description When the phone says it finished, RFC 3339; `null` when it said nothing. */
+            finished_at: string | null;
             /** @description The firm's id. */
             firm: string;
             /** @description The firm's name. */
@@ -5802,6 +5969,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The same picture for the same capture again, after a lost answer: the photo already held, stored once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"];
+                };
+            };
             /** @description The stored photo with its measure. `sharp` is the service's verdict; `may_keep` says whether a photo that is not sharp may be kept with a reason. */
             201: {
                 headers: {
@@ -6400,6 +6576,83 @@ export interface operations {
             };
         };
     };
+    household_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The key of the household link. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The appointment as the household sees it: no name, address, serial or reference. `Cache-Control: no-store`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            /** @description The same answer for every key that leads nowhere: unknown, replaced, of an erased job, or 14 days after the job ended. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    household_day_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The key of the household link. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DayRequestInput"];
+            };
+        };
+        responses: {
+            /** @description The page's view with the wish. A newer wish replaces the open one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            /** @description The request did not come from the page: it needs `Sec-Fetch-Site: same-origin` or an `Origin` equal to the service's public address. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A refusal: `invalid-input` with faults at `/days` (`count`, `twice`), `/days/<i>` (`not-choosable`) and `/half_day` (`unknown`); `wrong-state` for a job that takes no wish or whose visit is under way; `rate-limited` after five wishes today. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     inbox: {
         parameters: {
             query?: never;
@@ -6657,6 +6910,42 @@ export interface operations {
                 };
             };
             /** @description A refusal. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    job_household_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Empty"];
+            };
+        };
+        responses: {
+            /** @description The link, shown this once: only a digest of its key is kept. The job's previous link leads nowhere from now on. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdLink"];
+                };
+            };
+            /** @description A refusal: `wrong-state` for a job that is cancelled, submitted, failed, accepted, settled or erased. */
             default: {
                 headers: {
                     [name: string]: unknown;

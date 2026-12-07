@@ -9,6 +9,7 @@ import { clockQuery, mailListQuery, mailQuery, packageQuery, resultQuery, sinkQu
 import { sampleList, useUpload } from "../desk/import/FileStep";
 import { totals } from "../desk/import/sentences";
 import { useCallOff } from "../desk/packages/package";
+import { filtersOf } from "../desk/subscriptions/filters";
 import { useT, type MessageKey } from "../i18n";
 import { DOCS_SITE } from "../ui/record/RecordPage";
 import { formatDate, lastDay } from "../i18n/format";
@@ -100,7 +101,7 @@ export function Road() {
       } else if (step === "subscribe") {
         const made = await call(
           api.POST("/api/v1/subscriptions", {
-            body: { name: "Testempfänger", url: `${location.origin}/api/v1/dev/sink`, patterns: ["de.fieldlink.job.*", "de.fieldlink.visit.*"] },
+            body: { name: "Testempfänger", url: `${location.origin}/api/v1/dev/sink`, filters: filtersOf(["job", "visit"]) },
           }),
         );
         setSecret(made.secret);

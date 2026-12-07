@@ -11,8 +11,7 @@ use std::io::{Read as _, Write as _};
 use std::sync::{Arc, Mutex};
 
 use axum::http::StatusCode;
-use common::{Ctx, Names, Options, Receiver, ctx_with, document, subscribe};
-use fieldlink_service::events::catalog;
+use common::{Ctx, Names, Options, Receiver, catalog, ctx_with, document, filter, subscribe};
 use fieldlink_service::webhooks;
 use fieldlinkd::delivery;
 use serde_json::{Value, json};
@@ -118,7 +117,7 @@ async fn an_event_arrives_signed_with_the_bytes_of_the_log_and_verifies() {
         &ctx,
         "Abrechnung",
         &receiver.url("/in?token=abc"),
-        &[catalog::JOB_PATTERN],
+        &[filter::JOB],
     )
     .await;
     delivery::run(&ctx.state).await;
@@ -256,13 +255,7 @@ async fn the_events_of_a_job_wait_for_one_another_and_no_other_job_waits() {
     let Some(ctx) = service(&[&receiver], None).await else {
         return;
     };
-    let (id, _) = subscribe(
-        &ctx,
-        "Abrechnung",
-        &receiver.url("/in"),
-        &[catalog::JOB_PATTERN],
-    )
-    .await;
+    let (id, _) = subscribe(&ctx, "Abrechnung", &receiver.url("/in"), &[filter::JOB]).await;
     // Held still, so that only `advance` moves time toward the retry, however slow
     // the machine.
     ctx.state.clock.hold();
@@ -337,13 +330,7 @@ async fn a_receiver_that_asks_for_time_gets_it_and_one_that_is_gone_is_left_alon
     let Some(ctx) = service(&[&receiver], None).await else {
         return;
     };
-    let (id, _) = subscribe(
-        &ctx,
-        "Abrechnung",
-        &receiver.url("/in"),
-        &[catalog::JOB_PATTERN],
-    )
-    .await;
+    let (id, _) = subscribe(&ctx, "Abrechnung", &receiver.url("/in"), &[filter::JOB]).await;
     let path = format!("/api/v1/subscriptions/{id}");
 
     // 429 with ten minutes: nothing before they have passed.
@@ -458,13 +445,7 @@ async fn ten_failed_attempts_over_three_days_pause_the_subscription() {
     let Some(ctx) = service(&[&receiver], None).await else {
         return;
     };
-    let (id, _) = subscribe(
-        &ctx,
-        "Abrechnung",
-        &receiver.url("/in"),
-        &[catalog::JOB_PATTERN],
-    )
-    .await;
+    let (id, _) = subscribe(&ctx, "Abrechnung", &receiver.url("/in"), &[filter::JOB]).await;
     receiver.always(503);
     job(&ctx, "PM-0001").await;
     let started = ctx.state.clock.now();
@@ -558,7 +539,7 @@ async fn a_name_that_turns_private_gets_no_connection() {
         return;
     };
     let url = format!("https://hooks.example.test:{port}/in");
-    let (id, _) = subscribe(&ctx, "Abrechnung", &url, &[catalog::JOB_PATTERN]).await;
+    let (id, _) = subscribe(&ctx, "Abrechnung", &url, &[filter::JOB]).await;
     job(&ctx, "PM-0001").await;
     delivery::run(&ctx.state).await;
     let entry = log(&ctx, &id).await.remove(0);
@@ -614,7 +595,7 @@ async fn another_port_of_a_listed_name_is_held_to_the_guard() {
         return;
     };
     let url = format!("https://adapter.internal:{port}/in");
-    let body = json!({ "name": "Adapter", "url": url, "patterns": [catalog::JOB_PATTERN] });
+    let body = json!({ "name": "Adapter", "url": url, "filters": filter::list(&[filter::JOB]) });
     let (status, refused) = ctx.call("POST", "/api/v1/subscriptions", Some(body)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
     assert_eq!(refused["code"], "address-refused");
@@ -622,7 +603,7 @@ async fn another_port_of_a_listed_name_is_held_to_the_guard() {
 
     // A subscription that holds such an address all the same gets no connection.
     let public = "https://hooks.example.test/in";
-    let (id, _) = subscribe(&ctx, "Adapter", public, &[catalog::JOB_PATTERN]).await;
+    let (id, _) = subscribe(&ctx, "Adapter", public, &[filter::JOB]).await;
     sqlx::query("UPDATE subscription SET url = $1")
         .bind(&url)
         .execute(&ctx.pool)
@@ -715,7 +696,7 @@ async fn a_certificate_that_does_not_verify_gets_no_body() {
         return;
     };
     let url = format!("https://{addr}/in");
-    let (id, _) = subscribe(&ctx, "Abrechnung", &url, &[catalog::JOB_PATTERN]).await;
+    let (id, _) = subscribe(&ctx, "Abrechnung", &url, &[filter::JOB]).await;
     job(&ctx, "PM-0001").await;
     delivery::run(&ctx.state).await;
     let entry = log(&ctx, &id).await.remove(0);
@@ -765,10 +746,10 @@ async fn a_silent_receiver_costs_its_own_time_and_nobody_elses() {
         &ctx,
         "Still",
         &format!("http://{silent_addr}/in"),
-        &[catalog::JOB_PATTERN],
+        &[filter::JOB],
     )
     .await;
-    let (fast, _) = subscribe(&ctx, "Gesund", &healthy.url("/in"), &[catalog::JOB_PATTERN]).await;
+    let (fast, _) = subscribe(&ctx, "Gesund", &healthy.url("/in"), &[filter::JOB]).await;
     // Ten jobs' events are due for both.
     for n in 1..=10 {
         job(&ctx, &format!("PM-{n:04}")).await;
@@ -844,13 +825,7 @@ async fn an_event_is_on_its_way_within_seconds_of_its_commit_and_old_deliveries_
     let Some(ctx) = service(&[&receiver], None).await else {
         return;
     };
-    let (id, _) = subscribe(
-        &ctx,
-        "Abrechnung",
-        &receiver.url("/in"),
-        &[catalog::ALL_PATTERN],
-    )
-    .await;
+    let (id, _) = subscribe(&ctx, "Abrechnung", &receiver.url("/in"), &[filter::ALL]).await;
     let running = delivery::spawn(ctx.state.clone());
     let started = std::time::Instant::now();
     job(&ctx, "PM-0001").await;
@@ -935,13 +910,7 @@ async fn twenty_slow_receivers_hold_at_most_sixteen_connections_and_two_each() {
     };
     for (n, address) in addresses.iter().enumerate() {
         let name = format!("Langsam {n}");
-        subscribe(
-            &ctx,
-            &name,
-            &format!("http://{address}/in"),
-            &[catalog::JOB_PATTERN],
-        )
-        .await;
+        subscribe(&ctx, &name, &format!("http://{address}/in"), &[filter::JOB]).await;
     }
     // Three jobs' events are due for every one of them: sixty deliveries.
     for n in 1..=3 {
@@ -967,26 +936,23 @@ async fn a_replay_of_10000_events_is_enqueued_and_one_of_10001_refused() {
     let Some(ctx) = service(&[&receiver], None).await else {
         return;
     };
-    let (id, _) = subscribe(
-        &ctx,
-        "Nachholen",
-        &receiver.url("/in"),
-        &[catalog::JOB_PATTERN],
-    )
-    .await;
+    let (id, _) = subscribe(&ctx, "Nachholen", &receiver.url("/in"), &[filter::JOB]).await;
     let after: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) FROM event")
         .fetch_one(&ctx.pool)
         .await
         .unwrap();
     let store = async |count: i32| {
         sqlx::query(
-            "INSERT INTO event (id, source, type, subject, at, data, correlation_id, authtype)
-             SELECT gen_random_uuid(), 'test', $1, 'PM-R' || n, $2, '{}', gen_random_uuid(), 'system'
+            "INSERT INTO event (id, source, type, subject, at, data, correlation_id, authtype,
+                                dataschema, classification)
+             SELECT gen_random_uuid(), 'test', $1, 'PM-R' || n, $2, '{}', gen_random_uuid(), 'system',
+                    $4, 'confidential'
              FROM generate_series(1, $3) n",
         )
         .bind(catalog::JOB_CREATED)
         .bind(ctx.state.clock.now())
         .bind(count)
+        .bind(fieldlinkd::kinds::JOB_CREATED.dataschema())
         .execute(&ctx.owner)
         .await
         .unwrap();
@@ -1007,6 +973,61 @@ async fn a_replay_of_10000_events_is_enqueued_and_one_of_10001_refused() {
     assert!(
         refused["detail"].as_str().unwrap().contains("10.000"),
         "{refused}"
+    );
+    ctx.close().await;
+}
+
+#[tokio::test]
+async fn a_filter_sees_the_attributes_and_never_the_data() {
+    let receiver = Receiver::start().await;
+    let Some(ctx) = service(&[&receiver], None).await else {
+        return;
+    };
+    let subscribe_with = |name: &str, filters: Value| {
+        let body =
+            json!({ "name": name, "url": receiver.url(&format!("/{name}")), "filters": filters });
+        ctx.call("POST", "/api/v1/subscriptions", Some(body))
+    };
+    for (name, filters) in [
+        // Appointment facts only: a job cancelled before a day was agreed has none.
+        (
+            "termine",
+            json!([{ "exact": { "dataschema": catalog::APPOINTMENT } }]),
+        ),
+        ("pm2", json!([{ "sql": "subject = 'PM-0002'" }])),
+        // `reason` is in the data, which no filter sees.
+        (
+            "daten",
+            json!([{ "exact": { "reason": "Vom Auftraggeber storniert" } }]),
+        ),
+    ] {
+        let (status, made) = subscribe_with(name, filters).await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+    }
+    job(&ctx, "PM-0001").await;
+    let second = job(&ctx, "PM-0002").await;
+    cancel(&ctx, second).await;
+    delivery::run(&ctx.state).await;
+
+    let got = receiver.got();
+    let to = |path: &str| -> Vec<(String, String)> {
+        types(
+            &got.iter()
+                .filter(|got| got.path == path)
+                .cloned()
+                .collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(to("/termine"), []);
+    assert_eq!(to("/daten"), []);
+    let mut pm2 = to("/pm2");
+    pm2.sort();
+    assert_eq!(
+        pm2,
+        [
+            ("PM-0002".to_owned(), catalog::JOB_CANCELLED.to_owned()),
+            ("PM-0002".to_owned(), catalog::JOB_CREATED.to_owned()),
+        ]
     );
     ctx.close().await;
 }

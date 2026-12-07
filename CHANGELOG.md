@@ -6,6 +6,75 @@ All notable changes to fieldlink. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-07
+
+### Added
+
+- `fieldlink-events`, published: the event types fieldlink sends as constants
+  with schema, classification and personal data, `no_std` without dependencies;
+  with `envelope`, a strict builder and `open_as` on cloudevents-kit.
+- `fieldlink-service` is published, with `examples/minimal.rs`.
+- `de.fieldlink.visit.cancelled`: an agreed day called off with its job, as
+  `appointment@1` `cancelled` with the agreed day and the slot that was agreed.
+- Subscriptions take CloudEvents Subscriptions API filters (`exact`, `prefix`,
+  `suffix`, `all`, `any`, `not`, `sql`), at most 10 and 4 KiB. A filter that
+  cannot be evaluated is refused at `/filters/{i}` with a sentence. The Desk
+  makes them from areas („Termine“ selects every `appointment@1` fact by its
+  `dataschema`), or takes „Eigener Filter“ as JSON.
+- Secrets from files: `FIELDLINK_<NAME>_FILE` for the database and migration
+  URLs, the mail server, the sample key and the tokens.
+- Each stored event keeps its `dataschema`, classification and data category.
+- The household's appointment page at `/t/<key>`: the agreed day at its
+  precision, an iCalendar entry, the Auftraggeber's contact and a wish for one to
+  three other days, in the Auftraggeber's `anrede`. `POST
+  /api/v1/jobs/{id}/household-link` makes the link; the firm's workspace and the
+  Desk show an open wish, and agreeing a day closes it.
+- The firm's street overview counts the households that wish for another day
+  (`FirmStreet.wishes`).
+- `phone` in `auftraggeber.toml`, shown on the household's page.
+- The refusal `rate-limited` (429), and the history cause `day-requested` by the
+  household.
+- The field app works without a connection after a visit's start: photos are
+  measured and kept on the phone, „Fertig“ and an outcome wait there under the
+  Monteur and are sent once the connection returns. Installed, it opens without
+  a signal from a service worker that keeps only its own files.
+- `finished_at` on a submission and an outcome: the phone's finish time, checked
+  against the start and the service's clock, kept beside `ended_at` in the
+  result document, on the Desk and in the firm's workspace.
+- `FieldHome.monteur`, the Monteur's id, the same for each of his links.
+- The firm's workspace shows an open visit with its start and the phone's last
+  contact (`FirmJob.visit`).
+
+### Changed
+
+- **Breaking:** a submission is judged for eligibility on the day its visit
+  began, not the day it arrives.
+- `appointment@1` `on` of `job.submitted` and `visit.failed` is the day the
+  visit was finished by the phone, not the day the service received it.
+- A photo whose stored bytes the capture already holds is answered `200` with
+  that photo instead of being stored as another upload.
+- **Breaking:** `de.fieldlink.job.cancelled` has its own schema (`job_id`,
+  `reason`, `cancelled_at`, `cancelled_by`, `appointment_called_off`) instead of
+  `appointment@1`; the call-off of an agreed day is `visit.cancelled`.
+- **Breaking:** a subscription's `patterns` is `filters`.
+- `erasure.confirmed` names `urn:open-utility-stack:erasure:1` as `dataschema`:
+  CloudEvents allows no fragment there. Its data still validates against
+  `#/$defs/Confirmation`.
+- An envelope is built when the event is appended, so an attribute the
+  CloudEvents rules refuse fails that command, never a reader or a delivery.
+- A client's reference with a Unicode noncharacter is refused at intake with
+  `422`, as a control character is: CloudEvents forbids both in `subject`.
+- An erasure is read by cloudevents-kit: a non-absolute `source`, a fragment in
+  `dataschema` or a reference with a control character or noncharacter is
+  refused with `422`.
+- `metering` 0.32.
+
+### Fixed
+
+- `serde_json` 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
+- The offer page drew the brand mark at the full width of the screen: its size
+  was in the Desk's style sheet only.
+
 ## [0.3.0] — 2026-12-04
 
 ### Added
@@ -131,7 +200,8 @@ statement and an Akte anyone can verify offline.
   Einsatz, German first with an English translation.
 - The docs site with the playground and the offline Akte verifier.
 
-[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.4.0
 [0.3.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.3.0
 [0.2.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.2.0
 [0.1.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.1.0

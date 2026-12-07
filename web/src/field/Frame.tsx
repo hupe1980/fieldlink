@@ -3,8 +3,27 @@ import { Band } from "../lite/Band";
 import { Button } from "../lite/Button";
 import { Link } from "../lite/Link";
 import { hasMoved } from "../lite/location";
+import { formatTime } from "../i18n/format";
 import { useT } from "./i18n";
 import { retryAll, useConnectionLost } from "./net";
+import { flush } from "./outbox";
+import { refreshStale, useStaleSince } from "./queries";
+
+/** The screen shows what the phone kept, not what the service says now: when it was read, and „Erneut versuchen". */
+function StaleBand() {
+  const t = useT();
+  const since = useStaleSince();
+  if (since === null) return null;
+  const again = () => {
+    refreshStale();
+    void flush();
+  };
+  return (
+    <Band kind="warn" action={<Button onClick={again}>{t("field.connection.retry")}</Button>}>
+      {t("field.stale", { time: formatTime(new Date(since).toISOString()) })}
+    </Band>
+  );
+}
 
 type Props = {
   /** Where „‹" leads; the day has none. */
@@ -49,7 +68,9 @@ export function Frame({ back, where, heading, children, actions }: Props) {
         <Band kind="warn" urgent action={<Button onClick={retryAll}>{t("field.connection.retry")}</Button>}>
           {t("field.connection.lost")}
         </Band>
-      ) : null}
+      ) : (
+        <StaleBand />
+      )}
       <main id="content" className="e-main" tabIndex={-1}>
         <h1 ref={title} tabIndex={-1}>
           {heading}

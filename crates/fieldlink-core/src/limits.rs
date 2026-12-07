@@ -77,14 +77,20 @@ pub const MAX_KEEP_NOTE_CHARS: usize = 200;
 pub const MAX_ASSIGN_JOBS: usize = 500;
 /// Most subscriptions.
 pub const MAX_SUBSCRIPTIONS: usize = 20;
-/// Most event patterns of one subscription.
-pub const MAX_PATTERNS: usize = 10;
+/// Most filters of one subscription.
+pub const MAX_FILTERS: usize = 10;
+/// Most bytes of one subscription's filters, written as JSON.
+pub const MAX_FILTER_BYTES: usize = 4096;
 /// Most characters in a subscription's address.
 pub const MAX_URL_CHARS: usize = 2000;
 /// Most characters in a subscription's name.
 pub const MAX_NAME_CHARS: usize = 100;
 /// Most events one replay enqueues.
 pub const MAX_REPLAY_EVENTS: usize = 10_000;
+/// Most requests for another day one job's household may make in a Berlin day.
+pub const MAX_DAY_REQUESTS: usize = 5;
+/// Most days one request for another day names.
+pub const MAX_REQUESTED_DAYS: usize = 3;
 /// Most characters in the id of a firm's person.
 pub const MAX_PERSON_ID_CHARS: usize = 40;
 
@@ -139,19 +145,23 @@ pub enum Limit {
     AssignJobs,
     /// [`MAX_SUBSCRIPTIONS`].
     Subscriptions,
-    /// [`MAX_PATTERNS`].
-    Patterns,
+    /// [`MAX_FILTERS`].
+    Filters,
+    /// [`MAX_FILTER_BYTES`].
+    FilterBytes,
     /// [`MAX_URL_CHARS`].
     Url,
     /// [`MAX_NAME_CHARS`].
     Name,
     /// [`MAX_REPLAY_EVENTS`].
     ReplayEvents,
+    /// [`MAX_DAY_REQUESTS`].
+    DayRequests,
 }
 
 impl Limit {
     /// Every limit, in the order of the documentation.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 23] = [
         Self::FileSize,
         Self::Files,
         Self::Steps,
@@ -169,10 +179,12 @@ impl Limit {
         Self::KeepNote,
         Self::AssignJobs,
         Self::Subscriptions,
-        Self::Patterns,
+        Self::Filters,
+        Self::FilterBytes,
         Self::Url,
         Self::Name,
         Self::ReplayEvents,
+        Self::DayRequests,
     ];
 
     /// The stable code.
@@ -195,10 +207,12 @@ impl Limit {
             Self::KeepNote => "limit-keep-note",
             Self::AssignJobs => "limit-assign-jobs",
             Self::Subscriptions => "limit-subscriptions",
-            Self::Patterns => "limit-patterns",
+            Self::Filters => "limit-filters",
+            Self::FilterBytes => "limit-filter-bytes",
             Self::Url => "limit-url",
             Self::Name => "limit-name",
             Self::ReplayEvents => "limit-replay-events",
+            Self::DayRequests => "limit-day-requests",
         }
     }
 
@@ -222,10 +236,12 @@ impl Limit {
             Self::KeepNote => MAX_KEEP_NOTE_CHARS,
             Self::AssignJobs => MAX_ASSIGN_JOBS,
             Self::Subscriptions => MAX_SUBSCRIPTIONS,
-            Self::Patterns => MAX_PATTERNS,
+            Self::Filters => MAX_FILTERS,
+            Self::FilterBytes => MAX_FILTER_BYTES,
             Self::Url => MAX_URL_CHARS,
             Self::Name => MAX_NAME_CHARS,
             Self::ReplayEvents => MAX_REPLAY_EVENTS,
+            Self::DayRequests => MAX_DAY_REQUESTS,
         }
     }
 }
@@ -262,10 +278,11 @@ mod tests {
         assert_eq!(Limit::KeepNote.max(), 200);
         assert_eq!(Limit::AssignJobs.max(), 500);
         assert_eq!(Limit::Subscriptions.max(), 20);
-        assert_eq!(Limit::Patterns.max(), 10);
+        assert_eq!(Limit::Filters.max(), 10);
         assert_eq!(Limit::Url.max(), 2_000);
         assert_eq!(Limit::Name.max(), 100);
         assert_eq!(Limit::ReplayEvents.max(), 10_000);
+        assert_eq!(Limit::DayRequests.max(), 5);
     }
 
     #[test]

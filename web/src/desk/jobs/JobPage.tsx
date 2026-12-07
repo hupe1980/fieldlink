@@ -4,19 +4,19 @@ import { useState } from "react";
 import { jobQuery, packageQuery, whyQuery } from "../../api/queries";
 import type { Schemas } from "../../api/client";
 import { useT, type T } from "../../i18n";
-import { formatAgreed, formatDate, formatDateTime } from "../../i18n/format";
+import { formatAgreed, formatDate, formatDateTime, formatTime } from "../../i18n/format";
 import { announce, focusOn } from "../../ui/announce";
 import { shapes } from "../../ui/icons";
 import { Page } from "../../ui/Page";
 import { Status } from "../../ui/Status";
 import { Timeline } from "../../ui/Timeline";
 import { Answer } from "../Answer";
-import { formatTime } from "../format";
 import { JOB_SHAPE, packageLine } from "../packages/package";
 import { placeOf } from "./address";
 import { AcceptDialog } from "./AcceptDialog";
 import { Acceptance } from "./Acceptance";
 import { Flags } from "./Flags";
+import { HouseholdLink } from "./HouseholdLink";
 import { Money } from "./Money";
 import { ObjectSheet } from "./ObjectSheet";
 import { ResultPanel } from "./ResultPanel";
@@ -135,6 +135,7 @@ export function JobPage() {
             eligibility={why.data?.eligibility}
             fallback={why.isPending ? t("app.loading") : why.error ? t("jobs.whyUnknown") : t("eligibility.noFirm")}
           />
+          <HouseholdLink job={job} />
           <section className="card pad" aria-labelledby="job-where">
             <h2 id="job-where" className="mt-0 mb-2">
               {t("jobs.where")}

@@ -1,0 +1,17 @@
+{
+  "name": "Einsatz",
+  "short_name": "Einsatz",
+  "description": "Aufträge vor Ort erledigen, auch ohne Verbindung.",
+  "lang": "de",
+  "start_url": "/einsatz",
+  "scope": "/einsatz",
+  "id": "/einsatz",
+  "display": "standalone",
+  "background_color": "#1b1e26",
+  "theme_color": "#1b1e26",
+  "icons": [
+    { "src": "/einsatz-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/einsatz-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
@@ -6,6 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Connect, type Plugin } from "vite";
+import { filesOf, workerSource } from "./scripts/sw.mjs";
 
 /** Where the service answers while the screens run from Vite. */
 const SERVICE = process.env.FIELDLINK_API ?? "http://127.0.0.1:8080";
@@ -21,6 +23,8 @@ export const CSP = [
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
   "frame-src 'self'",
   "base-uri 'none'",
   "form-action 'self'",
@@ -32,13 +36,13 @@ export const PERMISSIONS = "camera=(self), geolocation=(), microphone=()";
 
 /** The document that answers a path, as the service picks it. */
 export const documentFor = (path: string): string =>
-  /^\/a\/[^/]+\/?$/.test(path) ? "/offer.html" : /^\/einsatz(\/|$)/.test(path) ? "/einsatz.html" : "/index.html";
+  /^\/a\/[^/]+\/?$/.test(path) ? "/offer.html" : /^\/einsatz(\/|$)/.test(path) ? "/einsatz.html" : /^\/t\/[^/]+\/?$/.test(path) ? "/termin.html" : "/index.html";
 
 const MODULE = "fieldlink.wasm";
 /** The domain module as `just wasm` builds it. */
 const modulePath = () => resolve(import.meta.dirname, "public", MODULE);
 
-/** Vite serves three documents by path as the service does, and the mock build carries the domain module. */
+/** Vite serves four documents by path as the service does, and the mock build carries the domain module. */
 function entries(mock: boolean): Plugin {
   const pick: Connect.NextHandleFunction = (request, response, next) => {
     const [path = "/", query] = (request.url ?? "/").split("?");
@@ -77,6 +81,33 @@ function ariaLocales(): Plugin {
   };
 }
 
+/** Einsatz's own files beside its chunks: what the installed app needs without a signal. */
+const EINSATZ_FILES = ["/favicon.svg", "/einsatz.webmanifest", "/einsatz-192.png", "/einsatz-512.png"];
+
+/** Einsatz's service worker, with the files of this build; its cache is named after them and the domain module. */
+function einsatzWorker(): Plugin {
+  let outDir = "";
+  let files: string[] = [];
+  return {
+    name: "fieldlink-einsatz-worker",
+    apply: "build",
+    // After Vite's own: a chunk of styles only is gone from the bundle by then.
+    enforce: "post",
+    configResolved: (config) => void (outDir = resolve(config.root, config.build.outDir)),
+    generateBundle(_, bundle) {
+      const wasm = existsSync(modulePath()) ? readFileSync(modulePath()) : null;
+      files = [...filesOf(bundle, "einsatz.html"), ...EINSATZ_FILES, ...(wasm ? [`/${MODULE}`] : [])].sort();
+      const version = createHash("sha256").update(files.join("\n")).update(wasm ?? "").digest("hex").slice(0, 16);
+      this.emitFile({ type: "asset", fileName: "einsatz-sw.js", source: workerSource({ version, files }) });
+    },
+    // The worker installs all its files or none: a file it names that the build lacks would leave Einsatz without its offline start.
+    writeBundle() {
+      const missing = files.filter((file) => !existsSync(join(outDir, file)));
+      if (missing.length > 0) throw new Error(`einsatz-sw.js names files the build does not have: ${missing.join(", ")}`);
+    },
+  };
+}
+
 /** What the service sends compressed; a smaller file is not worth a second request's header. */
 const COMPRESSIBLE = /\.(?:js|css|html|svg|json|wasm|txt)$/;
 const SMALLEST = 1024;
@@ -101,7 +132,7 @@ function precompress(): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss(), entries(mode === "mock"), ariaLocales(), ...(mode === "mock" ? [] : [precompress()])],
+  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss(), entries(mode === "mock"), ariaLocales(), ...(mode === "mock" ? [] : [einsatzWorker(), precompress()])],
   // The mock build carries the mock's service worker; the real one never does.
   publicDir: mode === "mock" ? "mock-public" : "public",
   build: {
@@ -112,7 +143,7 @@ export default defineConfig(({ mode }) => ({
     sourcemap: false,
     outDir: mode === "mock" ? "dist-mock" : "dist",
     rolldownOptions: {
-      input: ["index.html", "offer.html", "einsatz.html"],
+      input: ["index.html", "offer.html", "einsatz.html", "termin.html"],
       // What every entry loads goes out as one file: React, and the few modules the light entries share.
       // Many small files would each cost a request and compress worse than one.
       output: { codeSplitting: { groups: [{ name: "base", test: /node_modules\/(react|react-dom|scheduler)\/|src\/(lite\/(Button|DevSlot)|i18n\/(core|format|de\/common)|api\/(lite|problem|development)|ui\/(shapes|announce))\./ }] } },

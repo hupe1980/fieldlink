@@ -1,18 +1,50 @@
-// From a picture to the service's answer: what the photo screens share.
+// From a picture to the service's answer, or to the phone's own when there is no
+// connection: what the photo screens share.
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { fromFile } from "../camera";
+import { fromFile, pixelsOf } from "../camera";
+import { measure } from "../domain";
 import { useT } from "../i18n";
-import { useAction } from "../net";
-import { uploadPhoto, type Photo } from "../queries";
+import { keepPhoto, StoreRefused } from "../kept";
+import { isOffline, useAction } from "../net";
+import { uploadPhoto, type Home, type JobDetail, type Photo } from "../queries";
+
+/** How long a photo may take to reach the service before the phone keeps it itself. */
+const UPLOAD_WAIT = 20_000;
 
 /**
- * Send a picture at once and hand the service's answer on. The picture stays in
- * this page while it is under way, so a lost connection can send it again.
+ * Judge a picture as the service would: the same measure, the job's threshold,
+ * and keeping allowed from the same picture on.
  */
-export function useShutter(job: string, visit: string, capture: string, onDone: (photo: Photo) => void) {
+async function judged(job: JobDetail, home: Home, capture: string, picture: Blob, canvas: HTMLCanvasElement): Promise<Omit<Photo, "digest" | "created_at">> {
+  const pixels = await pixelsOf(picture, canvas);
+  const measured = await measure(pixels.data, pixels.width, pixels.height).catch(() => null);
+  const sharpness = measured?.sharpness ?? 0;
+  const sharp = sharpness >= job.sharp_threshold;
+  const pictures = new Set(job.photos.filter((photo) => photo.capture === capture).map((photo) => photo.digest)).size + 1;
+  return {
+    capture,
+    bytes: picture.size,
+    width: pixels.width,
+    height: pixels.height,
+    sharpness,
+    brightness: measured?.brightness ?? 0,
+    threshold: job.sharp_threshold,
+    sharp,
+    upload: pictures,
+    may_keep: !sharp && pictures > home.limits.retakes_before_keep,
+  };
+}
+
+/**
+ * Send a picture at once and hand the service's answer on. Without a connection,
+ * or when the service takes too long, the phone measures it and keeps it until
+ * the sender has it with the service.
+ */
+export function useShutter(job: JobDetail, home: Home, visit: string, capture: string, onDone: (photo: Photo) => void) {
   const upload = useAction();
   const [shown, setShown] = useState<string | null>(null);
   const [unreadable, setUnreadable] = useState(false);
+  const [noRoom, setNoRoom] = useState(false);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => () => void (shown && URL.revokeObjectURL(shown)), [shown]);
 
@@ -20,10 +52,30 @@ export function useShutter(job: string, visit: string, capture: string, onDone: 
   const send = useCallback(
     (picture: Blob) => {
       setUnreadable(false);
+      setNoRoom(false);
       setShown(URL.createObjectURL(picture));
-      return run(async () => onDone(await uploadPhoto(job, visit, capture, picture)));
+      const keep = async () => {
+        canvas.current ??= document.createElement("canvas");
+        return keepPhoto(job.id, visit, picture, await judged(job, home, capture, picture, canvas.current));
+      };
+      return run(async () => {
+        let photo: Photo;
+        try {
+          photo = navigator.onLine === false ? await keep() : await uploadPhoto(job.id, visit, capture, picture, AbortSignal.timeout(UPLOAD_WAIT));
+        } catch (error) {
+          if (error instanceof StoreRefused) return setNoRoom(true);
+          if (!isOffline(error)) throw error;
+          try {
+            photo = await keep();
+          } catch (refused) {
+            if (refused instanceof StoreRefused) return setNoRoom(true);
+            throw refused;
+          }
+        }
+        onDone(photo);
+      });
     },
-    [run, job, visit, capture, onDone],
+    [run, job, home, visit, capture, onDone],
   );
 
   /** A file of the phone: decoded, drawn and encoded anew before it is sent. */
@@ -40,7 +92,7 @@ export function useShutter(job: string, visit: string, capture: string, onDone: 
   );
 
   const forget = useCallback(() => setShown(null), []);
-  return { pending: upload.pending, error: upload.error, shown, unreadable, send, sendFile, forget };
+  return { pending: upload.pending, error: upload.error, shown, unreadable, noRoom, send, sendFile, forget };
 }
 
 /** The way without a camera stream: the phone's own camera app, through a file field. */

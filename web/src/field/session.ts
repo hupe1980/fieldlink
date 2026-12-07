@@ -16,9 +16,12 @@ export const api = createLinkClient("monteur", () => {
   for (const listener of listeners) listener();
 });
 
-/** Take the key out of the address, if it holds one. Called once, before the first read. */
-export function enter() {
-  if (takeLinkKey("monteur")) invalid = false;
+/** Take the key out of the address, if it holds one. Called once, before the first read. Whether it is another key than the one held. */
+export function enter(): boolean {
+  const before = linkKey("monteur");
+  if (!takeLinkKey("monteur")) return false;
+  invalid = false;
+  return linkKey("monteur") !== before;
 }
 
 /** Whether there is no key that the service takes. */

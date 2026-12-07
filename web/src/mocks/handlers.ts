@@ -8,6 +8,7 @@ import { PROBLEM_TYPE } from "../api/problem";
 import { CATALOG_FILES } from "./catalog";
 import * as db from "./db";
 import * as hooks from "./hooks";
+import * as household from "./household";
 import * as money from "./money";
 import { samplePhoto } from "./photos";
 import { playHooks } from "./seed";
@@ -19,6 +20,7 @@ const TITLES: Record<Schemas["ProblemCode"], string> = {
   "not-found": "Nicht gefunden",
   "invalid-input": "Ungültige Eingabe",
   limit: "Grenze überschritten",
+  "rate-limited": "Zu viele Anfragen",
   conflict: "Konflikt",
   "not-eligible": "Nicht berechtigt",
   "wrong-state": "Falscher Zustand",
@@ -29,6 +31,7 @@ const TITLES: Record<Schemas["ProblemCode"], string> = {
   "not-complete": "Nicht vollständig",
   "already-started": "Schon begonnen",
   "address-refused": "Adresse nicht erlaubt",
+  erased: "Gelöscht",
 };
 
 const problem = (refusal: db.Refusal) => problemWith(refusal, {});
@@ -237,7 +240,9 @@ export const handlers = [
     guarded("monteur", context, async () => {
       const person = visit.personOf(bearer(context.request));
       const file = new Uint8Array(await context.request.arrayBuffer());
-      return HttpResponse.json(visit.upload(person, param(context, "id"), param(context, "capture"), file), { status: 201 });
+      const [id, capture] = [param(context, "id"), param(context, "capture")];
+      const held = visit.heldPhoto(person, id, capture, file);
+      return HttpResponse.json(held ?? visit.upload(person, id, capture, file), { status: held ? 200 : 201 });
     }),
   ),
   http.get(v1("/field/visits/:id/photos/:digest"), (context) =>
@@ -283,6 +288,12 @@ export const handlers = [
     }),
   ),
 
+  http.post(v1("/jobs/:id/household-link"), answer((context) => household.makeLink(param(context, "id"), new URL(context.request.url).origin), "coordinator", 201)),
+  http.get(v1("/household/:key"), answer((context) => household.read(param(context, "key")), true)),
+  http.post(
+    v1("/household/:key/day-request"),
+    answer(async (context) => household.request(param(context, "key"), await body<Schemas["DayRequestInput"]>(context.request)), true),
+  ),
   http.get(v1("/offers/:key"), answer((context) => db.offer(param(context, "key")), true)),
   http.post(v1("/offers/:key/take"), answer((context) => db.take(param(context, "key")), true)),
   http.post(

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearResources } from "../lite/resource";
 import * as db from "../mocks/db";
 import { seedAssigned, seedFailedVisit, seedStarted } from "../mocks/seed";
@@ -12,6 +12,7 @@ import { forgetDrafts, readDraft, setCapture } from "./draft";
 import { connectionBack } from "./net";
 import { capturePath, jobPath, outcomePath } from "./paths";
 import { enter } from "./session";
+import { keyOf, readEntry, resetStore } from "./store";
 
 /** Einsatz as a page that was just loaded at `path` with the Monteur's link. */
 function open(path: string, key: string) {
@@ -23,6 +24,8 @@ function open(path: string, key: string) {
   enter();
   return { ...render(<App />), user: userEvent.setup() };
 }
+// Jonas Keller's phone, with nothing on it yet.
+beforeEach(() => resetStore(mock.monteurId("jonas-keller")));
 afterEach(() => delete (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector);
 
 const heading = (name: string | RegExp) => screen.findByRole("heading", { level: 1, name });
@@ -198,7 +201,7 @@ describe("the captures", () => {
 
     // The camera app pushed the page out of memory: a new page, the same tab.
     first.unmount();
-    expect(sessionStorage.getItem(`fieldlink.visit.${visit.id}`)).toContain("45210,5");
+    expect(JSON.stringify(await readEntry(keyOf("draft", visit.id)))).toContain("45210,5");
     open(capturePath(job.id, "old-meter", "old-reading"), monteurKey);
     expect(await screen.findByRole("textbox", { name: "1.8.1 in kWh" })).toHaveValue("45210,5");
     expect(screen.getByRole("textbox", { name: "1.8.2 in kWh" })).toHaveValue("1234567890123");
@@ -280,14 +283,14 @@ describe("a lost connection", () => {
     expect(readDraft(visit.id).captures["old-reading"]).toEqual({ kind: "reading", values: { "1.8.1": "45210,5", "1.8.2": "1200" } });
   });
 
-  it("raises the band when the visit cannot be started, and starts it on „Erneut versuchen“", async () => {
+  it("says a visit begins only with a connection, and starts it on „Erneut versuchen“", async () => {
     const { monteurKey, jobs } = seedAssigned();
     const { user } = open(jobPath(jobs[0]?.id ?? ""), monteurKey);
     await heading("Zählerwechsel Strom");
     localStorage.setItem("fieldlink.mock.scenario", "offline");
     await user.click(screen.getByRole("button", { name: "Besuch beginnen" }));
     const band = await screen.findByRole("alert");
-    expect(band).toHaveTextContent("Keine Verbindung. Deine Eingaben bleiben hier.");
+    expect(band).toHaveTextContent("Einen Besuch beginnen geht nur mit Verbindung: Dabei wird geprüft, ob du ihn machen darfst. Danach geht alles auch ohne.");
     expect(db.world.db.visits).toHaveLength(0);
     localStorage.removeItem("fieldlink.mock.scenario");
     await user.click(within(band).getByRole("button", { name: "Erneut versuchen" }));
@@ -353,7 +356,52 @@ describe.skipIf(!moduleBuilt)("„Fertig“", () => {
     expect(screen.getByText("1.8.1: 45.210,5 kWh")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Nächster Auftrag" })).toBeInTheDocument();
     expect(db.world.db.visits[0]?.captures?.["old-reading"]).toEqual({ kind: "reading", values: { "1.8.1": "45210.5", "1.8.2": "1200" } });
-    expect(sessionStorage.getItem(`fieldlink.visit.${visit.id}`)).toBeNull();
+    expect(await readEntry(keyOf("draft", visit.id))).toBeUndefined();
+  });
+
+  it("without a connection keeps the visit on the phone, says so on the day read before, and lets it go only by name", async () => {
+    const { monteurKey, job, visit, person } = seedStarted();
+    const photos = await import("../mocks/photos");
+    const old = mock.upload(person, visit.id, "old-photo", photos.samplePhoto("alt-zaehler.jpg") ?? new Uint8Array());
+    const fresh = mock.upload(person, visit.id, "new-photo", photos.samplePhoto("neu-zaehler.jpg") ?? new Uint8Array());
+    for (const [capture, value] of Object.entries({
+      "old-serial": { kind: "scan", value: job.serial ?? "", entered: "typed" },
+      "old-reading": { kind: "reading", values: { "1.8.1": "45210,5", "1.8.2": "1200" } },
+      "old-photo": { kind: "photo", digest: old.digest, kept: null },
+      "new-serial": { kind: "scan", value: "1ESY1160777001", entered: "typed" },
+      "new-reading": { kind: "reading", values: { "1.8.1": "0", "1.8.2": "0" } },
+      "new-photo": { kind: "photo", digest: fresh.digest, kept: null },
+      marks: { kind: "choice", option: "intact" },
+    } as const)) setCapture(visit.id, capture, value);
+    // The day and the job were read at the door.
+    const door = open("/einsatz", monteurKey);
+    expect(await screen.findAllByRole("list", { name: /^Aufträge in/ })).not.toHaveLength(0);
+    door.unmount();
+    const cellar = open(jobPath(job.id), monteurKey);
+    const finish = await screen.findByRole("button", { name: "Fertig" });
+    localStorage.setItem("fieldlink.mock.scenario", "offline");
+    await cellar.user.click(finish);
+    expect(await heading("Auf diesem Gerät gespeichert")).toBeInTheDocument();
+    expect(screen.getByText("Wird gesendet, sobald das Telefon Verbindung hat. Lass Einsatz dafür offen.")).toBeInTheDocument();
+    expect(db.world.db.visits[0]?.state).toBe("open");
+    cellar.unmount();
+
+    // Opened again in the cellar: the day as it was read, and the visit waiting.
+    const again = open("/einsatz", monteurKey);
+    expect(await screen.findByText(/^Keine Verbindung\. Du siehst den Stand von \d{2}:\d{2} Uhr\.$/)).toBeInTheDocument();
+    expect(screen.getByText("1 Einsatz wartet auf diesem Gerät aufs Senden.")).toBeInTheDocument();
+    await again.user.click(await screen.findByRole("link", { name: /Auf diesem Gerät gespeichert/ }));
+    await heading("Zählerwechsel Strom");
+    await again.user.click(screen.getByRole("button", { name: "Verwerfen" }));
+    const sheet = await screen.findByRole("alertdialog", { name: "Einsatz verwerfen?" });
+    expect(sheet).toHaveTextContent(`„Zählerwechsel Strom · ${job.street}`);
+    await again.user.click(within(sheet).getByRole("button", { name: "Zurück" }));
+    expect(await readEntry(keyOf("wait", visit.id))).toBeDefined();
+    await again.user.click(screen.getByRole("button", { name: "Verwerfen" }));
+    await again.user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Verwerfen" }));
+    expect(await readEntry(keyOf("wait", visit.id))).toBeUndefined();
+    expect(await readEntry(keyOf("draft", visit.id))).toBeUndefined();
+    localStorage.removeItem("fieldlink.mock.scenario");
   });
 });
 

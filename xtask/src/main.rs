@@ -89,6 +89,8 @@ fn main() -> ExitCode {
             &[
                 root.join("crates/fieldlink-core"),
                 root.join("crates/fieldlink"),
+                root.join("crates/fieldlink-events"),
+                root.join("crates/fieldlink-service"),
             ],
             &check_boundary::contract_names(&root.join("schemas/contracts")),
         ),
@@ -320,18 +322,20 @@ pub fn check_event_literals(dirs: &[PathBuf], catalogs: &[PathBuf]) -> Result<St
     }
 }
 
-/// Where event types are written out: the service's catalogue, and the published
-/// command's copy of the two types its receiver check reads.
-fn catalogs(root: &Path) -> [PathBuf; 2] {
+/// Where event types are written out: the published catalogue, the daemon's
+/// declarations of its role events, and the published command's copy of the two
+/// types its receiver check reads.
+fn catalogs(root: &Path) -> [PathBuf; 3] {
     [
-        root.join("crates/fieldlink-service/src/events/catalog.rs"),
+        root.join("crates/fieldlink-events/src/lib.rs"),
+        root.join("services/fieldlinkd/src/kinds.rs"),
         root.join("crates/fieldlink/src/posting/types.rs"),
     ]
 }
 
 /// What the `data` of each event type may hold, as paths of property names. A
 /// property is added here on purpose or not at all: events leave the deployment.
-const EVENT_DATA: [(&str, &[&str]); 17] = [
+const EVENT_DATA: [(&str, &[&str]); 18] = [
     (
         "de.fieldlink.job.created",
         &["job_id", "client_reference", "job_type", "covered", "firm"],
@@ -357,7 +361,17 @@ const EVENT_DATA: [(&str, &[&str]); 17] = [
             "reason.label",
         ],
     ),
-    ("de.fieldlink.job.cancelled", &["job_id"]),
+    (
+        "de.fieldlink.job.cancelled",
+        &[
+            "job_id",
+            "client_reference",
+            "reason",
+            "cancelled_at",
+            "cancelled_by",
+            "appointment_called_off",
+        ],
+    ),
     (
         "de.fieldlink.job.submitted",
         &[
@@ -490,6 +504,7 @@ const EVENT_DATA: [(&str, &[&str]); 17] = [
         ],
     ),
     ("de.fieldlink.visit.scheduled", &["job_id", "firm"]),
+    ("de.fieldlink.visit.cancelled", &["job_id", "firm"]),
     ("de.fieldlink.erasure.confirmed", &[]),
     ("de.fieldlink.test.ping", &[]),
 ];

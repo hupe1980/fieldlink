@@ -10,8 +10,8 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use common::{PUBLIC_URL, ctx, sample};
-use fieldlink_service::events::{self, NewEvent, catalog};
+use common::{PUBLIC_URL, catalog, ctx, filter, sample};
+use fieldlink_service::events::{self, NewEvent};
 use serde_json::{Value, json};
 
 /// Validates event data: the vendored `appointment@1` with the common definitions it
@@ -49,7 +49,6 @@ fn schemas() -> Schemas {
     let appointment = build(&read(&contracts.join("profiles/appointment@1.schema.json")));
     let confirmation = build(&json!({ "$ref": catalog::ERASURE_CONFIRMATION }));
     let own = catalog::all()
-        .into_iter()
         .map(|kind| {
             let path = common::repo().join(format!("schemas/events/v1/{kind}.json"));
             (kind.to_owned(), build(&read(&path)))
@@ -78,7 +77,8 @@ impl Schemas {
         if event["dataschema"] == catalog::APPOINTMENT {
             fault(&self.appointment, data);
             fault(own, &data["extensions"]["de.fieldlink"]);
-        } else if event["dataschema"] == catalog::ERASURE_CONFIRMATION {
+        } else if kind == catalog::ERASURE_CONFIRMED {
+            assert_eq!(event["dataschema"], catalog::ERASURE);
             // The Confirmation is closed: fieldlink adds no detail.
             fault(&self.confirmation, data);
         } else {
@@ -286,6 +286,26 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         .with(&office, "POST", "/api/v1/firm/assignments", Some(half))
         .await;
     assert_eq!(answer.status, 200, "{}", answer.text());
+    let half_reference: String = sqlx::query_scalar("SELECT reference FROM job WHERE id = $1")
+        .bind(street[1])
+        .fetch_one(&ctx.pool)
+        .await
+        .unwrap();
+    // A third agrees a window, and the Auftraggeber cancels the job: the agreed day
+    // is called off, and the coordinator's words stay at home.
+    let window = json!({ "person": "jonas-keller", "day": today, "jobs": [street[2]],
+                         "agreed": { "from": "10:00", "until": "12:00" } });
+    let answer = ctx
+        .with(&office, "POST", "/api/v1/firm/assignments", Some(window))
+        .await;
+    assert_eq!(answer.status, 200, "{}", answer.text());
+    for agreed in [street[2], street[1]] {
+        ctx.post(
+            &format!("/api/v1/jobs/{agreed}/cancel"),
+            json!({ "reason": "Storno-Marder" }),
+        )
+        .await;
+    }
 
     // Returned, done again, accepted with a reserved defect by the client's system,
     // sealed and paid: the four types of acceptance and money.
@@ -375,6 +395,7 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
     let mut samples = BTreeMap::new();
     let mut disputed = BTreeSet::new();
     let mut seen = BTreeSet::new();
+    let mut called_off = BTreeSet::new();
     let mut after = 0;
     loop {
         let page = ctx
@@ -387,13 +408,16 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         for event in items {
             let kind = event["type"].as_str().unwrap();
             assert!(
-                catalog::all().contains(&kind),
+                catalog::all().any(|known| known == kind),
                 "{kind} is not in the catalogue"
             );
             schemas.check(event);
+            if kind == catalog::VISIT_CANCELLED {
+                called_off.insert(event["subject"].as_str().unwrap().to_owned());
+            }
             // About a job: its reference in the data, the subject and the partition key.
-            let about_job = kind.starts_with(catalog::JOB_PATTERN.trim_end_matches('*'))
-                || kind.starts_with(catalog::VISIT_PATTERN.trim_end_matches('*'));
+            let about_job = kind.contains(&format!(".{}.", filter::JOB))
+                || kind.contains(&format!(".{}.", filter::VISIT));
             assert_eq!(
                 event["data"].get("client_reference").is_some(),
                 about_job,
@@ -452,9 +476,9 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
             }
             // A job's and a visit's event count per job, a statement's are 1 and 2; a
             // package event has no sequence.
-            let counted = kind.starts_with(catalog::JOB_PATTERN.trim_end_matches('*'))
-                || kind.starts_with(catalog::VISIT_PATTERN.trim_end_matches('*'))
-                || kind.starts_with(catalog::STATEMENT_PATTERN.trim_end_matches('*'));
+            let counted = kind.contains(&format!(".{}.", filter::JOB))
+                || kind.contains(&format!(".{}.", filter::VISIT))
+                || kind.contains(&format!(".{}.", filter::STATEMENT));
             assert_eq!(event.get("sequence").is_some(), counted, "{kind}");
             if kind == catalog::STATEMENT_SEALED {
                 assert_eq!(event["sequence"], "0000000001");
@@ -491,16 +515,19 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
     }
     // Every type but the test event, which is never stored.
     let written: BTreeSet<String> = catalog::all()
-        .into_iter()
         .filter(|kind| *kind != catalog::TEST_PING)
         .map(str::to_owned)
         .collect();
     assert_eq!(seen, written);
+    // PM-4711 was placed and cancelled before any day was agreed: no call-off.
+    assert!(!called_off.contains("PM-4711"), "{called_off:?}");
+    assert!(called_off.contains(&half_reference));
     let statuses: Vec<&str> = samples.keys().map(String::as_str).collect();
     assert_eq!(
         statuses,
         [
             "cancelled",
+            "cancelled.half-day",
             "completed",
             "confirmed",
             "confirmed.half-day",
@@ -518,6 +545,18 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
     assert_eq!(samples["failed.disputed"]["disputed"], true);
     assert_eq!(samples["failed.resolved"]["responsible"], "firm");
     assert_eq!(samples["confirmed.half-day"]["half_day"], "afternoon");
+    // A call-off names the day and the slot that were agreed, and no one to blame.
+    let cancelled = &samples["cancelled"];
+    assert_eq!(cancelled["on"]["date"], today);
+    assert_eq!(
+        (&cancelled["from"], &cancelled["until"]),
+        (&json!("10:00"), &json!("12:00"))
+    );
+    assert_eq!(cancelled["reason"], "Vom Auftraggeber storniert");
+    assert!(cancelled.get("responsible").is_none() && cancelled.get("disputed").is_none());
+    let half_off = &samples["cancelled.half-day"];
+    assert_eq!(half_off["half_day"], "afternoon");
+    assert!(half_off.get("from").is_none() && half_off.get("until").is_none());
     let _ = sample;
     ctx.close().await;
 }
@@ -527,7 +566,7 @@ async fn a_reader_never_passes_an_event_that_is_committed_later() {
     let Some(ctx) = ctx().await else { return };
     let event = |subject: &str| NewEvent {
         job_id: None,
-        kind: catalog::TEST_PING,
+        kind: fieldlinkd::kinds::TEST_PING,
         subject: subject.to_owned(),
         data: json!({}),
     };
@@ -578,27 +617,31 @@ async fn a_reader_never_passes_an_event_that_is_committed_later() {
 }
 
 #[tokio::test]
-async fn a_type_the_catalogue_does_not_declare_is_never_appended() {
+async fn an_event_whose_envelope_cannot_be_built_is_never_stored() {
     let Some(ctx) = ctx().await else { return };
-    let invented: &'static str = Box::leak(
-        catalog::JOB_CREATED
-            .replace("created", "invented")
-            .into_boxed_str(),
-    );
-    let event = NewEvent {
+    let now = ctx.state.clock.now();
+    let event = |subject: &str| NewEvent {
         job_id: None,
-        kind: invented,
-        subject: "PM-4711".to_owned(),
+        kind: fieldlinkd::kinds::TEST_PING,
+        subject: subject.to_owned(),
         data: json!({}),
     };
     let mut tx = ctx.pool.begin().await.unwrap();
-    let now = ctx.state.clock.now();
+    // A noncharacter is no CloudEvents String: the whole append is refused, so no
+    // reader and no delivery ever meets the event.
+    let refused = events::append(
+        &mut tx,
+        "test",
+        now,
+        &events::Command::pass(),
+        &[event("fine"), event("PM-\u{FDD0}")],
+    )
+    .await;
     assert!(
-        events::append(&mut tx, "test", now, &events::Command::pass(), &[event])
-            .await
-            .is_err()
+        matches!(refused, Err(sqlx::Error::Encode(_))),
+        "{refused:?}"
     );
-    tx.rollback().await.unwrap();
+    tx.commit().await.unwrap();
     assert!(events::page(&ctx.pool, 0, 10).await.unwrap().is_empty());
     ctx.close().await;
 }

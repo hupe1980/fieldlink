@@ -362,8 +362,8 @@ async fn the_delivery_log_is_append_only_and_purged_only_of_what_is_old_and_fini
     let now = ctx.state.clock.now();
     let subscription = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO subscription (id, name, url, patterns, secret, state, cursor, created_at)
-         VALUES ($1, 'Test', 'https://example.org/hook', '{}', 'whsec_x', 'active', 0, $2)",
+        "INSERT INTO subscription (id, name, url, filters, secret, state, cursor, created_at)
+         VALUES ($1, 'Test', 'https://example.org/hook', '[]', 'whsec_x', 'active', 0, $2)",
     )
     .bind(subscription)
     .bind(now)

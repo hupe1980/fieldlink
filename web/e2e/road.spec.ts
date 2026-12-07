@@ -1,7 +1,7 @@
 // The road of a job against a service in development mode: the six steps of the start
 // page, the Desk by keyboard, the offer on a small phone, and axe on every screen.
 import { expect, test } from "@playwright/test";
-import { expectAccessible, expectNoSidewaysScroll, importAndCallOff, offerPath, settle, startOver, step, tabTo, watch } from "./support";
+import { expectAccessible, expectNoSidewaysScroll, expectSmallMark, importAndCallOff, offerPath, settle, startOver, step, tabTo, watch } from "./support";
 
 const PHONE = { width: 360, height: 640 };
 const DESK = { width: 1280, height: 800 };
@@ -58,6 +58,7 @@ test("the six steps of the start page, with the offer answered on a 360 px phone
   await page.locator(".offer-body").evaluate((body) => body.scrollTo(0, body.scrollHeight));
   const [primary, secondary] = [(await take.boundingBox())!, (await cannot.boundingBox())!];
   expect(primary.y - (secondary.y + secondary.height), "the two answers are well apart").toBeGreaterThanOrEqual(48);
+  await expectSmallMark(page);
   await expectAccessible(page, "offer");
 
   // „Schaffen wir nicht" asks first and can be left again.

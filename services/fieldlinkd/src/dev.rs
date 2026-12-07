@@ -301,7 +301,7 @@ pub async fn reset(State(state): State<AppState>, _: NotCrossSite) -> ApiResult<
          mapping, delivery_attempt, delivery, subscription, job_flag, result, photo, visit,
          assignment, monteur_link, monteur, firm_link, notice, acceptance, objection,
          statement, statement_line, statement_payment, line_objection, objection_answer,
-         visit_dispute
+         visit_dispute, household_link, day_request
          RESTART IDENTITY",
     )
     .execute(owner)

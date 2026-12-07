@@ -86,14 +86,14 @@ pub(crate) const COMMISSIONING: &str = "commissioning.v1";
 pub(super) fn schema_digest(shape: &str) -> Option<&'static str> {
     match shape {
         WORK_REPORT => {
-            Some("sha256:5b933afd85fcd47ce49b6d75667931e972c25970d5a3f79fe75fe87bd3635596")
+            Some("sha256:82909f962d30578f33d5415649ddb09b6c38937cc071d69d7d94e271c0c353d2")
         }
         DEVICE_CHANGE_V1 => {
-            Some("sha256:59b5b59199fcd0b1eb5b71458b215e8c6cc84d46b015934b0d432ea1b382a5cc")
+            Some("sha256:2ad9f0e8603686826dd491e0300ac570ea719b15909bfd05a2f9c936ee6f942e")
         }
-        REPAIR => Some("sha256:4b6cdecd64ef2c6801f3ed0817d65350bab16448b4601a4f66eacc2bde15a997"),
+        REPAIR => Some("sha256:26985490bf7f319564955f9bf717caa0ff2fd35af0831fa9b2383d556466a52d"),
         COMMISSIONING => {
-            Some("sha256:994e63536f21445dcba4ec1a161c025c01a2375cebd5d062ba459e69c4bb2a69")
+            Some("sha256:7299c01e964440fd2c4d82456e124b7a159a67d54da5d9360ee1f324c13ed365")
         }
         _ => None,
     }

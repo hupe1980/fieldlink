@@ -8,8 +8,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{Ctx, Names, Options, Receiver, ctx_with, subscribe};
-use fieldlink_service::events::catalog;
+use common::{Ctx, Names, Options, Receiver, catalog, ctx_with, filter, subscribe};
 use fieldlink_service::webhooks;
 use serde_json::{Value, json};
 use time::Duration;
@@ -46,8 +45,7 @@ async fn only_an_address_that_may_be_asked_becomes_a_subscription() {
     let create = |url: String| {
         let ctx = &ctx;
         async move {
-            let body =
-                json!({ "name": "Abrechnung", "url": url, "patterns": [catalog::JOB_PATTERN] });
+            let body = json!({ "name": "Abrechnung", "url": url, "filters": filter::list(&[filter::JOB]) });
             ctx.call("POST", "/api/v1/subscriptions", Some(body)).await
         }
     };
@@ -142,37 +140,56 @@ async fn only_an_address_that_may_be_asked_becomes_a_subscription() {
         "making a subscription sends nothing"
     );
 
-    // A name, and the patterns of the catalogue.
+    // A name, and filters the kit can evaluate; a refusal names the filter and why.
+    let mut deep = filter::of(filter::JOB);
+    for _ in 0..40 {
+        deep = json!({ "not": deep });
+    }
     for (body, field, code) in [
         (
-            json!({ "name": " ", "url": receiver.url("/in"), "patterns": [catalog::JOB_PATTERN] }),
+            json!({ "name": " ", "url": receiver.url("/in"), "filters": filter::list(&[filter::JOB]) }),
             "/name",
             "missing",
         ),
         (
-            json!({ "name": "a".repeat(101), "url": receiver.url("/in"), "patterns": [catalog::JOB_PATTERN] }),
+            json!({ "name": "a".repeat(101), "url": receiver.url("/in"), "filters": filter::list(&[filter::JOB]) }),
             "/name",
             "too-long",
         ),
         (
-            json!({ "name": "A", "url": receiver.url("/in"), "patterns": [] }),
-            "/patterns",
+            json!({ "name": "A", "url": receiver.url("/in"), "filters": [] }),
+            "/filters",
             "missing",
         ),
         (
-            json!({ "name": "A", "url": receiver.url("/in"), "patterns": [catalog::TEST_PING] }),
-            "/patterns/0",
-            "unknown-pattern",
+            json!({ "name": "A", "url": receiver.url("/in"), "filters": [filter::of(filter::JOB), { "any": [] }] }),
+            "/filters/1",
+            "invalid-filter",
         ),
         (
-            json!({ "name": "A", "url": receiver.url("/in"), "patterns": [catalog::JOB_PATTERN, "*"] }),
-            "/patterns/1",
-            "unknown-pattern",
+            json!({ "name": "A", "url": receiver.url("/in"), "filters": [{ "glob": { "type": "de.*" } }] }),
+            "/filters/0",
+            "invalid-filter",
         ),
         (
-            json!({ "name": "A", "url": receiver.url("/in"), "patterns": [catalog::JOB_PATTERN.replace(".*", "*")] }),
-            "/patterns/0",
-            "unknown-pattern",
+            json!({ "name": "A", "url": receiver.url("/in"), "filters": [{ "sql": "type = " }] }),
+            "/filters/0",
+            "invalid-filter",
+        ),
+        (
+            json!({ "name": "A", "url": receiver.url("/in"), "filters": [deep] }),
+            "/filters/0",
+            "invalid-filter",
+        ),
+        (
+            json!({ "name": "A", "url": receiver.url("/in"), "filters": vec![filter::of(filter::JOB); 11] }),
+            "/filters",
+            "too-many",
+        ),
+        (
+            json!({ "name": "A", "url": receiver.url("/in"), "filters": [{ "sql": format!("subject = '{}'", "x".repeat(5000)) }] }),
+            "/filters",
+            "too-large",
         ),
     ] {
         let (status, refused) = ctx.call("POST", "/api/v1/subscriptions", Some(body)).await;
@@ -180,21 +197,30 @@ async fn only_an_address_that_may_be_asked_becomes_a_subscription() {
         assert_eq!(refused["code"], "invalid-input");
         assert_eq!(refused["faults"][0]["field"], field, "{refused}");
         assert_eq!(refused["faults"][0]["code"], code, "{refused}");
+        assert!(
+            refused["faults"][0]["sentence"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty())
+        );
     }
 
     // Changing a subscription holds its address to the same rule.
     let id = listed["subscription"]["id"].as_str().unwrap();
     let path = format!("/api/v1/subscriptions/{id}");
-    let inside = json!({ "name": "Abrechnung", "url": "https://10.0.0.5/in", "patterns": [catalog::ALL_PATTERN] });
+    let inside = json!({ "name": "Abrechnung", "url": "https://10.0.0.5/in", "filters": filter::list(&[filter::ALL]) });
     let (status, refused) = ctx.call("PUT", &path, Some(inside)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(refused["code"], "address-refused");
     assert_eq!(ctx.get(&path).await["url"], receiver.url("/in"));
-    let renamed = json!({ "name": "Abrechnung 2", "url": receiver.url("/neu"), "patterns": [catalog::ALL_PATTERN, catalog::ALL_PATTERN] });
+    // A filter is kept as the kit writes it: `cesql` reads `sql`.
+    let renamed = json!({ "name": "Abrechnung 2", "url": receiver.url("/neu"), "filters": [{ "cesql": "subject LIKE 'PM-%'" }] });
     let (status, changed) = ctx.call("PUT", &path, Some(renamed)).await;
     assert_eq!(status, StatusCode::OK, "{changed}");
     assert_eq!(changed["name"], "Abrechnung 2");
-    assert_eq!(changed["patterns"], json!([catalog::ALL_PATTERN]));
+    assert_eq!(
+        changed["filters"],
+        json!([{ "sql": "subject LIKE 'PM-%'" }])
+    );
 
     // Twenty at most.
     for n in 2..20 {
@@ -202,7 +228,7 @@ async fn only_an_address_that_may_be_asked_becomes_a_subscription() {
             &ctx,
             &format!("Abo {n}"),
             &receiver.url("/in"),
-            &[catalog::ALL_PATTERN],
+            &[filter::ALL],
         )
         .await;
     }
@@ -219,13 +245,7 @@ async fn the_secret_is_shown_when_made_and_when_renewed_and_nowhere_else() {
     let Some(ctx) = service(&receiver).await else {
         return;
     };
-    let (id, secret) = subscribe(
-        &ctx,
-        "Abrechnung",
-        &receiver.url("/in"),
-        &[catalog::JOB_PATTERN],
-    )
-    .await;
+    let (id, secret) = subscribe(&ctx, "Abrechnung", &receiver.url("/in"), &[filter::JOB]).await;
     assert!(
         secret.starts_with("whsec_") && secret.len() == 6 + 44,
         "{secret}"
@@ -373,7 +393,7 @@ async fn the_secret_is_shown_when_made_and_when_renewed_and_nowhere_else() {
     ] {
         answers.push_str(&ctx.get(&read).await.to_string());
     }
-    let change = json!({ "name": "Abrechnung", "url": receiver.url("/in"), "patterns": [catalog::ALL_PATTERN] });
+    let change = json!({ "name": "Abrechnung", "url": receiver.url("/in"), "filters": filter::list(&[filter::ALL]) });
     answers.push_str(&ctx.call("PUT", &path, Some(change)).await.1.to_string());
     answers.push_str(&paused.to_string());
     answers.push_str(&resumed.to_string());
@@ -432,7 +452,7 @@ async fn no_secret_is_kept_under_an_idempotency_key() {
             ("idempotency-key", key.to_owned()),
         ]
     };
-    let body = json!({ "name": "Abrechnung", "url": receiver.url("/in"), "patterns": [catalog::JOB_PATTERN] });
+    let body = json!({ "name": "Abrechnung", "url": receiver.url("/in"), "filters": filter::list(&[filter::JOB]) });
     let post = |path: String, key: &'static str, body: Value| {
         let (ctx, headers) = (&ctx, named(key));
         async move { ctx.request("POST", &path, &headers, Some(body)).await }

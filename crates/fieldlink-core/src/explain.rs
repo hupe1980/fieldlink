@@ -137,10 +137,14 @@ pub fn limit(limit: Limit) -> String {
         Limit::KeepNote => "Die Begründung für ein Foto hat höchstens 200 Zeichen.",
         Limit::AssignJobs => "Eine Zuteilung umfasst höchstens 500 Aufträge.",
         Limit::Subscriptions => "Es gibt höchstens 20 Abos.",
-        Limit::Patterns => "Ein Abo hat höchstens 10 Ereignismuster.",
+        Limit::Filters => "Ein Abo hat höchstens 10 Filter.",
+        Limit::FilterBytes => "Die Filter eines Abos sind zusammen höchstens 4 KiB groß.",
         Limit::Url => "Die Adresse hat höchstens 2.000 Zeichen.",
         Limit::Name => "Der Name hat höchstens 100 Zeichen.",
         Limit::ReplayEvents => "Auf einmal werden höchstens 10.000 Ereignisse erneut gesendet.",
+        Limit::DayRequests => {
+            "Heute sind für diesen Termin keine weiteren Wünsche möglich, morgen wieder."
+        }
     }
     .to_owned()
 }
@@ -375,7 +379,9 @@ pub fn field_wrong_type(field: &str) -> String {
 
 /// `invalid-reference`.
 pub fn invalid_reference() -> String {
-    format!("Die Auftragsnummer hat 1 bis {MAX_REFERENCE_CHARS} Zeichen und keine Steuerzeichen.")
+    format!(
+        "Die Auftragsnummer hat 1 bis {MAX_REFERENCE_CHARS} Zeichen, ohne Steuerzeichen und ohne ungültige Unicode-Zeichen."
+    )
 }
 
 /// `invalid-postcode`.
@@ -599,6 +605,7 @@ pub const fn history_cause(cause: HistoryCause) -> &'static str {
         HistoryCause::Settled => "Abgerechnet",
         HistoryCause::LineObjected => "Widerspruch der Firma zur Abrechnung",
         HistoryCause::Agreed => "Termin mit dem Kunden vereinbart",
+        HistoryCause::DayRequested => "Der Haushalt wünscht einen anderen Tag",
         HistoryCause::Disputed => "Widerspruch zum erfolglosen Besuch erfasst",
         HistoryCause::Resolved => "Widerspruch geklärt",
         HistoryCause::Erased => "Daten des Haushalts auf Verlangen des Auftraggebers gelöscht",
@@ -877,6 +884,21 @@ pub fn visit_closed() -> String {
     "Dieser Besuch ist schon beendet.".to_owned()
 }
 
+/// `invalid-input` at `/finished_at`: no RFC 3339 time.
+pub const fn finished_not_a_time() -> &'static str {
+    "Die Zeit des Abschlusses ist keine gültige Uhrzeit."
+}
+
+/// `invalid-input` at `/finished_at`: before the visit began.
+pub const fn finished_before_start() -> &'static str {
+    "Der Besuch kann nicht vor seinem Beginn abgeschlossen sein. Prüf die Uhr des Telefons."
+}
+
+/// `invalid-input` at `/finished_at`: ahead of the service's clock.
+pub const fn finished_in_future() -> &'static str {
+    "Die Uhr des Telefons geht vor: Der Abschluss liegt in der Zukunft. Stell die Uhr richtig und sende noch einmal."
+}
+
 /// `invalid-input`: a photo asked for in a width the service does not make.
 pub fn photo_width_unknown(width: u32) -> String {
     format!("`w` ist {width} oder fehlt; ohne `w` kommt das Foto in voller Größe.")
@@ -1035,15 +1057,54 @@ pub fn subscription_name_needed() -> String {
     "Bitte einen Namen angeben.".to_owned()
 }
 
-/// `missing`: a subscription without a pattern.
-pub fn patterns_needed() -> String {
-    "Bitte mindestens ein Ereignis wählen.".to_owned()
+/// `missing`: a subscription without a filter; `namespace` is what every type starts with.
+pub fn filters_needed(namespace: &str) -> String {
+    format!(
+        "Bitte mindestens einen Filter angeben, für alle Ereignisse \
+         {{\"prefix\": {{\"type\": \"{namespace}\"}}}}."
+    )
 }
 
-/// `unknown-pattern`: a pattern that is neither an event type nor one of the four
-/// patterns.
-pub fn pattern_unknown() -> String {
-    "Dieses Ereignis gibt es nicht.".to_owned()
+/// Why a subscription's filter cannot be evaluated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterFault {
+    /// Not a filter of the Subscriptions API: no object, no or several dialects, a
+    /// value of the wrong kind.
+    Shape,
+    /// A dialect the Subscriptions API does not define.
+    Dialect,
+    /// An empty `all` or `any`, which would match everything.
+    Empty,
+    /// An empty value, or an attribute name CloudEvents does not allow.
+    Value,
+    /// A CloudEvents SQL expression that does not parse, at a character.
+    Expression(usize),
+    /// Nested deeper or larger than the service evaluates.
+    TooLarge,
+}
+
+/// `invalid-filter`: a filter the service cannot evaluate.
+pub fn filter_refused(fault: FilterFault) -> String {
+    match fault {
+        FilterFault::Shape => "Das ist kein Filter der CloudEvents Subscriptions API: ein Objekt \
+                               mit genau einem Dialekt (exact, prefix, suffix, all, any, not, sql)."
+            .to_owned(),
+        FilterFault::Dialect => {
+            "Diesen Dialekt gibt es nicht; möglich sind exact, prefix, suffix, all, any, not \
+             und sql."
+                .to_owned()
+        }
+        FilterFault::Empty => {
+            "Ein all oder any braucht mindestens einen Filter; leer passte es auf alles.".to_owned()
+        }
+        FilterFault::Value => "Ein Attributname muss ein CloudEvents-Name sein (Kleinbuchstaben \
+                               und Ziffern) und ein Wert darf nicht leer sein."
+            .to_owned(),
+        FilterFault::Expression(at) => {
+            format!("Der CESQL-Ausdruck ist ab Zeichen {at} nicht auswertbar.")
+        }
+        FilterFault::TooLarge => "Der Filter ist zu groß oder zu tief verschachtelt.".to_owned(),
+    }
 }
 
 /// `wrong-state`: a test event is asked to be delivered again.
@@ -1253,6 +1314,59 @@ pub fn not_eligible(firm: &str, day: &str) -> String {
 /// `not-found`, for every offer key that leads nowhere.
 pub fn offer_unknown() -> String {
     "Diesen Link gibt es nicht (mehr).".to_owned()
+}
+
+// ── The household's appointment page ─────────────────────────────────────────
+// A household reads these: they need neither „Sie" nor „du".
+
+/// `not-found`: a household link that leads nowhere, whatever was wrong with it.
+pub fn household_unknown() -> String {
+    "Dieser Link gilt nicht mehr. Ein neuer kommt vom Auftraggeber.".to_owned()
+}
+
+/// `forbidden`: a wish for another day that does not come from the page.
+pub fn household_foreign_origin() -> String {
+    "Ein Terminwunsch geht nur von der Terminseite aus.".to_owned()
+}
+
+/// `wrong-state`: a household link for a job that ended or was erased.
+pub fn household_link_ended() -> String {
+    "Für einen beendeten oder gelöschten Auftrag gibt es keinen Termin-Link.".to_owned()
+}
+
+/// `wrong-state`: a wish for a job that no longer takes one.
+pub fn day_request_closed() -> String {
+    "Für diesen Auftrag sind keine Terminwünsche mehr möglich.".to_owned()
+}
+
+/// `wrong-state`: a wish while the Monteur is at work.
+pub fn day_request_under_way() -> String {
+    "Der Besuch hat schon begonnen.".to_owned()
+}
+
+/// `invalid-input`: a wish with faults.
+pub fn day_request_refused() -> String {
+    "Der Terminwunsch lässt sich so nicht annehmen.".to_owned()
+}
+
+/// `/days` `count`.
+pub fn day_request_count(most: usize) -> String {
+    format!("Bitte einen bis {most} Tage wählen.")
+}
+
+/// `/days` `twice`.
+pub fn day_request_twice() -> String {
+    "Bitte jeden Tag nur einmal wählen.".to_owned()
+}
+
+/// `/days/<i>` `not-choosable`.
+pub fn day_request_not_choosable(day: &str) -> String {
+    format!("{day} ist nicht wählbar: bitte einen der angebotenen Tage wählen.")
+}
+
+/// `/half_day` `unknown`.
+pub fn day_request_half_day() -> String {
+    "Bitte „vormittags“, „nachmittags“ oder keins von beidem wählen.".to_owned()
 }
 
 /// `forbidden`: an answer to an offer that does not come from its page.
@@ -3197,10 +3311,12 @@ mod tests {
                 | Limit::KeepNote
                 | Limit::AssignJobs
                 | Limit::Subscriptions
-                | Limit::Patterns
+                | Limit::Filters
+                | Limit::FilterBytes
                 | Limit::Url
                 | Limit::Name
-                | Limit::ReplayEvents => false,
+                | Limit::ReplayEvents
+                | Limit::DayRequests => false,
             },
         };
         let every = [

@@ -72,6 +72,20 @@ signing_key_file       = "/etc/fieldlink/signing.key"
 signing_key_valid_from = "2027-01-01"
 ```
 
+**Secrets from files.** `database_url`, `migration_url`, `smtp.url`,
+`acceptance.sample_key` and the three `tokens` can each come from a file instead,
+as Docker and Kubernetes mount secrets: `FIELDLINK_DATABASE_URL_FILE=/run/secrets/db`.
+One trailing newline is dropped. Setting both the value and its file is a fault,
+and a fault names the setting and the path, never what the file holds. Who may
+read the file is the platform's choice; fieldlink does not refuse a mode, since
+a mounted secret is often readable by every user of its container.
+
+```sh
+FIELDLINK_DATABASE_URL_FILE=/run/secrets/database_url \
+FIELDLINK_SMTP_URL_FILE=/run/secrets/smtp_url \
+fieldlinkd
+```
+
 `fieldlinkd token` prints a new token of 43 characters and its digest. The token
 goes to its user once; only the digest is configured. A token shorter than 32
 characters is never accepted.
@@ -339,9 +353,9 @@ container. To scrape the metrics from outside, set
 network only.
 
 Each release publishes the image as `ghcr.io/hupe1980/fieldlink-fieldlinkd`
-(tagged with the version and with its minor, `0.3`) with an SPDX SBOM, a build provenance and a
+(tagged with the version and with its minor, `0.4`) with an SPDX SBOM, a build provenance and a
 Sigstore-signed attestation of that provenance. Check an image before running it:
 
 ```sh
-gh attestation verify oci://ghcr.io/hupe1980/fieldlink-fieldlinkd:0.3 --owner hupe1980
+gh attestation verify oci://ghcr.io/hupe1980/fieldlink-fieldlinkd:0.4 --owner hupe1980
 ```

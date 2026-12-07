@@ -33,6 +33,8 @@ type VisitRow = {
   person: string;
   started_at: string;
   ended_at: string | null;
+  /** When the phone says the Monteur finished; checked against the start and the clock. */
+  finished_at?: string | null;
   captures: Record<string, CaptureInput> | null;
   end: Schemas["OutcomeInput"] | null;
   /** The ending request and its answer, so that the same request again gets the same answer. */
@@ -216,6 +218,14 @@ const firmJobs = () =>
 
 export const openVisit = (jobId: string) => db().visits.find((row) => row.job_id === jobId && row.state === "open");
 
+/** The open visit's start and the phone's last contact: the start or the latest photo. */
+function underWay(jobId: string): FirmJob["visit"] {
+  const open = openVisit(jobId);
+  if (!open) return null;
+  const photos = db().photos.filter((photo) => photo.visit_id === open.id).map((photo) => photo.created_at);
+  return { started_at: open.started_at, last_contact: [open.started_at, ...photos].sort().at(-1) ?? open.started_at };
+}
+
 const FIRM_LABEL: Record<FirmJob["state"], string> = { open: "offen", assigned: "zugeteilt", started: "begonnen", done: "erledigt", failed: "gescheitert" };
 
 function firmJob(job: Job): FirmJob {
@@ -225,6 +235,7 @@ function firmJob(job: Job): FirmJob {
     id: job.id,
     reference: job.reference,
     agreed: job.agreed,
+    day_request: job.state === "placed" ? (job.day_request ?? null) : null,
     location_label: job.location_label,
     job_type: job.job_type,
     job_type_name: job.job_type_name,
@@ -242,6 +253,7 @@ function firmJob(job: Job): FirmJob {
     failed_visits: job.failed_visits,
     attempts_allowed: job.attempts_allowed,
     assignment: assignment && job.state === "placed" ? { person: assignment.person, name: personName(assignment.person), day: assignment.day } : null,
+    visit: underWay(job.id),
     ...money.firmAdditions(job),
   };
 }
@@ -273,6 +285,7 @@ export function firmStreets(): Schemas["FirmStreetList"] {
       street: jobs[0]?.street ?? "",
       town: jobs[0]?.town ?? "",
       ...count(jobs),
+      wishes: jobs.filter((job) => job.day_request && job.state !== "done" && job.state !== "failed").length,
       earliest_due: jobs.filter((job) => job.state !== "done" && job.state !== "failed").map((job) => job.due).sort()[0] ?? null,
     })),
   };
@@ -391,6 +404,8 @@ export function assign(input: Schemas["AssignmentInput"]): Schemas["AssignmentRe
     db().assignments[job.id] = { person: input.person, day: input.day };
     const stored = db().jobs.find((row) => row.id === job.id);
     const next = window ? { on: input.day, from: window.from || null, until: window.until || null, half_day: window.half_day } : null;
+    // The firm stated what it agreed with the household: the wish is answered.
+    if (stored && next) stored.day_request = null;
     if (stored && next && JSON.stringify(stored.agreed) !== JSON.stringify(next)) {
       stored.agreed = next;
       const slot = next.from && next.until ? { from: next.from, until: next.until } : next.half_day ? { half_day: next.half_day } : {};
@@ -508,10 +523,14 @@ function jobsOf(person: string, day?: string): Job[] {
   });
 }
 
+/** A Monteur's id: one per person, whichever link he opens with. */
+export const monteurId = (person: string) => `0193a000-0000-7000-8000-${[...person].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 0xffffffffffff, 7).toString(16).padStart(12, "0")}`;
+
 export function fieldHome(person: string): Schemas["FieldHome"] {
   const days = new Map<string, number>();
   for (const job of jobsOf(person)) if (job.state === "placed") days.set(db().assignments[job.id]?.day ?? "", (days.get(db().assignments[job.id]?.day ?? "") ?? 0) + 1);
   return {
+    monteur: monteurId(person),
     person: { name: personName(person) },
     firm: { name: FIRM.name },
     auftraggeber: { name: AUFTRAGGEBER.name },
@@ -612,6 +631,15 @@ const stillOpen = (row: VisitRow) => {
 const photoCaptures = () => STEPS.flatMap((step) => step.captures).filter((capture) => capture.kind === "photo");
 
 /** Take a photo in. The mock measures by the name the file carries: `…unscharf…`, `…dunkel…`, or sharp. */
+/** The photo of this capture with these bytes, if the visit holds it already. */
+export function heldPhoto(person: string, visitId: string, capture: string, file: Uint8Array): Photo | null {
+  const row = hisVisit(person, visitId);
+  stillOpen(row);
+  const made = digestOf(file);
+  const held = db().photos.find((photo) => photo.visit_id === visitId && photo.capture === capture && photo.digest === made);
+  return held ? publicPhoto(held) : null;
+}
+
 export function upload(person: string, visitId: string, capture: string, file: Uint8Array): Photo {
   const row = hisVisit(person, visitId);
   stillOpen(row);
@@ -622,6 +650,9 @@ export function upload(person: string, visitId: string, capture: string, file: U
   if (name.includes("klein")) throw new Refusal(413, "limit", "Das Foto ist zu klein.");
   if (name.includes("progressiv")) throw new Refusal(415, "unsupported-file", "Das Foto ist ein progressives JPEG. Angenommen werden nur Baseline-JPEGs.");
   const before = db().photos.filter((photo) => photo.visit_id === visitId);
+  // A photo sent again after a lost answer is the photo already held.
+  const held = before.find((photo) => photo.capture === capture && photo.digest === digestOf(file));
+  if (held) return publicPhoto(held);
   if (before.length >= MAX_UPLOADS) throw new Refusal(413, "limit", "Zu diesem Besuch gibt es schon 40 Fotos.");
   const [sharpness, brightness] = name.includes("unscharf") ? [31, 118] : name.includes("dunkel") ? [240, 22] : [412, 131];
   const number = before.filter((photo) => photo.capture === capture).length + 1;
@@ -647,6 +678,17 @@ export function upload(person: string, visitId: string, capture: string, file: U
   db().photos.push(photo);
   world.save();
   return publicPhoto(photo);
+}
+
+/** The phone's finish time, held to the start and to five minutes past the clock. */
+function finishedAt(row: VisitRow, claim: string | null | undefined): string | null {
+  if (!claim) return null;
+  const at = Date.parse(claim);
+  const refuse = (code: string, sentence: string) => new Refusal(422, "invalid-input", sentence, [{ field: "/finished_at", code, sentence }]);
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(claim) || Number.isNaN(at)) throw refuse("not-a-time", "Die Zeit des Abschlusses ist keine gültige Uhrzeit.");
+  if (at < Date.parse(row.started_at)) throw refuse("before-start", "Der Besuch kann nicht vor seinem Beginn abgeschlossen sein. Prüf die Uhr des Telefons.");
+  if (at > db().now + 5 * 60_000) throw refuse("in-future", "Die Uhr des Telefons geht vor: Der Abschluss liegt in der Zukunft. Stell die Uhr richtig und sende noch einmal.");
+  return new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
 /** A stored photo's bytes: the sample of its name, or the first sample for a picture the mock never looked at. */
@@ -778,6 +820,7 @@ export function visitViews(jobId: string): VisitView[] {
         state: row.state,
         started_at: row.started_at,
         ended_at: row.ended_at,
+        finished_at: row.finished_at ?? null,
         firm: FIRM.id,
         firm_name: FIRM.name,
         // Who is at work is the firm's business until the visit is closed.
@@ -911,12 +954,15 @@ export function submit(person: string, visitId: string, body: Schemas["SubmitVis
   }
   stillOpen(row);
   const job = world.jobOf(row.job_id);
-  if (!personEligibility(person, today()).eligible) throw notEligible(person, today(), "Du darfst diesen Auftrag heute nicht ausführen.");
+  // „Darf er?" is decided for the day the visit began, whenever the phone sends it.
+  const began = berlinDay(Date.parse(row.started_at));
+  if (!personEligibility(person, began).eligible) throw notEligible(person, began, "Du darfst diesen Auftrag heute nicht ausführen.");
+  const finished = finishedAt(row, body.finished_at);
   const faults = unmet(job, row, body.captures);
   if (faults.length > 0) throw new Refusal(422, "not-complete", "Der Nachweis ist noch nicht vollständig.", faults);
 
   const ended = world.iso(db().now);
-  Object.assign(row, { state: "submitted", ended_at: ended, captures: body.captures });
+  Object.assign(row, { state: "submitted", ended_at: ended, finished_at: finished, captures: body.captures });
   const views = captureViews(job, body.captures);
   const kept = views.filter((view) => view.photo?.kept);
   const device = (serial: string, readings: string, photo: string) => {
@@ -994,6 +1040,7 @@ export function outcome(person: string, visitId: string, body: Schemas["OutcomeI
   stillOpen(row);
   const job = world.jobOf(row.job_id);
   const { outcome: chosen, reason, responsible } = outcomeOf(body);
+  const finished = finishedAt(row, body.finished_at);
   const faults: Schemas["Fault"][] = [];
   const note = body.note?.trim() || null;
   if (!chosen) faults.push({ field: "/outcome", code: "missing", sentence: "Bitte wählen, was los ist." });
@@ -1009,7 +1056,7 @@ export function outcome(person: string, visitId: string, body: Schemas["OutcomeI
 
   const ended = world.iso(db().now);
   const end = { ...body, note };
-  Object.assign(row, { state: "failed", ended_at: ended, end });
+  Object.assign(row, { state: "failed", ended_at: ended, finished_at: finished, end });
   job.failed_visits += 1;
   const final = chosen.ends_job || money.roundFailed(job) >= job.attempts_allowed;
   const visitLabel = `Besuch ${row.attempt} gescheitert: ${chosen.label}`;

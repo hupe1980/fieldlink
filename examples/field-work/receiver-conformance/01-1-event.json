@@ -28,7 +28,7 @@
       "de.fieldlink": {
         "job_id": "00004000-0000-4000-8000-000000000064",
         "result": {
-          "digest": "sha256:c24c3488252921ff22121251fcba85517304a96f1f3f41f0d972a30e8883715d",
+          "digest": "sha256:ed417a64598054d784205c54b6d2a2a802b72be1d5021941e77e419202919b72",
           "shape": "device-change.v1",
           "href": "https://fieldlink.example/api/v1/jobs/00004000-0000-4000-8000-000000000064/results/00004000-0000-4000-8000-000000000065"
         },

@@ -21,17 +21,20 @@ pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'
 /// The camera for the screens themselves; no position and no microphone for anyone.
 pub const PERMISSIONS_POLICY: &str = "camera=(self), geolocation=(), microphone=()";
 
-/// The documents of the build: the main entry, the offer page and the field app.
-const DOCUMENTS: [&str; 3] = ["index.html", "offer.html", "einsatz.html"];
+/// The documents of the build: the main entry, the offer page, the field app and the
+/// household's appointment page.
+const DOCUMENTS: [&str; 4] = ["index.html", "offer.html", "einsatz.html", "termin.html"];
 
 /// The document that routes a path: the offer page under `/a/`, the field app under
-/// `/einsatz`, the main entry for everything else.
+/// `/einsatz`, the household's page under `/t/`, the main entry for everything else.
 fn entry_of(path: &str) -> &'static str {
     let under = |prefix: &str| path == prefix || path.starts_with(&format!("{prefix}/"));
     if under("/a") {
         "offer.html"
     } else if under("/einsatz") {
         "einsatz.html"
+    } else if under("/t") {
+        "termin.html"
     } else {
         "index.html"
     }
@@ -285,6 +288,9 @@ mod tests {
         ] {
             assert_eq!(entry_of(path), "einsatz.html", "{path}");
         }
+        for path in ["/t/abc", "/t"] {
+            assert_eq!(entry_of(path), "termin.html", "{path}");
+        }
         // A longer word is another path.
         for path in [
             "/",
@@ -295,6 +301,7 @@ mod tests {
             "/dev",
             "/abc",
             "/einsatzplan",
+            "/termine",
             "/about",
         ] {
             assert_eq!(entry_of(path), "index.html", "{path}");

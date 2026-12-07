@@ -155,7 +155,7 @@ its schema is not stored: that is a fault of the service, answered as
 | `outcome` | `done` or `failed`. |
 | `job.reference`, `job.assets` | As the [job document](@/docs/job-document.md) gave them. |
 | `job.catalog_version` | The version the visit was decided under. |
-| `visit` | The submitted visit; `null` when the job failed. `started_at` and `ended_at` are the service's clock at the start and at the accepted submission, never rounded. |
+| `visit` | The submitted visit; `null` when the job failed. `started_at` and `ended_at` are the service's clock at the start and at the accepted submission, never rounded; `finished_at`, when the phone sent one, is when the Monteur finished by the phone, checked against the start and the service's clock. |
 | `visit.person.id` | The id of the person in the data directory. No name. |
 | `old_device`, `new_device` | Both present when `done`, both `null` when `failed`. |
 | `…serial` | What the comparison used: the identification number of a meter's label, or the scanned text without surrounding blanks. |

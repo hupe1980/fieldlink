@@ -18,10 +18,13 @@ pub mod dev;
 pub mod disputes;
 pub mod erasures;
 pub mod field;
+pub mod filters;
 pub mod firm;
+pub mod household;
 pub mod inbox;
 pub mod jobs;
 pub mod keys;
+pub mod kinds;
 pub mod load;
 pub mod mail;
 pub mod mcp;
@@ -407,6 +410,7 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(jobs::read))
         .routes(routes!(jobs::why))
         .routes(routes!(jobs::cancel))
+        .routes(routes!(household::household_link))
         .routes(routes!(disputes::dispute))
         .routes(routes!(disputes::resolution))
         .routes(routes!(jobs::event_list))
@@ -488,12 +492,15 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(visits::field_abandon))
 }
 
-/// The routes that need none: the offers, whose key is the capability.
+/// The routes that need none: the offers and the household page, whose key is the
+/// capability.
 fn open() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(offers::read))
         .routes(routes!(offers::take))
         .routes(routes!(offers::decline))
+        .routes(routes!(household::read))
+        .routes(routes!(household::day_request))
         .routes(routes!(keys::keys))
 }
 

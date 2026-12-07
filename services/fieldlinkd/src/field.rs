@@ -120,6 +120,7 @@ pub async fn field_home(
         name: name.to_owned(),
     };
     Ok(Json(api::FieldHome {
+        monteur: who.monteur_id,
         person: name(&person.holder.name),
         firm: name(&firm.name),
         auftraggeber: name(&state.directory.auftraggeber.name),

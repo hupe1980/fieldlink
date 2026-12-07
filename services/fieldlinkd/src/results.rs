@@ -187,6 +187,8 @@ pub struct Submission<'a> {
     pub attempt: i16,
     /// When it began.
     pub started_at: OffsetDateTime,
+    /// When the phone says it finished.
+    pub finished_at: Option<OffsetDateTime>,
     /// The firm's id.
     pub firm: &'a str,
     /// The firm's name.
@@ -241,7 +243,7 @@ pub fn keep_reason(code: api::KeepCode) -> KeepReason {
 /// Every failed visit of a job, oldest first.
 async fn failed_visits(conn: &mut PgConnection, job: Uuid) -> ApiResult<Vec<FailedVisit>> {
     let rows = sqlx::query(
-        "SELECT attempt, ended_at, outcome, reason, party, outcome_photo, note
+        "SELECT attempt, ended_at, finished_at, outcome, reason, party, outcome_photo, note
          FROM visit WHERE job_id = $1 AND state = 'failed' ORDER BY attempt",
     )
     .bind(job)
@@ -259,6 +261,9 @@ async fn failed_visits(conn: &mut PgConnection, job: Uuid) -> ApiResult<Vec<Fail
             Ok(FailedVisit {
                 attempt: u8::try_from(row.try_get::<i16, _>("attempt")?).unwrap_or(u8::MAX),
                 ended_at: ended.map(rfc3339).unwrap_or_default(),
+                finished_at: row
+                    .try_get::<Option<OffsetDateTime>, _>("finished_at")?
+                    .map(rfc3339),
                 outcome,
                 reason: text("reason")?.as_deref().and_then(OutcomeReason::parse),
                 party,
@@ -297,6 +302,7 @@ pub async fn store(
                 attempt: u8::try_from(visit.attempt).unwrap_or(u8::MAX),
                 started_at: rfc3339(visit.started_at),
                 ended_at: rfc3339(now),
+                finished_at: visit.finished_at.map(rfc3339),
                 firm_id: visit.firm.to_owned(),
                 firm_name: visit.firm_name.to_owned(),
                 person_id: visit.person.to_owned(),

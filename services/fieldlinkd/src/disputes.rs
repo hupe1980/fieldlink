@@ -9,7 +9,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use fieldlink_core::{HistoryCause, JobState, Party};
 use fieldlink_service::auth::CoordinatorOrSystem;
-use fieldlink_service::events::{self, Command, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent};
 use fieldlink_service::{Fault, Problem, ProblemCode, tx};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Row as _};
@@ -17,6 +17,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson};
+use crate::kinds;
 use crate::state::{ApiResult, AppState, rfc3339};
 
 /// The longest note to a dispute, in characters.
@@ -158,7 +159,7 @@ impl Locked {
              ORDER BY seq DESC LIMIT 1",
         )
         .bind(self.job)
-        .bind(catalog::VISIT_FAILED)
+        .bind(kinds::VISIT_FAILED.as_str())
         .bind(self.id.to_string())
         .fetch_optional(&mut *conn)
         .await?
@@ -242,7 +243,7 @@ async fn emit(
 ) -> ApiResult<()> {
     let event = NewEvent {
         job_id: Some(visit.job),
-        kind: catalog::VISIT_FAILED,
+        kind: kinds::VISIT_FAILED,
         subject: visit.reference.clone(),
         data,
     };

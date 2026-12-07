@@ -8,8 +8,7 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use common::{COORDINATOR, Options, SYSTEM, bearer, ctx, ctx_with, document};
-use fieldlink_service::events::catalog;
+use common::{COORDINATOR, Options, SYSTEM, bearer, catalog, ctx, ctx_with, document};
 use serde_json::{Value, json};
 use sqlx::Executor;
 use tower::ServiceExt;
@@ -346,7 +345,7 @@ async fn every_route_but_health_needs_a_credential_outside_development_mode() {
                 assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {path}");
                 assert_eq!(answer.json()["code"], "not-found");
             }
-        } else if path.starts_with("/api/v1/offers/") {
+        } else if path.starts_with("/api/v1/offers/") || path.starts_with("/api/v1/household/") {
             // The key is the credential, and this one opens nothing.
             assert!(
                 matches!(none.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN),
@@ -672,12 +671,12 @@ async fn a_cancelled_job_leaves_its_package_and_events_come_in_order() {
     );
     // No event carries a person's words: the reason is a fixed label, and the
     // coordinator's own is read from the job's history.
-    assert_eq!(last["data"]["status"], "cancelled");
     assert_eq!(last["data"]["reason"], "Vom Auftraggeber storniert");
+    assert_eq!(last["data"]["cancelled_by"], "client");
+    // No day was agreed, so no appointment was called off.
+    assert_eq!(last["data"]["appointment_called_off"], false);
     assert!(!last.to_string().contains("Zähler schon getauscht"));
-    let job = last["data"]["extensions"]["de.fieldlink"]["job_id"]
-        .as_str()
-        .unwrap();
+    let job = last["data"]["job_id"].as_str().unwrap();
     let page = ctx.get(&format!("/api/v1/jobs/{job}")).await;
     let cancelled = page["history"].as_array().unwrap().last().unwrap();
     assert_eq!(

@@ -10,15 +10,18 @@ import { announce } from "../../ui/announce";
 import { Status } from "../../ui/Status";
 import { useCompleteness } from "../completeness";
 import { dropDraft, useDraft } from "../draft";
+import { useWaitingFor } from "../kept";
+import { finishVisit, WaitRefused } from "../outbox";
 import { hasValue, places, submissionOf } from "../evidence";
 import { Frame, Waiting } from "../Frame";
 import { useT, type T } from "../i18n";
-import { useAction } from "../net";
+import { isOffline, useAction } from "../net";
 import { capturePath, dayPath, donePath, jobPath, outcomePath } from "../paths";
 import { Problem } from "../Problem";
-import { abandonVisit, lastEnded, startVisit, submitVisit, useHome, useJob, type Home, type JobDetail } from "../queries";
+import { abandonVisit, lastEnded, startVisit, useHome, useJob, type Home, type JobDetail } from "../queries";
 import { addressLine } from "../words";
 import { Summary } from "../done/Done";
+import { KeptActions, KeptVisit, NeedsYou, useDiscard } from "../done/Kept";
 
 /** Why a visit could not begin, in the contract's words. */
 function startRefusal(t: T, error: unknown): string[] | null {
@@ -69,6 +72,9 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
   const finish = useAction();
   const abandon = useAction();
   const [confirm, setConfirm] = useState(false);
+  const [noSignal, setNoSignal] = useState(false);
+  const wait = useWaitingFor(visit);
+  const discarding = useDiscard(wait);
   const all = places(job);
   const unmet = decided?.state === "decided" ? decided.answer.items : [];
   const complete = decided?.state === "decided" && decided.answer.complete;
@@ -82,13 +88,25 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
 
   const begin = () =>
     start.run(async () => {
-      await startVisit(job.id);
+      setNoSignal(false);
+      try {
+        await startVisit(job.id);
+      } catch (error) {
+        // „Darf er?" is the service's to decide at the door: a start waits for a connection.
+        if (isOffline(error)) return setNoSignal(true);
+        throw error;
+      }
     });
   const send = () =>
     finish.run(async () => {
       if (!visit) return;
-      await submitVisit(job.id, visit, submissionOf(job, draft));
-      dropDraft(visit);
+      try {
+        await finishVisit({ visit, job: job.id, label: `${job.job_type_name} · ${addressLine(job)}`, kind: "submit", body: submissionOf(job, draft) }, job.visit?.started_at ?? "");
+      } catch (error) {
+        // The refusal is the waiting visit's: it is shown from there.
+        if (error instanceof WaitRefused) return;
+        throw error;
+      }
       navigate(donePath(job.id), { replace: true });
     });
   const discard = () =>
@@ -99,6 +117,27 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
       setConfirm(false);
       announce(t("field.job.abandon"));
     });
+
+  if (wait && wait.state !== "needs") {
+    return (
+      <Frame
+        back={dayPath(job.day)}
+        where={addressLine(job)}
+        heading={job.job_type_name}
+        actions={
+          <>
+            <KeptActions wait={wait} onDiscard={discarding.ask} />
+            <Link to={dayPath(job.day)} className="btn primary large">
+              {t("field.toDay")}
+            </Link>
+          </>
+        }
+      >
+        <KeptVisit wait={wait} />
+        {discarding.sheet}
+      </Frame>
+    );
+  }
 
   const notYet = job.state === "open" && job.not_before && job.not_before.slice(0, 10) > home.today ? job.not_before : null;
   const actions = notYet ? (
@@ -162,6 +201,12 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
           {job.rework.note ? <p className="e-quote">{job.rework.note}</p> : null}
         </Band>
       ) : null}
+      {wait?.state === "needs" ? <NeedsYou wait={wait} onDiscard={discarding.ask} /> : null}
+      {noSignal ? (
+        <Band kind="warn" urgent action={<Button onClick={() => void begin()}>{t("field.connection.retry")}</Button>}>
+          {t("field.job.startOffline")}
+        </Band>
+      ) : null}
       {refusal ? (
         <Band kind="no" urgent>
           {refusal.map((sentence) => (
@@ -171,18 +216,7 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
       ) : (
         <Problem error={start.error} />
       )}
-      {finish.error instanceof ApiProblem && finish.error.code === "not-complete" ? (
-        <Band kind="no" urgent>
-          <p>{t("field.job.refused")}</p>
-          <ul className="e-plain">
-            {finish.error.faults.map((fault) => (
-              <li key={`${fault.field}-${fault.code}`}>{fault.sentence}</li>
-            ))}
-          </ul>
-        </Band>
-      ) : (
-        <Problem error={finish.error} />
-      )}
+      <Problem error={finish.error} />
       <Problem error={abandon.error} />
 
       {job.state === "done" || job.state === "failed" ? (
@@ -244,6 +278,7 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
         </section>
       ) : null}
 
+      {discarding.sheet}
       <Sheet title={t("field.abandon.title")} role="alertdialog" open={confirm} onClose={() => setConfirm(false)}>
         <p>{t("field.abandon.text")}</p>
         <div className="sheet-actions">

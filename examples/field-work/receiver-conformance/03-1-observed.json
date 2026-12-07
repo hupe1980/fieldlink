@@ -1,9 +1,9 @@
 {
   "scope": {
     "profile": "telco-repair",
-    "catalog_version": "sha256:4c23e21e25ba72ba8600d1aa1e34303df093033ae1ad5c4d8f2751c739a0cae5",
+    "catalog_version": "sha256:debcbfcaade6ed93016200dd17369d7dae09659bfb5e709cf22006c77274b77d",
     "shape": "repair.v1",
-    "schema_digest": "sha256:4b6cdecd64ef2c6801f3ed0817d65350bab16448b4601a4f66eacc2bde15a997",
+    "schema_digest": "sha256:26985490bf7f319564955f9bf717caa0ff2fd35af0831fa9b2383d556466a52d",
     "receiver": "service-desk",
     "environment": "reference",
     "action": "update-ticket",
@@ -12,7 +12,7 @@
   "source": "urn:fieldlink:reference",
   "job_id": "00004000-0000-4000-8000-00000000012c",
   "visit_id": "00004000-0000-4000-8000-00000000012d",
-  "digest": "sha256:7c491d82b15ddbafb4300a99220d06a69023d79524b16d1332dfe90de18ae83a",
+  "digest": "sha256:61df45857b871d509239caf77a16e4a51edef91ac8446a7457a6fce87e410ff6",
   "record": "ROW-3-1",
   "status": "rejected",
   "fields": {

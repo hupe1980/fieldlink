@@ -314,7 +314,7 @@ async fn two_seal_passes_at_once_make_one_statement_and_one_event() {
     );
     assert_eq!(a.unwrap() + b.unwrap(), 1);
     let events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event WHERE type = $1")
-        .bind(fieldlink_service::events::catalog::STATEMENT_SEALED)
+        .bind(common::catalog::STATEMENT_SEALED)
         .fetch_one(&ctx.pool)
         .await
         .unwrap();
@@ -327,7 +327,7 @@ async fn a_failure_after_the_lines_leaves_nothing_and_the_next_pass_seals() {
     let Some(ctx) = ctx().await else { return };
     week_47(&ctx).await;
     // The event is written last: refusing it fails the transaction after the lines.
-    let sealed = fieldlink_service::events::catalog::STATEMENT_SEALED;
+    let sealed = common::catalog::STATEMENT_SEALED;
     ctx.owner
         .execute(sqlx::AssertSqlSafe(format!(
             "CREATE FUNCTION fail_sealed() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \

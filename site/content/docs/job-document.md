@@ -160,7 +160,7 @@ faults are listed for one document.
 | `missing` | Die Auftragsnummer fehlt. |
 | `wrong-type` | Die Adresse hat nicht die erwartete Form. |
 | `unknown-job-type` | Den Auftragstyp ‚…‘ gibt es nicht. |
-| `invalid-reference` | Die Auftragsnummer hat 1 bis 200 Zeichen und keine Steuerzeichen. |
+| `invalid-reference` | Die Auftragsnummer hat 1 bis 200 Zeichen, ohne Steuerzeichen und ohne ungültige Unicode-Zeichen. |
 | `invalid-postcode` | Die Postleitzahl hat fünf Ziffern. |
 | `invalid-date` | Das Fälligkeitsdatum ist kein Kalendertag. |
 | `window-inverted` | Der früheste Tag liegt nach dem Fälligkeitsdatum. |

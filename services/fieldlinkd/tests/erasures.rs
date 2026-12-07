@@ -8,8 +8,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{COORDINATOR, SYSTEM, bearer, ctx};
-use fieldlink_service::events::catalog;
+use common::{COORDINATOR, SYSTEM, bearer, catalog, ctx};
 use serde_json::{Value, json};
 
 fn erasure(id: &str, subject: &Value, also: &[Value]) -> Value {
@@ -193,7 +192,7 @@ async fn an_erasure_takes_the_household_data_and_confirms_what_stays() {
         .unwrap();
     assert!(street.is_some());
 
-    // The Confirmation travels as an event under the profile's schema.
+    // The Confirmation travels as an event under the profile; a dataschema has no fragment.
     let events = ctx.get("/api/v1/events?limit=200").await;
     let items = events["items"].as_array().unwrap();
     let confirmed: Vec<&Value> = items
@@ -203,7 +202,7 @@ async fn an_erasure_takes_the_household_data_and_confirms_what_stays() {
     assert_eq!(confirmed.len(), 1);
     assert_eq!(
         confirmed[0]["dataschema"],
-        "urn:open-utility-stack:erasure:1#/$defs/Confirmation"
+        "urn:open-utility-stack:erasure:1"
     );
     assert_eq!(confirmed[0]["data"], confirmation);
     assert_eq!(confirmed[0]["dataregulation"], "GDPR");
@@ -295,6 +294,19 @@ async fn nothing_held_and_what_is_refused() {
     let refused = send(&ctx, SYSTEM, wrong).await;
     assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(refused.json()["code"], "invalid-input");
+
+    // The subject's id becomes an event's subject, and the envelope is read strictly.
+    let odd = erasure("e-6", &json!({ "kind": "job", "id": "PM-\u{FDD0}" }), &[]);
+    assert_eq!(
+        send(&ctx, SYSTEM, odd).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let mut bad_id = erasure("e-7", &json!({ "kind": "job", "id": "PM-4711" }), &[]);
+    bad_id["id"] = json!("e-\u{7}");
+    assert_eq!(
+        send(&ctx, SYSTEM, bad_id).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
 
     let mut unknown = erasure("e-3", &json!({ "kind": "job", "id": "PM-4711" }), &[]);
     unknown["data"]["basis"] = json!("whim");

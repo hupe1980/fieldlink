@@ -42,6 +42,11 @@ picture's end marker: whatever a camera appended after it, a second picture or
 a clip, is cut off. The answer's `digest` is SHA-256 over the stored bytes, and
 the file is named by it; a file that changed on disk is not served.
 
+**The same photo again.** A picture whose stored bytes are those of a photo the
+capture already holds is answered `200` with that photo, not stored twice and not
+counted as an upload: a phone that did not hear the first answer sends again. A
+new picture is answered `201`.
+
 The third different picture of a capture that is still not sharp:
 
 ```json

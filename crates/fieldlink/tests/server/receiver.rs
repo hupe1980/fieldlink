@@ -124,7 +124,7 @@ fn emitted_repair_event_and_visit_confirm_only_matching_ticket_evidence() {
         .unwrap()
         .iter()
         .find(|e| {
-            e["type"] == fieldlink_service::events::catalog::JOB_SUBMITTED
+            e["type"] == fieldlinkd::kinds::JOB_SUBMITTED.as_str()
                 && e["data"]["extensions"]["de.fieldlink"]["job_id"] == job
         })
         .unwrap();

@@ -12,7 +12,7 @@ use fieldlink_core::{
     explain, workdays,
 };
 use fieldlink_service::auth::Coordinator;
-use fieldlink_service::events::{self, Command, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent};
 use fieldlink_service::tx;
 use fieldlink_service::{Fault, Problem, ProblemCode};
 use serde::Deserialize;
@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiQuery};
 use crate::jobs::{self, Change, Created, Moving, decline_label, lock_jobs, move_jobs};
+use crate::kinds;
 use crate::state::{ApiResult, AppState, end_of_day, rfc3339, sql_date};
 use crate::{mail, offers};
 
@@ -164,16 +165,16 @@ async fn read_full(conn: &mut PgConnection, state: &AppState, id: Uuid) -> ApiRe
     for event in recorded {
         let kind: String = event.try_get("type")?;
         let data: Value = event.try_get("data")?;
-        let (to, cause) = match kind.as_str() {
-            catalog::PACKAGE_OFFERED => (PackageState::Offered, HistoryCause::CalledOff),
-            catalog::PACKAGE_TAKEN => (PackageState::Taken, HistoryCause::Taken),
-            catalog::PACKAGE_UNPLACED if data["reason"]["code"] == NO_ANSWER => {
+        let (to, cause) = match fieldlink_events::find(&kind) {
+            Some(kinds::PACKAGE_OFFERED) => (PackageState::Offered, HistoryCause::CalledOff),
+            Some(kinds::PACKAGE_TAKEN) => (PackageState::Taken, HistoryCause::Taken),
+            Some(kinds::PACKAGE_UNPLACED) if data["reason"]["code"] == NO_ANSWER => {
                 (PackageState::Unplaced, HistoryCause::NoAnswer)
             }
-            catalog::PACKAGE_UNPLACED if data["reason"]["code"] == MAIL_NOT_SENT => {
+            Some(kinds::PACKAGE_UNPLACED) if data["reason"]["code"] == MAIL_NOT_SENT => {
                 (PackageState::Unplaced, HistoryCause::MailNotSent)
             }
-            catalog::PACKAGE_UNPLACED => (PackageState::Unplaced, HistoryCause::Declined),
+            Some(kinds::PACKAGE_UNPLACED) => (PackageState::Unplaced, HistoryCause::Declined),
             _ => continue,
         };
         history.push(api::PackageHistoryEntry {
@@ -353,7 +354,7 @@ pub async fn unplace(
     let moved = lock_jobs(conn, package_id, &[JobState::Offered]).await?;
     let event = |job: &Moving| NewEvent {
         job_id: Some(job.id),
-        kind: catalog::JOB_UNPLACED,
+        kind: kinds::JOB_UNPLACED,
         subject: job.reference.clone(),
         data: json!({ "job_id": job.id, "package_id": package_id, "reason": reason }),
     };
@@ -376,7 +377,7 @@ pub async fn unplace(
     let data = json!({ "package_id": package_id, "firm": firm, "count": count, "reason": reason });
     let unplaced = NewEvent {
         job_id: None,
-        kind: catalog::PACKAGE_UNPLACED,
+        kind: kinds::PACKAGE_UNPLACED,
         subject: package_id.to_string(),
         data,
     };
@@ -534,7 +535,7 @@ pub async fn call_off(
     .await?;
     let offered = NewEvent {
         job_id: None,
-        kind: catalog::PACKAGE_OFFERED,
+        kind: kinds::PACKAGE_OFFERED,
         subject: id.to_string(),
         data: json!({
             "package_id": id, "firm": firm_id, "count": summary.count, "answer_due": rfc3339(answer_due),

@@ -4,12 +4,14 @@
   },
   "cancelled_at": "2026-12-19T07:00:00Z",
   "cancelled_by": "client",
-  "client_reference": "PM-4711",
+  "client_reference": "PM-4718",
   "extensions": {
     "de.fieldlink": {
+      "firm": "elektro-meier",
       "job_id": "00000000-0000-7000-8000-000000000001"
     }
   },
+  "from": "10:00",
   "on": {
     "date": "2026-12-19",
     "zone": "Europe/Berlin"
@@ -17,5 +19,6 @@
   "performer": "Elektro Meier GmbH",
   "profile": "appointment@1",
   "reason": "Vom Auftraggeber storniert",
-  "status": "cancelled"
+  "status": "cancelled",
+  "until": "12:00"
 }

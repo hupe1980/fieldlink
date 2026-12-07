@@ -19,6 +19,8 @@ pub enum ProblemCode {
     InvalidInput,
     /// A stated limit was exceeded.
     Limit,
+    /// Too many requests of one kind in a period; the next period takes them again.
+    RateLimited,
     /// The request collides with what is stored.
     Conflict,
     /// The firm or the person may not do the work; `faults` carry the reasons.
@@ -45,12 +47,13 @@ pub enum ProblemCode {
 
 impl ProblemCode {
     /// Every code.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Unauthorised,
         Self::Forbidden,
         Self::NotFound,
         Self::InvalidInput,
         Self::Limit,
+        Self::RateLimited,
         Self::Conflict,
         Self::NotEligible,
         Self::WrongState,
@@ -72,6 +75,7 @@ impl ProblemCode {
             Self::NotFound => "not-found",
             Self::InvalidInput => "invalid-input",
             Self::Limit => "limit",
+            Self::RateLimited => "rate-limited",
             Self::Conflict => "conflict",
             Self::NotEligible => "not-eligible",
             Self::WrongState => "wrong-state",
@@ -97,6 +101,7 @@ impl ProblemCode {
             | Self::NotComplete
             | Self::AddressRefused => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Limit => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::Conflict | Self::NotEligible | Self::WrongState | Self::AlreadyStarted => {
                 StatusCode::CONFLICT
             }
@@ -115,6 +120,7 @@ impl ProblemCode {
             Self::NotFound => "Nicht gefunden",
             Self::InvalidInput => "Eingabe ungültig",
             Self::Limit => "Grenze überschritten",
+            Self::RateLimited => "Zu viele Anfragen",
             Self::Conflict => "Konflikt",
             Self::NotEligible => "Nicht berechtigt",
             Self::WrongState => "Im jetzigen Zustand nicht möglich",
@@ -187,6 +193,11 @@ impl Problem {
     /// The sentence.
     pub fn detail(&self) -> &str {
         &self.detail
+    }
+
+    /// The faults by field.
+    pub fn fault_list(&self) -> &[Fault] {
+        &self.faults
     }
 
     /// `not-found`, in the words every unknown address gets.

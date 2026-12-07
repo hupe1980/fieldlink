@@ -232,6 +232,7 @@ impl Config {
         let env: BTreeMap<String, String> = std::env::vars()
             .filter(|(key, _)| key.starts_with("FIELDLINK_"))
             .collect();
+        let env = with_secret_files(env, |path| std::fs::read_to_string(path))?;
         Self::from_parts(text.as_deref(), &env)
     }
 
@@ -545,6 +546,54 @@ impl Config {
 }
 
 /// Whether `text` is a day `YYYY-MM-DD` the calendar has.
+/// The settings that may come from a file as `FIELDLINK_<NAME>_FILE`, as container
+/// secrets are mounted.
+pub const SECRET_FILES: [&str; 7] = [
+    "DATABASE_URL",
+    "MIGRATION_URL",
+    "SMTP_URL",
+    "ACCEPTANCE_SAMPLE_KEY",
+    "TOKENS_COORDINATOR",
+    "TOKENS_SYSTEM",
+    "TOKENS_SUBSCRIBER",
+];
+
+/// `env` with each `FIELDLINK_<NAME>_FILE` of [`SECRET_FILES`] read into
+/// `FIELDLINK_<NAME>`, less one trailing newline. A fault names the setting and the
+/// path, never what the file holds.
+fn with_secret_files(
+    mut env: BTreeMap<String, String>,
+    read: impl Fn(&Path) -> std::io::Result<String>,
+) -> Result<BTreeMap<String, String>, ConfigError> {
+    let mut faults = Vec::new();
+    for name in SECRET_FILES {
+        let (value, file) = (
+            format!("FIELDLINK_{name}"),
+            format!("FIELDLINK_{name}_FILE"),
+        );
+        let Some(path) = env.remove(&file) else {
+            continue;
+        };
+        if env.contains_key(&value) {
+            faults.push(format!("set `{value}` or `{file}`, not both"));
+            continue;
+        }
+        match read(Path::new(&path)) {
+            Ok(text) => {
+                let text = text.strip_suffix('\n').unwrap_or(&text);
+                let text = text.strip_suffix('\r').unwrap_or(text);
+                env.insert(value, text.to_owned());
+            }
+            Err(error) => faults.push(format!("`{file}`: cannot read {path}: {}", error.kind())),
+        }
+    }
+    if faults.is_empty() {
+        Ok(env)
+    } else {
+        Err(ConfigError(faults))
+    }
+}
+
 fn is_day(text: &str) -> bool {
     let format = time::macros::format_description!("[year]-[month]-[day]");
     text.len() == 10 && time::Date::parse(text, &format).is_ok()
@@ -948,6 +997,48 @@ mod tests {
             assert_eq!(found.len(), 1, "{bad}");
             assert!(found[0].starts_with("`webhooks.allow_hosts`"), "{found:?}");
         }
+    }
+
+    #[test]
+    fn a_secret_comes_from_its_file_and_never_shows_in_a_fault() {
+        let read = |path: &Path| match path.to_str() {
+            Some("/run/secrets/db") => Ok("postgres://app:geheim@db/fieldlink\n".to_owned()),
+            _ => Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+        };
+        let read_in =
+            with_secret_files(env(&[("DATABASE_URL_FILE", "/run/secrets/db")]), read).unwrap();
+        assert_eq!(
+            read_in["FIELDLINK_DATABASE_URL"],
+            "postgres://app:geheim@db/fieldlink"
+        );
+        assert!(!read_in.contains_key("FIELDLINK_DATABASE_URL_FILE"));
+        // Only one newline goes: a value may end in whitespace on purpose.
+        let kept = with_secret_files(env(&[("SMTP_URL_FILE", "/x")]), |_| {
+            Ok("smtp://a \n\n".to_owned())
+        })
+        .unwrap();
+        assert_eq!(kept["FIELDLINK_SMTP_URL"], "smtp://a \n");
+
+        let ConfigError(faults) = with_secret_files(
+            env(&[
+                ("DATABASE_URL", "postgres://env"),
+                ("DATABASE_URL_FILE", "/run/secrets/db"),
+                ("TOKENS_SYSTEM_FILE", "/run/secrets/missing"),
+            ]),
+            read,
+        )
+        .unwrap_err();
+        assert_eq!(
+            faults,
+            [
+                "set `FIELDLINK_DATABASE_URL` or `FIELDLINK_DATABASE_URL_FILE`, not both",
+                "`FIELDLINK_TOKENS_SYSTEM_FILE`: cannot read /run/secrets/missing: entity not found",
+            ]
+        );
+        assert!(!faults.concat().contains("geheim"));
+        // A path setting of its own is not a secret file.
+        let paths = with_secret_files(env(&[("RECORD_SIGNING_KEY_FILE", "/k")]), read).unwrap();
+        assert_eq!(paths["FIELDLINK_RECORD_SIGNING_KEY_FILE"], "/k");
     }
 
     #[test]

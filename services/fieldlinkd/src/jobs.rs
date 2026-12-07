@@ -19,7 +19,7 @@ use fieldlink_core::{
     eligible, explain, package,
 };
 use fieldlink_service::auth::{Actor, Coordinator, CoordinatorOrSystem, EventReader};
-use fieldlink_service::events::{self, Command, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent};
 use fieldlink_service::tx::{self, Tx};
 use fieldlink_service::{Problem, ProblemCode};
 use serde_json::{Value, json};
@@ -29,11 +29,12 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson, ApiQuery};
-use crate::appointment::{Appointment, Status};
+use crate::appointment::{Appointment, Slot, Status};
+use crate::kinds;
 use crate::packages;
 use crate::site_authority;
 pub(crate) use crate::site_authority::check as check_site_authority;
-use crate::state::{ApiResult, AppState, berlin_day, local_time, rfc3339, sql_date};
+use crate::state::{ApiResult, AppState, local_time, rfc3339, sql_date};
 
 /// A document or a row on its way in.
 #[derive(Debug)]
@@ -411,7 +412,7 @@ async fn insert(
             }
             NewEvent {
                 job_id: Some(c.id),
-                kind: catalog::JOB_CREATED,
+                kind: kinds::JOB_CREATED,
                 subject: c.job.reference.clone(),
                 data,
             }
@@ -859,6 +860,11 @@ pub fn by(state: &AppState, actor: &serde_json::Value) -> api::By {
             name: text("firm").map(|firm| state.firm_name(&firm)),
             firm: text("firm"),
         },
+        Some("household") => api::By {
+            kind: api::ByKind::Household,
+            name: None,
+            firm: None,
+        },
         _ => api::By {
             kind: api::ByKind::Pass,
             name: None,
@@ -932,6 +938,8 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
         catalog_version,
         not_before: row.try_get("not_before")?,
         agreed: crate::firm::agreed_of(&row)?,
+        day_request: crate::household::open_request(conn, id).await?,
+        household_link_at: crate::household::live_link_at(conn, id).await?,
         created_at: rfc3339(row.try_get("created_at")?),
         history,
         attempts_allowed,
@@ -1183,30 +1191,57 @@ pub async fn cancel_locked(
         .execute(&mut *tx)
         .await?;
     let firm_name = firm.map(|firm| state.firm_name(firm));
-    let event = |job: &Moving| {
-        // The reason is a person's own words: it stays in the job's history.
+    // Read under the caller's lock: the day that is called off is the one agreed now.
+    let row = sqlx::query(
+        "SELECT agreed_on, agreed_from, agreed_until, agreed_half FROM job WHERE id = $1",
+    )
+    .bind(job.id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let agreed = crate::firm::agreed_of(&row)?;
+    let agreed_on: Option<time::Date> = row.try_get("agreed_on")?;
+    let cancelled_at = rfc3339(now);
+    // The reason is a person's own words: it stays in the job's history.
+    let label = cause.label();
+    let event = |job: &Moving| NewEvent {
+        job_id: Some(job.id),
+        kind: kinds::JOB_CANCELLED,
+        subject: job.reference.clone(),
+        data: json!({
+            "job_id": job.id,
+            "reason": label,
+            "cancelled_at": cancelled_at,
+            "cancelled_by": "client",
+            "appointment_called_off": agreed.is_some(),
+        }),
+    };
+    let called_off = agreed.as_ref().zip(agreed_on).map(|(agreed, agreed_on)| {
         let mut data = Appointment {
             reference: &job.reference,
             id: job.id.to_string(),
             status: Status::Cancelled,
-            on: berlin_day(now),
-            slot: None,
+            on: crate::state::domain_day(agreed_on),
+            slot: match (&agreed.from, &agreed.until, agreed.half_day) {
+                (Some(from), Some(until), _) => Some(Slot::Window(from.clone(), until.clone())),
+                (_, _, Some(half)) => Some(Slot::Half(half.as_str())),
+                _ => None,
+            },
             performer: firm_name.as_deref(),
-            reason: Some(cause.label().to_owned()),
+            reason: Some(label.to_owned()),
             responsible: None,
-            extension: json!({ "job_id": job.id }),
+            extension: json!({ "job_id": job.id, "firm": firm }),
         }
         .document();
         // A receiver decides by these whether the call-off came late (§ 58 TKG).
-        data["cancelled_at"] = json!(rfc3339(now));
+        data["cancelled_at"] = json!(cancelled_at);
         data["cancelled_by"] = json!("client");
         NewEvent {
             job_id: Some(job.id),
-            kind: catalog::JOB_CANCELLED,
+            kind: kinds::VISIT_CANCELLED,
             subject: job.reference.clone(),
             data,
         }
-    };
+    });
     let change = Change {
         to: JobState::Cancelled,
         cause,
@@ -1214,6 +1249,9 @@ pub async fn cancel_locked(
         by,
     };
     move_jobs(&mut *tx, state, now, &[job], &change, Some(&event)).await?;
+    if let Some(called_off) = called_off {
+        events::append(&mut *tx, &state.source(), now, by, &[called_off]).await?;
+    }
     if let Some(package_id) = package_id {
         packages::after_cancel(&mut *tx, state, package_id).await?;
     }

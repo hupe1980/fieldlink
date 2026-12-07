@@ -171,8 +171,8 @@ async fn what_is_no_photo_is_refused_with_its_sentence_and_the_service_keeps_ans
     assert_eq!(outcome.status, StatusCode::CREATED);
 
     // 40 uploads a visit, and no more.
-    for _ in 5..40 {
-        let answer = put("old-photo", sharp.clone()).await;
+    for shade in 5..40 {
+        let answer = put("old-photo", common::blurred(shade)).await;
         assert_eq!(answer.status, StatusCode::CREATED);
     }
     assert_eq!(photos(&ctx).await, 40);
@@ -279,15 +279,15 @@ async fn a_photo_is_stored_without_its_metadata_and_served_as_a_picture_only() {
     }
     assert!(read.bytes.ends_with(&[0xFF, 0xD9]));
     // The digest is that of what is stored, and the same picture without metadata
-    // is the same file.
+    // is the same file: sent again, it is the photo already held.
     assert_eq!(blobs::digest_of(&read.bytes), digest);
     assert_eq!(stored["bytes"], json!(read.bytes.len()));
-    let again = ctx
-        .stored_photo(&key, visit, "old-photo", "alt-zaehler.jpg")
-        .await;
+    let again = ctx.put_photo(&key, visit, "old-photo", plain.clone()).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text());
+    assert_eq!(again.json(), stored);
     assert_eq!(
         blobs::digest_of(&fieldlink_core::jpeg::strip_metadata(&plain).unwrap()),
-        again
+        digest
     );
     ctx.close().await;
 }

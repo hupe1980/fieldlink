@@ -20,19 +20,36 @@ Subscriptions are the coordinator's, on „Abos“ or under
 ```sh
 curl -s -X POST http://127.0.0.1:8080/api/v1/subscriptions \
   -H "Authorization: Bearer $TOKEN" -H "content-type: application/json" \
-  -d '{"name":"Abrechnung","url":"http://127.0.0.1:8080/api/v1/dev/sink","patterns":["de.fieldlink.job.*","de.fieldlink.visit.*"]}'
+  -d '{"name":"Abrechnung","url":"http://127.0.0.1:8080/api/v1/dev/sink","filters":[{"any":[{"prefix":{"type":"de.fieldlink.job."}},{"prefix":{"type":"de.fieldlink.visit."}}]}]}'
 ```
 
 ```json
-{"subscription":{"id":"01a1f71f-72b1-72d4-b0d5-35efcc0c30fb","name":"Abrechnung","url":"http://127.0.0.1:8080/api/v1/dev/sink","patterns":["de.fieldlink.job.*","de.fieldlink.visit.*"],"state":"active","paused":null,"created_at":"2026-11-19T07:00:10Z","secret_renewed_at":null,"previous_secret_until":null,"pending":0,"failed":0,"last_delivered_at":null},"secret":"whsec_…"}
+{"subscription":{"id":"01a1f71f-72b1-72d4-b0d5-35efcc0c30fb","name":"Abrechnung","url":"http://127.0.0.1:8080/api/v1/dev/sink","filters":[{"any":[{"prefix":{"type":"de.fieldlink.job."}},{"prefix":{"type":"de.fieldlink.visit."}}]}],"state":"active","paused":null,"created_at":"2026-11-19T07:00:10Z","secret_renewed_at":null,"previous_secret_until":null,"pending":0,"failed":0,"last_delivered_at":null},"secret":"whsec_…"}
 ```
 
 The address here is the [test receiver](#the-test-event-and-the-log) of
 development mode; the secret is cut short.
 
-`patterns` holds 1 to 10 entries: an event type, or `de.fieldlink.job.*`,
-`de.fieldlink.visit.*`, `de.fieldlink.package.*`, `de.fieldlink.statement.*`,
-`de.fieldlink.erasure.*`, `de.fieldlink.*`. The answer
+`filters` holds 1 to 10 filters of the CloudEvents Subscriptions API, at most
+4 KiB as JSON. **All of them must hold**, so two areas go into one `any`, as
+above. A filter sees the envelope's attributes and never `data`:
+
+| Dialect | Example |
+|---|---|
+| `prefix` | `{"prefix": {"type": "de.fieldlink."}}`: every event |
+| `exact` | `{"exact": {"dataschema": "urn:open-utility-stack:appointment:1"}}`: every appointment fact |
+| `suffix` | `{"suffix": {"type": ".cancelled"}}` |
+| `all`, `any`, `not` | `{"not": {"exact": {"type": "de.fieldlink.package.offered"}}}` |
+| `sql` (or `cesql`) | `{"sql": "subject LIKE 'PM-%' AND type <> 'de.fieldlink.job.created'"}` |
+
+A filter that cannot be evaluated is refused with `invalid-filter` at
+`/filters/{i}` and a sentence: an unknown dialect, an empty `any` or `all`, an
+empty value, a CESQL expression that does not parse (with its position), or one
+nested deeper than 32 levels. Nothing is skipped silently. The answer gives the
+filters as the service evaluates them: `cesql` reads `sql`. On „Abos“ the Desk
+makes the `prefix` filters from the areas ticked; „Eigener Filter“ takes the JSON.
+
+The answer
 holds the **secret**, `whsec_` and 32 random bytes in base64. It is shown by this
 answer and by a renewal and by nothing else. After a renewal
 (`POST …/{id}/secret`) the previous secret signs for 24 more hours beside the new

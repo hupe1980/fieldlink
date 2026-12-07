@@ -40,7 +40,8 @@ dot, a photo by the digest its upload answered with, a choice by its option.
 The service decides again, in this order:
 
 1. The visit is open and his, and the job is still placed.
-2. Firm and person may do the work today.
+2. Firm and person may do the work on the day the visit began: a visit
+   finished in a cellar and sent after midnight is judged as it was begun.
 3. Each photo is one that was [uploaded](@/docs/photo-checks.md) to this visit
    and that capture. Whether it is sharp is what the service measured; a body
    cannot state it. A reason for keeping a photo that is not sharp counts only
@@ -54,6 +55,17 @@ The service decides again, in this order:
 6. In one transaction: the visit is closed, the job becomes `submitted`, the
    result is stored, `de.fieldlink.job.submitted` is recorded, a kept photo
    leaves a flag for a person, and the assignment is removed.
+
+**When it was finished.** A body may carry `finished_at`, the time the Monteur
+said „Fertig“ by the phone, which sends what it finished without a connection
+later. It is refused at `/finished_at` before the visit's start (`before-start`;
+the start counts at the whole second the service shows it), more than five
+minutes ahead of the service's clock (`in-future`), or when it is no time
+(`not-a-time`). The service keeps it beside its own `ended_at`, the time it took
+the visit; the coordinator's job page and the firm's workspace head the visit with the
+finish time and add „Auf dem Telefon fertig: Do, 19.11.2026 09:12. Angekommen: Do, 19.11.2026 11:40.“ when the
+two differ by a minute or more. The same applies
+to an outcome.
 
 The same body sent again gets the same answer, on a later day too; another body
 comes too late and is `wrong-state`. Photos the submission does not name, the

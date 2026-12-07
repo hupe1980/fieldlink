@@ -40,6 +40,7 @@ bundesland   = "NW"
 sender_name  = "Stadtwerke Musterstadt, Messwesen"
 sender_email = "messwesen@stadtwerke-musterstadt.example"
 anrede       = "sie"                       # sie | du, for customer text
+phone        = "0800 1234 560"             # shown on the household's appointment page
 ```
 
 | Key | Meaning |
@@ -47,8 +48,9 @@ anrede       = "sie"                       # sie | du, for customer text
 | `id` | Names the tenant in the `source` of every [event](@/docs/api.md#events). |
 | `name` | Shown on the offer and in its e-mail. |
 | `bundesland` | The federal state by its two-letter code (`NW`, `BY`, …). Its public holidays are not working days when an answer deadline is counted. |
-| `sender_name`, `sender_email` | The sender of e-mail. |
+| `sender_name`, `sender_email` | The sender of e-mail; the e-mail address is also the contact on the [household's page](@/docs/household.md). |
 | `anrede` | How customers are addressed, `sie` (the default) or `du`. |
+| `phone` | Optional. The number a household calls about its appointment: digits, spaces and `+-/()`, 4 to 20 digits. |
 
 ## firms/&lt;id&gt;.toml
 

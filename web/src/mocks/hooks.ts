@@ -3,6 +3,7 @@
 // An address with `fail` in it answers 500 and one with `gone` answers 410;
 // every other allowed address takes what it is sent.
 import type { Schemas } from "../api/lite";
+import { holds } from "../desk/subscriptions/filters";
 import { formatDate } from "../i18n/format";
 import { NO_TARGET, Refusal, world } from "./db";
 
@@ -17,13 +18,16 @@ export const fresh = (): State => ({ subscriptions: [], deliveries: [], sink: []
 
 const db = () => world.db;
 const SINK = "/api/v1/dev/sink";
-const PATTERNS = ["de.fieldlink.*", "de.fieldlink.job.*", "de.fieldlink.visit.*", "de.fieldlink.package.*", "de.fieldlink.statement.*", "de.fieldlink.erasure.*"];
 /** The wait before each try after the first, in seconds. */
 const SCHEDULE = [5, 300, 1800, 7200, 18_000, 36_000, 50_400, 72_000, 86_400];
 const MAX_TRIES = SCHEDULE.length + 1;
 
 const secret = () => `whsec_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))}`;
-const matches = (pattern: string, type: string) => (pattern.endsWith(".*") ? type.startsWith(pattern.slice(0, -1)) : pattern === type);
+/** Whether every filter holds for the envelope without `data`, as the service evaluates them. */
+const matches = (filters: readonly unknown[], event: Schemas["Event"]) => {
+  const { data: _data, ...attributes } = event as Record<string, unknown>;
+  return filters.length > 0 && filters.every((filter) => holds(filter, attributes) === true);
+};
 
 const ADDRESS: Record<string, string> = {
   "not-https": "Die Adresse muss mit https beginnen.",
@@ -54,14 +58,16 @@ function checked(input: Schemas["SubscriptionInput"]): Schemas["SubscriptionInpu
   const faults: Schemas["Fault"][] = [];
   const name = input.name.trim();
   if (!name || name.length > 100) faults.push({ field: "/name", code: name ? "too-long" : "missing", sentence: name ? "Der Name ist zu lang (höchstens 100 Zeichen)." : "Bitte einen Namen angeben." });
-  if (input.patterns.length === 0) faults.push({ field: "/patterns", code: "missing", sentence: "Bitte mindestens ein Ereignis wählen." });
-  else if (input.patterns.some((pattern) => !PATTERNS.includes(pattern) && !/^de\.fieldlink\.(job|package|visit|statement)\.[a-z-]+$/.test(pattern))) {
-    faults.push({ field: "/patterns", code: "unknown", sentence: "Dieses Ereignis gibt es nicht." });
-  }
+  if (input.filters.length === 0) faults.push({ field: "/filters", code: "missing", sentence: 'Bitte mindestens einen Filter angeben, für alle Ereignisse {"prefix": {"type": "de.fieldlink."}}.' });
+  else if (input.filters.length > 10) faults.push({ field: "/filters", code: "too-many", sentence: "Ein Abo hat höchstens 10 Filter." });
+  // The mock evaluates no expression language: a `sql` filter is the service's.
+  input.filters.forEach((filter, index) => {
+    if (holds(filter, {}) === undefined) faults.push({ field: `/filters/${index}`, code: "invalid-filter", sentence: "Diesen Filter prüft nur der Dienst, nicht die Übung." });
+  });
   if (faults.length > 0) throw new Refusal(422, "invalid-input", "Das Abo lässt sich so nicht speichern.", faults);
   const fault = addressFault(input.url.trim());
   if (fault) throw new Refusal(422, "address-refused", ADDRESS[fault] ?? "", [{ field: "/url", code: fault, sentence: ADDRESS[fault] ?? "" }]);
-  return { name, url: input.url.trim(), patterns: input.patterns };
+  return { name, url: input.url.trim(), filters: input.filters };
 }
 
 const row = (id: string): SubscriptionRow => {
@@ -195,7 +201,7 @@ export function enqueue(position: number) {
   const event = db().events[position - 1];
   if (!event) return;
   for (const subscription of db().subscriptions) {
-    if (subscription.state === "active" && subscription.patterns.some((pattern) => matches(pattern, event.type))) send(subscription, position, "event");
+    if (subscription.state === "active" && matches(subscription.filters, event)) send(subscription, position, "event");
   }
 }
 
@@ -267,7 +273,7 @@ export function replay(id: string, after: number): Schemas["ReplayResult"] {
   let enqueued = 0;
   for (let position = after + 1; position <= db().events.length; position += 1) {
     const event = db().events[position - 1];
-    if (event && subscription.patterns.some((pattern) => matches(pattern, event.type)) && send(subscription, position, "replay")) enqueued += 1;
+    if (event && matches(subscription.filters, event) && send(subscription, position, "replay")) enqueued += 1;
   }
   if (enqueued > 10_000) throw new Refusal(413, "limit", "Mehr als 10.000 Ereignisse auf einmal gehen nicht.");
   world.save();

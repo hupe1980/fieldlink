@@ -267,7 +267,15 @@ fn the_reference_is_opaque_but_bounded() {
         let job = check(&with("/reference", json!(reference))).unwrap();
         assert_eq!(job.reference, reference);
     }
-    for bad in ["PM\n4711", "PM\u{0}", "PM\u{7f}", &"x".repeat(201)] {
+    // A reference is an event's subject: no noncharacter a CloudEvents String refuses.
+    for bad in [
+        "PM\n4711",
+        "PM\u{0}",
+        "PM\u{7f}",
+        "PM-\u{FDD0}",
+        "PM-\u{FFFF}",
+        &"x".repeat(201),
+    ] {
         assert_eq!(
             faults(&with("/reference", json!(bad))),
             ["/reference invalid-reference"]

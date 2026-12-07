@@ -5,6 +5,11 @@ export const field: typeof source = {
     name: "Einsatz",
     back: "Back",
     invalid: "This link is no longer valid. Ask your office for a new one.",
+    invalidWaiting: {
+      one: "One visit is still waiting on this device. Open your new link and it will be sent.",
+      other: "{count} visits are still waiting on this device. Open your new link and they will be sent.",
+    },
+    stale: "No connection. You are seeing the state of {time}.",
     connection: {
       lost: "No connection. What you entered stays here.",
       retry: "Try again",
@@ -69,6 +74,32 @@ export const field: typeof source = {
       sent: "This was sent:",
       done: "This job is done.",
       over: "This job has failed and is back with the client.",
+      startOffline: "Starting a visit needs a connection: it checks whether you may do it. Everything after that works without one.",
+    },
+    waiting: {
+      stored: "Saved on this device",
+      sending: "Sending",
+      arrived: "Arrived",
+      needs: "Needs you",
+      text: "It will be sent as soon as the phone has a connection. Keep Einsatz open for that.",
+      finished: "Finished at {time}",
+      sendNow: "Send now",
+      discard: "Discard",
+      discardTitle: "Discard this visit?",
+      discardText: "“{job}” will be deleted from this device, with everything you recorded for it. Nothing of it reached the client; the job stays open.",
+      refused: "The service did not accept this:",
+      count: {
+        one: "1 visit is waiting on this device to be sent.",
+        other: "{count} visits are waiting on this device to be sent.",
+      },
+      needsCount: {
+        one: "1 visit needs you.",
+        other: "{count} visits need you.",
+      },
+      announced: {
+        one: "One visit has arrived.",
+        other: "{count} visits have arrived.",
+      },
     },
     abandon: {
       title: "Discard the visit?",
@@ -133,6 +164,8 @@ export const field: typeof source = {
         noCamera: "Without camera access it works like this:",
         fromApp: "Take the photo with the camera app",
         unreadable: "This picture cannot be read. Please take it again.",
+        noRoom: "There is no room on the phone for the photo. Free some storage and take it again.",
+        onPhone: "Saved on this device; it will be sent once there is a connection.",
         loadFailed: "The photo cannot be shown right now.",
         sample: "Use a sample photo",
         sampleTitle: "Sample photo",

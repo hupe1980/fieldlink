@@ -16,8 +16,12 @@ export function JobState({ job }: { job: FirmJob }) {
   }
   const state = job.state === "assigned" && job.assignment ? t("firm.street.assignedTo", { name: job.assignment.name, day: formatWeekday(job.assignment.day) }) : t(`firm.state.${job.state}`);
   // Until the visit, the agreed day is what the office plans around.
-  const agreed = job.agreed && (job.state === "open" || job.state === "assigned") ? t("firm.street.agreed", { when: formatAgreed(job.agreed) }) : null;
-  return <Status kind={JOB_SHAPE[job.state]}>{agreed ? `${state} · ${agreed}` : state}</Status>;
+  const planning = job.state === "open" || job.state === "assigned";
+  const agreed = job.agreed && planning ? t("firm.street.agreed", { when: formatAgreed(job.agreed) }) : null;
+  // The household asked for other days: the office calls before it plans.
+  const wish = job.day_request && planning ? t("firm.street.wish") : null;
+  const words = [state, agreed, wish].filter(Boolean).join(" · ");
+  return <Status kind={wish ? "mark" : JOB_SHAPE[job.state]}>{words}</Status>;
 }
 
 /** „38,50 € · Abnahme bis 03.12.2026" and so on: what the job earns and where that stands; nothing before submission. */

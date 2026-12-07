@@ -90,3 +90,15 @@ export async function fromFile(file: Blob, canvas: HTMLCanvasElement): Promise<B
     bitmap.close();
   }
 }
+
+/** The pixels of a JPEG, as the service decodes it before it measures. */
+export async function pixelsOf(picture: Blob, canvas: HTMLCanvasElement): Promise<ImageData> {
+  const bitmap = await createImageBitmap(picture);
+  try {
+    const context = draw(canvas, bitmap, bitmap.width, bitmap.height);
+    if (!context) throw new Error("no canvas");
+    return context.getImageData(0, 0, bitmap.width, bitmap.height);
+  } finally {
+    bitmap.close();
+  }
+}

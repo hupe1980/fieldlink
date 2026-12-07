@@ -11,6 +11,7 @@ import { Status } from "../../ui/Status";
 import { useDev } from "../development";
 import { setCapture } from "../draft";
 import { keptText } from "../evidence";
+import { isLocal } from "../kept";
 import { Frame } from "../Frame";
 import { useT } from "../i18n";
 import { Problem } from "../Problem";
@@ -48,7 +49,7 @@ export function PhotoCapture(props: CaptureProps) {
     },
     [visit, place.capture.id, checked, t],
   );
-  const shutter = useShutter(job.id, visit, place.capture.id, onDone);
+  const shutter = useShutter(job, home, visit, place.capture.id, onDone);
   const live = (!photo || retaking) && !shutter.pending;
   const stream = useStream(live);
   const measure = useLiveMeasure(stream, live && checked);
@@ -123,6 +124,11 @@ export function PhotoCapture(props: CaptureProps) {
           {t("field.capture.photo.unreadable")}
         </Band>
       ) : null}
+      {shutter.noRoom ? (
+        <Band kind="no" urgent>
+          {t("field.capture.photo.noRoom")}
+        </Band>
+      ) : null}
       {shutter.pending && shutter.shown ? (
         <>
           <img className="e-shot" src={shutter.shown} alt={t("field.capture.photo.taken")} />
@@ -161,6 +167,7 @@ export function PhotoCapture(props: CaptureProps) {
               <Status kind="mark">{t("field.capture.photo.isBlurred", { measure: photo.sharpness, threshold: photo.threshold })}</Status>
             )}
           </p>
+          {isLocal(photo.digest) ? <p className="soft">{t("field.capture.photo.onPhone")}</p> : null}
           {kept ? <p className="soft">{`${t("field.capture.photo.kept", { reason: keptText(home.keep_reasons, kept) })} ${t("field.capture.photo.keepSeen")}`}</p> : null}
         </>
       ) : null}

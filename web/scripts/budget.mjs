@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 /** Gzipped bytes of script an entry may load before its first screen. */
-export const BUDGETS = { "offer.html": 120_000, "einsatz.html": 150_000, "index.html": 250_000 };
+export const BUDGETS = { "offer.html": 120_000, "termin.html": 120_000, "einsatz.html": 150_000, "index.html": 250_000 };
 
 const DESK = "src/routes/desk.tsx";
 const FIRM = "src/routes/f.tsx";

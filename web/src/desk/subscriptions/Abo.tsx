@@ -13,7 +13,8 @@ import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, problemLine } from "../../ui/states";
 import { Status } from "../../ui/Status";
-import { patternLabel, SubscriptionState } from "./Abos";
+import { SubscriptionState } from "./Abos";
+import { areasOf, filtersLabel } from "./filters";
 import { Rows, type RowColumn } from "./Rows";
 import { SecretDialog } from "./SecretDialog";
 
@@ -228,8 +229,11 @@ export function Abo() {
               <dd className="font-mono break-all">{subscription.url}</dd>
             </div>
             <div>
-              <dt>{t("abos.patterns")}</dt>
-              <dd>{subscription.patterns.map((pattern) => patternLabel(t, pattern)).join(", ")}</dd>
+              <dt>{t("abos.filters")}</dt>
+              <dd>
+                {filtersLabel(t, subscription.filters)}
+                {areasOf(subscription.filters) ? null : <pre className="font-mono text-sm mt-2 mb-0 whitespace-pre-wrap break-all">{JSON.stringify(subscription.filters, null, 2)}</pre>}
+              </dd>
             </div>
             {subscription.previous_secret_until ? (
               <div>

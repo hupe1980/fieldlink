@@ -5,9 +5,10 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use crate::filters;
 use fieldlink_core::DeliveryError;
 use fieldlink_core::subscription::PauseReason;
-use fieldlink_service::events::{self, StoredEvent, catalog};
+use fieldlink_service::events::{self, StoredEvent};
 use fieldlink_service::{outbound, tx, webhooks};
 use sqlx::{PgConnection, Row as _};
 use time::format_description::well_known::Rfc2822;
@@ -82,14 +83,18 @@ async fn enqueue(state: &AppState) -> ApiResult<()> {
         return Ok(());
     }
     let subscriptions = sqlx::query(
-        "SELECT id, patterns, cursor FROM subscription WHERE state = 'active' ORDER BY id FOR UPDATE",
+        "SELECT id, filters, cursor FROM subscription WHERE state = 'active' ORDER BY id FOR UPDATE",
     )
     .fetch_all(&mut *tx)
     .await?;
     let now = state.clock.now();
     for subscription in &subscriptions {
         let id: Uuid = subscription.try_get("id")?;
-        let patterns: Vec<String> = subscription.try_get("patterns")?;
+        let wanted = filters::stored(&subscription.try_get("filters")?);
+        if wanted.is_none() {
+            // Fail closed: a filter the kit no longer reads matches nothing.
+            tracing::error!(subscription_id = %id, "the subscription's filters do not parse");
+        }
         let mut cursor: i64 = subscription.try_get("cursor")?;
         loop {
             let page = events::page(&state.pool, cursor, PAGE).await?;
@@ -97,7 +102,7 @@ async fn enqueue(state: &AppState) -> ApiResult<()> {
             cursor = last.seq;
             let matching: Vec<&StoredEvent> = page
                 .iter()
-                .filter(|event| patterns.iter().any(|p| catalog::matches(p, &event.kind)))
+                .filter(|event| filters::matches(wanted.as_ref(), event))
                 .collect();
             insert(&mut tx, id, "event", &matching, now).await?;
             if i64::try_from(page.len()).unwrap_or(0) < PAGE {

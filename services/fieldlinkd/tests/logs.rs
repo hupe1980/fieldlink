@@ -11,9 +11,9 @@ mod common;
 
 use axum::http::StatusCode;
 use common::{
-    COORDINATOR, Options, Receiver, SYSTEM, bearer, capture_logs, ctx_with, document, sample,
+    COORDINATOR, Options, Receiver, SYSTEM, bearer, capture_logs, ctx_with, document, filter,
+    sample,
 };
-use fieldlink_service::events::catalog;
 use serde_json::json;
 use sqlx::Executor;
 
@@ -171,8 +171,7 @@ async fn logs_and_error_bodies_carry_no_name_address_serial_key_or_token() {
 
     // A delivery that fails, to an address with a token in its query.
     let url = receiver.url("/hook?token=GEHEIM-ZQ-4711&kunde=Quittenbaum");
-    let (subscription, secret) =
-        common::subscribe(&ctx, "Abrechnung", &url, &[catalog::ALL_PATTERN]).await;
+    let (subscription, secret) = common::subscribe(&ctx, "Abrechnung", &url, &[filter::ALL]).await;
     let path = format!("/api/v1/subscriptions/{subscription}");
     let test_event = ctx.post(&format!("{path}/ping"), json!({})).await;
     assert_eq!(test_event["delivered"], false);

@@ -8,7 +8,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use fieldlink_core::package::DeclineReason;
 use fieldlink_core::{HistoryCause, JobState, explain};
 use fieldlink_service::auth::{Actor, digest, hex};
-use fieldlink_service::events::{self, Command, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent};
 use fieldlink_service::tx;
 use fieldlink_service::{Problem, ProblemCode};
 use serde_json::json;
@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::api::{self, ApiJson};
 use crate::jobs::{Change, Moving, decline_label, lock_jobs, move_jobs};
+use crate::kinds;
 use crate::packages;
 use crate::state::{ApiResult, AppState, rfc3339, sql_date};
 
@@ -275,7 +276,7 @@ pub async fn take(
     let firm_name = state.firm_name(&firm);
     let event = |job: &Moving| NewEvent {
         job_id: Some(job.id),
-        kind: catalog::JOB_PLACED,
+        kind: kinds::JOB_PLACED,
         subject: job.reference.clone(),
         data: json!({ "job_id": job.id, "firm": firm, "firm_name": firm_name, "package_id": id }),
     };
@@ -296,7 +297,7 @@ pub async fn take(
     .await?;
     let taken = NewEvent {
         job_id: None,
-        kind: catalog::PACKAGE_TAKEN,
+        kind: kinds::PACKAGE_TAKEN,
         subject: id.to_string(),
         data: json!({ "package_id": id, "firm": firm, "count": count }),
     };

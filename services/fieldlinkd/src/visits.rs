@@ -17,7 +17,7 @@ use fieldlink_core::{
     eligible, explain, photo, scan,
 };
 use fieldlink_service::auth::FieldApp;
-use fieldlink_service::events::{self, Command, NewEvent, catalog};
+use fieldlink_service::events::{self, Command, NewEvent};
 use fieldlink_service::{Fault, Problem, ProblemCode, blobs, tx};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::api::{self, ApiId, ApiJson};
 use crate::appointment::{Appointment, Status};
 use crate::jobs::{Change, Moving, move_jobs};
+use crate::kinds;
 use crate::results::{self, keep_reason};
 use crate::state::{ApiResult, AppState, berlin_day, day_bounds, rfc3339, sql_date};
 
@@ -621,6 +622,36 @@ pub async fn abandon_for_firm(
     Ok(ended)
 }
 
+/// How far a phone's clock may run ahead of the service's.
+const CLOCK_TOLERANCE: time::Duration = time::Duration::minutes(5);
+
+/// The phone's finish time, if it sent one: not before the start, not ahead of the
+/// service's clock. The receipt time stays the service's own.
+fn finished_at(
+    claim: Option<&str>,
+    started: OffsetDateTime,
+    now: OffsetDateTime,
+) -> ApiResult<Option<OffsetDateTime>> {
+    let Some(claim) = claim else { return Ok(None) };
+    let refuse = |code: &str, sentence: &str| {
+        Problem::invalid(sentence).faults(vec![Fault {
+            field: "/finished_at".to_owned(),
+            code: code.to_owned(),
+            sentence: sentence.to_owned(),
+        }])
+    };
+    let at = OffsetDateTime::parse(claim, &time::format_description::well_known::Rfc3339)
+        .map_err(|_| refuse("not-a-time", explain::finished_not_a_time()))?;
+    // The start is published in whole seconds; a phone that knows only that may claim it.
+    if at < started.replace_nanosecond(0).unwrap_or(started) {
+        return Err(refuse("before-start", explain::finished_before_start()));
+    }
+    if at > now + CLOCK_TOLERANCE {
+        return Err(refuse("in-future", explain::finished_in_future()));
+    }
+    Ok(Some(at.max(started)))
+}
+
 // ── The start ────────────────────────────────────────────────────────────────
 
 /// Begins a visit of one of his jobs.
@@ -1059,10 +1090,11 @@ pub async fn field_submit(
     }
     let (catalog, job_type) =
         job_type_at(&state, &locked.job.catalog_version, &locked.job_type_id).await?;
-    let today = state.today();
-    let answer = decide(&catalog, &locked.job_type_id, firm, Some(person), today)?;
+    // The work was allowed or not on the day it began, whenever the phone sends it.
+    let day = berlin_day(locked.started_at);
+    let answer = decide(&catalog, &locked.job_type_id, firm, Some(person), day)?;
     if !answer.eligible {
-        let detail = explain::person_not_eligible(&person.holder.name, &job_type.name, today);
+        let detail = explain::person_not_eligible(&person.holder.name, &job_type.name, day);
         return Err(not_eligible(detail, &answer));
     }
     let (evidence, mut stored) = match held(&mut tx, id, &request).await? {
@@ -1096,7 +1128,8 @@ pub async fn field_submit(
     }
 
     let now = state.clock.now();
-    let decision = decision_record(&state, &catalog, &job_type, firm, person, today)?;
+    let finished = finished_at(request.finished_at.as_deref(), locked.started_at, now)?;
+    let decision = decision_record(&state, &catalog, &job_type, firm, person, day)?;
     let terms = crate::acceptance::job_terms(&state, &mut tx, locked.job.id).await?;
     // A validation-only capture has served its purpose when completeness passes.
     for (_, capture) in job_type.captures() {
@@ -1107,7 +1140,7 @@ pub async fn field_submit(
     let captures = serde_json::to_value(&stored).map_err(|_| Problem::internal())?;
     sqlx::query(
         "UPDATE visit SET state = 'submitted', ended_at = $2, ended_link = $3, captures = $4,
-                          completeness = $5, end_digest = $6, eligibility = $7
+                          completeness = $5, end_digest = $6, eligibility = $7, finished_at = $8
          WHERE id = $1",
     )
     .bind(id)
@@ -1117,6 +1150,7 @@ pub async fn field_submit(
     .bind(serde_json::to_value(&completeness).map_err(|_| Problem::internal())?)
     .bind(&digest)
     .bind(&decision)
+    .bind(finished)
     .execute(&mut *tx)
     .await?;
     let firm_name = firm.name.clone();
@@ -1139,6 +1173,7 @@ pub async fn field_submit(
         visit: id,
         attempt: locked.attempt,
         started_at: locked.started_at,
+        finished_at: finished,
         firm: &who.firm,
         firm_name: &firm_name,
         person: &who.person,
@@ -1163,7 +1198,8 @@ pub async fn field_submit(
         reference: &locked.job.reference,
         id: id.to_string(),
         status: Status::Completed,
-        on: berlin_day(now),
+        // The day of the work: a visit finished in a cellar and sent after midnight keeps its day.
+        on: berlin_day(finished.unwrap_or(now)),
         slot: None,
         performer: Some(&firm_name),
         reason: None,
@@ -1185,7 +1221,7 @@ pub async fn field_submit(
     .document();
     let event = |job: &Moving| NewEvent {
         job_id: Some(job.id),
-        kind: catalog::JOB_SUBMITTED,
+        kind: kinds::JOB_SUBMITTED,
         subject: job.reference.clone(),
         data: data.clone(),
     };
@@ -1398,17 +1434,23 @@ pub async fn field_outcome(
     let before = u8::try_from(locked.round_failed_visits).unwrap_or(u8::MAX);
     let after = visit::after_failure(before, job_type.attempts, end.outcome);
     let decision = match firm_and_person(&state, &who.firm, &who.person) {
-        Ok((firm, person)) => {
-            decision_record(&state, &catalog, &job_type, firm, person, state.today())?
-        }
+        Ok((firm, person)) => decision_record(
+            &state,
+            &catalog,
+            &job_type,
+            firm,
+            person,
+            berlin_day(locked.started_at),
+        )?,
         Err(_) => json!({ "firm": null, "person": null, "nachweise": [] }),
     };
     let last = after == JobState::Failed;
     let now = state.clock.now();
+    let finished = finished_at(request.finished_at.as_deref(), locked.started_at, now)?;
     sqlx::query(
         "UPDATE visit SET state = 'failed', ended_at = $2, ended_link = $3, outcome = $4,
                           reason = $5, party = $6, note = $7, outcome_photo = $8, end_digest = $9,
-                          eligibility = $10
+                          eligibility = $10, finished_at = $11
          WHERE id = $1",
     )
     .bind(id)
@@ -1421,6 +1463,7 @@ pub async fn field_outcome(
     .bind(end.photo.as_deref())
     .bind(&digest)
     .bind(&decision)
+    .bind(finished)
     .execute(&mut *tx)
     .await?;
     let failed_visits = locked.failed_visits.saturating_add(1);
@@ -1459,13 +1502,14 @@ pub async fn field_outcome(
     );
     let visit_failed = NewEvent {
         job_id: Some(locked.job.id),
-        kind: catalog::VISIT_FAILED,
+        kind: kinds::VISIT_FAILED,
         subject: locked.job.reference.clone(),
         data: Appointment {
             reference: &locked.job.reference,
             id: id.to_string(),
             status: Status::Failed,
-            on: berlin_day(now),
+            // The day of the work, as for a submission.
+            on: berlin_day(finished.unwrap_or(now)),
             slot: None,
             performer: Some(&firm.name),
             reason: Some(sentence),
@@ -1497,7 +1541,7 @@ pub async fn field_outcome(
         });
         let event = |job: &Moving| NewEvent {
             job_id: Some(job.id),
-            kind: catalog::JOB_FAILED,
+            kind: kinds::JOB_FAILED,
             subject: job.reference.clone(),
             data: data.clone(),
         };
@@ -1810,7 +1854,7 @@ pub async fn views(
     job: Uuid,
 ) -> ApiResult<Vec<api::VisitView>> {
     let visits = sqlx::query(
-        "SELECT v.id, v.attempt, v.state, v.started_at, v.ended_at, v.firm, v.person,
+        "SELECT v.id, v.attempt, v.state, v.started_at, v.ended_at, v.finished_at, v.firm, v.person,
                 v.catalog_version, v.captures, v.outcome, v.reason, v.note,
                 COALESCE(settled_party(v.id, v.party), v.party) AS party,
                 EXISTS (SELECT 1 FROM statement_line l WHERE l.visit_id = v.id) AS on_statement,
@@ -1896,6 +1940,9 @@ pub async fn views(
             ended_at: visit
                 .try_get::<Option<OffsetDateTime>, _>("ended_at")?
                 .map(rfc3339),
+            finished_at: visit
+                .try_get::<Option<OffsetDateTime>, _>("finished_at")?
+                .map(rfc3339),
             firm_name: state.firm_name(&firm),
             person: closed.then(|| api::VisitPerson {
                 id: person.clone(),
@@ -1918,4 +1965,21 @@ pub async fn views(
         });
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use time::macros::datetime;
+
+    #[test]
+    fn a_finish_at_the_published_start_second_is_the_start() {
+        let started = datetime!(2026-11-19 07:00:00.654321 UTC);
+        let now = datetime!(2026-11-19 07:10:00 UTC);
+        let taken = finished_at(Some("2026-11-19T07:00:00Z"), started, now).unwrap();
+        assert_eq!(taken, Some(started));
+        assert!(finished_at(Some("2026-11-19T06:59:59Z"), started, now).is_err());
+        let later = finished_at(Some("2026-11-19T07:05:00Z"), started, now).unwrap();
+        assert_eq!(later, Some(datetime!(2026-11-19 07:05:00 UTC)));
+    }
 }

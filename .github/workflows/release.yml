@@ -1,6 +1,7 @@
 name: Release
 
-# A pushed tag `v<version>` publishes `fieldlink-core` and `fieldlink` to crates.io by
+# A pushed tag `v<version>` publishes `fieldlink-core`, `fieldlink-events`,
+# `fieldlink-service` and `fieldlink` to crates.io by
 # trusted publishing (no stored token), pushes the image
 # `ghcr.io/hupe1980/fieldlink-fieldlinkd` with an SBOM and a signed build provenance,
 # and creates the GitHub release from the CHANGELOG. A version already on crates.io is
@@ -32,12 +33,12 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
-      # The library first: the command depends on it.
+      # Each before the crate that depends on it.
       - name: Publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
-          for crate in fieldlink-core fieldlink; do
+          for crate in fieldlink-core fieldlink-events fieldlink-service fieldlink; do
             if curl -fsS -o /dev/null -A "fieldlink-release" "https://crates.io/api/v1/crates/$crate/$VERSION"; then
               echo "$crate $VERSION is on crates.io already"
             else

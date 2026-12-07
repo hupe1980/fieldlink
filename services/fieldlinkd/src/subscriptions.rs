@@ -6,12 +6,12 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use fieldlink_core::limits::{
-    Limit, MAX_NAME_CHARS, MAX_PATTERNS, MAX_REPLAY_EVENTS, MAX_SUBSCRIPTIONS,
+    Limit, MAX_FILTER_BYTES, MAX_FILTERS, MAX_NAME_CHARS, MAX_REPLAY_EVENTS, MAX_SUBSCRIPTIONS,
 };
 use fieldlink_core::subscription::PauseReason;
 use fieldlink_core::{AddressFault, DeliveryError, explain};
 use fieldlink_service::auth::Coordinator;
-use fieldlink_service::events::{self, Command, StoredEvent, catalog};
+use fieldlink_service::events::{self, Command, StoredEvent};
 use fieldlink_service::{Fault, Problem, ProblemCode, outbound, tx, webhooks};
 use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row as _};
@@ -20,7 +20,9 @@ use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson, ApiQuery};
 use crate::delivery;
+use crate::filters;
 use crate::jobs::page_size;
+use crate::kinds;
 use crate::state::{ApiResult, AppState, rfc3339};
 
 /// How long the secret before a renewal still signs.
@@ -33,7 +35,7 @@ pub const SECRET_ROUTES: [&str; 2] = ["/api/v1/subscriptions", "/api/v1/subscrip
 /// A subscription as it is read. No query of this module but the renewal's names a
 /// secret column.
 const SUBSCRIPTIONS: &str = "
-    SELECT s.id, s.name, s.url, s.patterns, s.state, s.paused_reason, s.paused_at, s.created_at,
+    SELECT s.id, s.name, s.url, s.filters, s.state, s.paused_reason, s.paused_at, s.created_at,
            s.secret_renewed_at, s.previous_secret_until,
            (SELECT COUNT(*) FROM delivery d
             WHERE d.subscription_id = s.id AND d.state = 'pending') AS pending,
@@ -76,7 +78,7 @@ fn view(row: &PgRow, now: OffsetDateTime) -> ApiResult<api::Subscription> {
         id: row.try_get("id")?,
         name: row.try_get("name")?,
         url: row.try_get("url")?,
-        patterns: row.try_get("patterns")?,
+        filters: row.try_get("filters")?,
         state: if paused.is_some() {
             api::SubscriptionState::Paused
         } else {
@@ -161,11 +163,11 @@ fn domain_fault(fault: outbound::AddressFault) -> AddressFault {
 }
 
 /// What a subscription may be: a name, an address that passes the guard now, and
-/// patterns of the catalogue.
+/// filters the service can evaluate, in the form they are stored.
 async fn checked(
     state: &AppState,
     input: &api::SubscriptionInput,
-) -> ApiResult<(String, Vec<String>)> {
+) -> ApiResult<(String, serde_json::Value)> {
     let mut faults = Vec::new();
     let mut fault = |field: &str, code: &str, sentence: String| {
         faults.push(Fault {
@@ -182,21 +184,29 @@ async fn checked(
     } else if name.chars().any(char::is_control) {
         fault("/name", "invalid-text", explain::invalid_text("name"));
     }
-    let mut patterns: Vec<String> = Vec::new();
-    for pattern in &input.patterns {
-        if !patterns.contains(pattern) {
-            patterns.push(pattern.clone());
-        }
-    }
-    if patterns.is_empty() {
-        fault("/patterns", "missing", explain::patterns_needed());
-    } else if patterns.len() > MAX_PATTERNS {
-        fault("/patterns", "too-many", explain::limit(Limit::Patterns));
-    }
-    for (index, pattern) in input.patterns.iter().enumerate().take(MAX_PATTERNS) {
-        if !catalog::is_subscribable(pattern) {
-            let field = format!("/patterns/{index}");
-            fault(&field, "unknown-pattern", explain::pattern_unknown());
+    let mut parsed = Vec::new();
+    if input.filters.is_empty() {
+        fault(
+            "/filters",
+            "missing",
+            explain::filters_needed(fieldlink_events::PREFIX),
+        );
+    } else if input.filters.len() > MAX_FILTERS {
+        fault("/filters", "too-many", explain::limit(Limit::Filters));
+    } else if serde_json::to_string(&input.filters).map_or(usize::MAX, |text| text.len())
+        > MAX_FILTER_BYTES
+    {
+        fault("/filters", "too-large", explain::limit(Limit::FilterBytes));
+    } else {
+        for (index, filter) in input.filters.iter().enumerate() {
+            match filters::parse(filter) {
+                Ok(filter) => parsed.extend(filter),
+                Err(refused) => fault(
+                    &format!("/filters/{index}"),
+                    "invalid-filter",
+                    explain::filter_refused(refused),
+                ),
+            }
         }
     }
     if !faults.is_empty() {
@@ -213,7 +223,7 @@ async fn checked(
             }]),
         );
     }
-    Ok((name, patterns))
+    Ok((name, filters::normalised(parsed)))
 }
 
 /// The position of the newest event: where a subscription begins, and begins again.
@@ -270,7 +280,7 @@ pub async fn subscription_create(
     _: Coordinator,
     ApiJson(request): ApiJson<api::SubscriptionInput>,
 ) -> ApiResult<(StatusCode, Json<api::SubscriptionSecret>)> {
-    let (name, patterns) = checked(&state, &request).await?;
+    let (name, filters) = checked(&state, &request).await?;
     let secret = webhooks::new_secret().map_err(|_| Problem::internal())?;
     let mut tx = tx::begin(&state.pool).await?;
     // The table is held: two requests at once do not both find room.
@@ -289,13 +299,13 @@ pub async fn subscription_create(
     let id = Uuid::now_v7();
     let cursor = newest(&mut tx).await?;
     sqlx::query(
-        "INSERT INTO subscription (id, name, url, patterns, secret, state, cursor, created_at)
+        "INSERT INTO subscription (id, name, url, filters, secret, state, cursor, created_at)
          VALUES ($1, $2, $3, $4, $5, 'active', $6, $7)",
     )
     .bind(id)
     .bind(&name)
     .bind(&request.url)
-    .bind(&patterns)
+    .bind(&filters)
     .bind(&secret)
     .bind(cursor)
     .bind(state.clock.now())
@@ -330,7 +340,7 @@ pub async fn subscription_read(
     Ok(Json(read(&state, &mut conn, id).await?))
 }
 
-/// Changes a subscription's name, address and patterns; its secret stays.
+/// Changes a subscription's name, address and filters; its secret stays.
 #[utoipa::path(
     put, path = "/api/v1/subscriptions/{id}", operation_id = "subscription_update", tag = "subscriptions",
     params(("id" = Uuid, Path, description = "The subscription.")),
@@ -351,13 +361,13 @@ pub async fn subscription_update(
     read(&state, &mut conn, id).await?;
     // No connection is held while a name is looked up.
     drop(conn);
-    let (name, patterns) = checked(&state, &request).await?;
+    let (name, filters) = checked(&state, &request).await?;
     let mut conn = state.pool.acquire().await?;
-    sqlx::query("UPDATE subscription SET name = $2, url = $3, patterns = $4 WHERE id = $1")
+    sqlx::query("UPDATE subscription SET name = $2, url = $3, filters = $4 WHERE id = $1")
         .bind(id)
         .bind(&name)
         .bind(&request.url)
-        .bind(&patterns)
+        .bind(&filters)
         .execute(&mut *conn)
         .await?;
     Ok(Json(read(&state, &mut conn, id).await?))
@@ -526,7 +536,10 @@ pub async fn subscription_ping(
         id: Uuid::now_v7(),
         seq: 0,
         source: state.source(),
-        kind: catalog::TEST_PING.to_owned(),
+        kind: kinds::TEST_PING.as_str().to_owned(),
+        dataschema: kinds::TEST_PING.dataschema().to_owned(),
+        classification: kinds::TEST_PING.classification(),
+        personal: kinds::TEST_PING.personal_data(),
         // The subscription is the aggregate a ping is about.
         subject: id.to_string(),
         time: now,
@@ -724,16 +737,17 @@ pub async fn subscription_replay(
     }
     let mut tx = tx::begin(&state.pool).await?;
     let subscription = read(&state, &mut tx, id).await?;
+    let wanted = filters::stored(&subscription.filters);
     let mut matching: Vec<StoredEvent> = Vec::new();
     let mut after = request.after;
     loop {
         let page = events::page(&state.pool, after, 1000).await?;
         let Some(last) = page.last() else { break };
         after = last.seq;
-        let patterns = &subscription.patterns;
-        let wanted =
-            |event: &StoredEvent| patterns.iter().any(|p| catalog::matches(p, &event.kind));
-        matching.extend(page.into_iter().filter(wanted));
+        matching.extend(
+            page.into_iter()
+                .filter(|event| filters::matches(wanted.as_ref(), event)),
+        );
         if matching.len() > MAX_REPLAY_EVENTS {
             return Err(Problem::new(
                 ProblemCode::Limit,

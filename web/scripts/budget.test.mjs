@@ -24,8 +24,8 @@ function build(sizes, manifest = MANIFEST) {
   for (const [file, bytes] of Object.entries(sizes)) writeFileSync(join(dist, "assets", file), `export default "${randomBytes(bytes).toString("base64")}";\n`);
   return dist;
 }
-const within = build({ "index.js": 8000, "offer.js": 2000, "einsatz.js": 4000, "shared.js": 3000, "camera.js": 1000, "en.js": 300_000 });
-const over = build({ "index.js": 8000, "offer.js": 2000, "einsatz.js": 170_000, "shared.js": 3000, "camera.js": 1000, "en.js": 1000 });
+const within = build({ "index.js": 8000, "offer.js": 2000, "termin.js": 2000, "einsatz.js": 4000, "shared.js": 3000, "camera.js": 1000, "en.js": 300_000 });
+const over = build({ "index.js": 8000, "offer.js": 2000, "termin.js": 2000, "einsatz.js": 170_000, "shared.js": 3000, "camera.js": 1000, "en.js": 1000 });
 const fixture = (name) => (name === "within" ? within : over);
 
 test("an entry's script is itself and its static imports, each once, and nothing loaded on demand", () => {
@@ -40,6 +40,7 @@ test("a build within its budgets passes, although what it loads on demand is far
   const { ok, lines } = report(fixture("within"), undefined, null);
   assert.equal(ok, true);
   assert.match(lines.join("\n"), /✓ offer\.html: .* budget 120\.0 kB/);
+  assert.match(lines.join("\n"), /✓ termin\.html: .* budget 120\.0 kB/);
   assert.match(lines.join("\n"), /✓ einsatz\.html: .* budget 150\.0 kB/);
   assert.match(lines.join("\n"), /✓ index\.html: .* budget 250\.0 kB/);
 });
