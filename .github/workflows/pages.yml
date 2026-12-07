@@ -1,7 +1,19 @@
 name: Pages
 
-# Started by hand only (Actions → Run workflow), so pushes spend no runner minutes.
+# Deploys on a push to main that changes what the site is built from, and by hand.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "schemas/**"
+      - "catalog/**"
+      - "crates/fieldlink-core/**"
+      - "tools/**"
+      - "xtask/**"
+      - "justfile"
+      - "Cargo.lock"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 # Read-only by default; the deploy job asks for exactly what Pages needs.
