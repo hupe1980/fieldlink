@@ -282,6 +282,17 @@ packages of `just web-install`, and `cargo-deny`.
 | `just first-job` | The road from the sample list to a verified bundle, timed, against a fresh service. |
 | `just playground-e2e` | Drives the playground in a headless browser. |
 
+## Part of the Open Utility Stack
+
+fieldlink is the platform for contracted field work in the [Open Utility
+Stack](https://hupe1980.github.io/open-utility-stack/), open source for energy, e-mobility
+and telco. Its services are a reference implementation: run them as they are, or build
+your own on `fieldlink-events`, `fieldlink-service` and `fieldlink-core`. It speaks the
+stack's role contracts (`appointment@1`, `work-request@1`, `erasure@1`), so any system
+that speaks them can work beside it or take its place. See the
+[platforms](https://hupe1980.github.io/open-utility-stack/docs/platforms/) and the
+[contracts](https://hupe1980.github.io/open-utility-stack/docs/contracts/).
+
 ## Licence
 
 Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the
