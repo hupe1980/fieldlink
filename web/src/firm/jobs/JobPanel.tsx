@@ -55,6 +55,12 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
                 <dd className="font-mono">{job.serial}</dd>
               </div>
             ) : null}
+            {job.install ? (
+              <div>
+                <dt>{t("firm.job.install")}</dt>
+                <dd>{job.install}</dd>
+              </div>
+            ) : null}
             <div>
               <dt>{t("firm.job.due")}</dt>
               <dd>{formatDate(job.due)}</dd>

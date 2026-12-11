@@ -29,7 +29,7 @@ to the [CLI](@/docs/cli.md#job-result).
 | [work-report.v1](../../schemas/results/work-report.v1.json) | Catalogue-selected text and choices in capture order. Each observation names the capture, kind and value. | The closing visit, recorded outcome, reason and responsible party. |
 | [repair.v1](../../schemas/results/repair.v1.json) | A repair outcome and the technician's test reference. The receiver can distinguish restored service from a required follow-up. | The closing visit, recorded outcome, reason and responsible party. |
 | [commissioning.v1](../../schemas/results/commissioning.v1.json) | The original device record as base64 and the SHA-256 digest of its decoded bytes. | The closing visit, recorded outcome, reason and responsible party. |
-| [device-change.v1](../../schemas/results/device-change.v1.json) | The removed and installed devices, readings and evidence. | The history of failed visits through the final attempt. |
+| [device-change.v1](../../schemas/results/device-change.v1.json) | The removed and installed devices, readings and evidence, and the new device's `plate` where the job type records it. | The history of failed visits through the final attempt. |
 
 For commissioning, the service checks the closed record format and limits the decoded
 file to 4,096 bytes. The receiver verifies the signature over the original payload

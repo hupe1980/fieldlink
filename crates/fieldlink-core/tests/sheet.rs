@@ -254,12 +254,13 @@ fn separate_columns_a_type_column_and_an_asset_are_read() {
         "Nicht vor",
         "Termin",
         "MeLo",
+        "Neuer Zähler",
     ]
     .iter()
     .map(|header| (*header).to_owned())
     .collect();
     let mapping = propose_mapping(&headers);
-    assert_eq!(mapping.columns().len(), 13);
+    assert_eq!(mapping.columns().len(), 14);
     assert_eq!(
         mapping.missing_required(&sample(), &Defaults::default()),
         []
@@ -280,6 +281,7 @@ fn separate_columns_a_type_column_and_an_asset_are_read() {
             "1.12.26",
             "2027-01-31",
             "DE00056200000000000000000000123",
+            "mME, Dreipunkt",
         ]
         .iter()
         .map(|cell| (*cell).to_owned())
@@ -303,6 +305,7 @@ fn separate_columns_a_type_column_and_an_asset_are_read() {
     );
     assert_eq!(job.not_before_day(), Some(day("2026-12-01")));
     assert_eq!(job.assets, ["DE00056200000000000000000000123"]);
+    assert_eq!(job.install.as_deref(), Some("mME, Dreipunkt"));
 }
 
 #[test]

@@ -1542,6 +1542,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workOrder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receives a visit's work from an asset register and makes a job of every line. */
+        post: operations["work_order_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workOrder/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reads a work order. */
+        get: operations["work_order_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/openapi.json": {
         parameters: {
             query?: never;
@@ -1936,7 +1970,7 @@ export interface components {
          * @description A field of the result that a capture fills.
          * @enum {string}
          */
-        CaptureFills: "old.serial" | "old.readings" | "old.photo" | "new.serial" | "new.readings" | "new.photo" | "seals" | "data.outcome_code" | "data.test_reference" | "data.record_b64" | "data.observations";
+        CaptureFills: "old.serial" | "old.readings" | "old.photo" | "new.serial" | "new.readings" | "new.photo" | "new.number" | "new.approval" | "new.marking_year" | "seals" | "data.outcome_code" | "data.test_reference" | "data.record_b64" | "data.observations";
         /**
          * @description What was recorded for one capture. A photo is named by the digest of an upload of
          *     this visit and that capture; what the photo measures is the service's knowledge
@@ -2259,7 +2293,7 @@ export interface components {
          * @enum {string}
          */
         Entered: "scanned" | "typed";
-        /** @description `erasure@1#/$defs/Confirmation`: what fieldlink did with the household's data. */
+        /** @description The `erasure@1` Confirmation: what fieldlink did with the household's data. */
         ErasureConfirmation: {
             /** @description `fieldlink`. */
             consumer: string;
@@ -2409,7 +2443,7 @@ export interface components {
          * @description What a column of a spreadsheet can hold.
          * @enum {string}
          */
-        Field: "reference" | "type" | "street" | "house_number" | "street_and_number" | "addition" | "postcode" | "town" | "customer" | "serial" | "registers" | "not_before" | "due" | "asset" | "site_ref";
+        Field: "reference" | "type" | "street" | "house_number" | "street_and_number" | "addition" | "postcode" | "town" | "customer" | "serial" | "registers" | "not_before" | "due" | "asset" | "site_ref" | "install";
         /** @description A building with its jobs. */
         FieldBuilding: {
             /** @description What follows the house number. */
@@ -2506,6 +2540,8 @@ export interface components {
              * @description The job.
              */
             id: string;
+            /** @description What to install, as the client wrote it. */
+            install: string | null;
             /** @description The job type. */
             job_type: string;
             /** @description The job type's German name. */
@@ -2678,6 +2714,8 @@ export interface components {
              * @description The job.
              */
             id: string;
+            /** @description What to install, as the client wrote it. */
+            install: string | null;
             /** @description The job type. */
             job_type: string;
             /** @description The job type's German name. */
@@ -3022,6 +3060,7 @@ export interface components {
             returns: number;
             /** @description The visits, oldest first. */
             visits: components["schemas"]["VisitView"][];
+            work_order: components["schemas"]["JobWorkOrder"] | null;
             /**
              * Format: int32
              * @description Working days left until the acceptance date ends, today included, while the
@@ -3076,6 +3115,11 @@ export interface components {
             due: string;
             /** @description Facts of the visit the job type names. */
             facts?: string[] | null;
+            /**
+             * @description What to install, such as a class or a model: shown to the firm and the Monteur
+             *     as written; at most 200 characters.
+             */
+            install?: string | null;
             /** @description The earliest moment: `YYYY-MM-DD` or an RFC 3339 instant. */
             not_before?: string | null;
             /**
@@ -3195,6 +3239,46 @@ export interface components {
             id: string;
             /** @description The German name. */
             name: string;
+        };
+        /** @description A line of a work order. */
+        JobWorkLine: {
+            /** @description The register's id of the line. */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The job that does it.
+             */
+            job_id: string;
+            /** @description The German label of the kind of work. */
+            kind_label: string;
+            /** @description The requested device's serial. */
+            serial: string | null;
+            /** @description The German label of the line's state. */
+            state_label: string;
+        };
+        /** @description The work order a job is a line of, as the job's page shows it. */
+        JobWorkOrder: {
+            /** @description Why the work is due, in German. */
+            cause_label: string | null;
+            /**
+             * Format: uuid
+             * @description The work order.
+             */
+            id: string;
+            /** @description The job's line. */
+            line: string;
+            /** @description Every line of the visit, in the order of the request. */
+            lines: components["schemas"]["JobWorkLine"][];
+            /** @description The register's lot. */
+            lot: string | null;
+            /** @description The register's plan. */
+            plan: string | null;
+            /** @description The register's reference of the request. */
+            reference: string;
+            /** @description The register's id of the site. */
+            site: string;
+            /** @description The German label of the work order's state. */
+            state_label: string;
         };
         /** @description Job documents, at most 1,000 and 5 MB. */
         JobsRequest: {
@@ -3338,7 +3422,7 @@ export interface components {
          * @description What a column is mapped to: a field, or `ignore`.
          * @enum {string}
          */
-        MappingChoice: "reference" | "type" | "street" | "house_number" | "street_and_number" | "addition" | "postcode" | "town" | "customer" | "serial" | "registers" | "not_before" | "due" | "asset" | "site_ref" | "ignore";
+        MappingChoice: "reference" | "type" | "street" | "house_number" | "street_and_number" | "addition" | "postcode" | "town" | "customer" | "serial" | "registers" | "not_before" | "due" | "asset" | "site_ref" | "install" | "ignore";
         /** @description By column index: a field, `ignore` for a column the user chose not to use, `null` for a column without a choice. */
         MappingChoices: {
             [key: string]: components["schemas"]["MappingChoice"] | null;
@@ -3678,6 +3762,8 @@ export interface components {
             offered_at?: string;
             /** @description When the firm is paid, in the framework's words. */
             payment_term: string;
+            /** @description The asset register's plan, for a package of requested work. */
+            plan?: string;
             /** @description The postcodes, each once, in order. */
             postcodes: string[];
             /** @description The unit prices. */
@@ -4772,6 +4858,56 @@ export interface components {
             /** @description The firm and the lot. */
             assignment: components["schemas"]["Assignment"];
             eligibility: components["schemas"]["Eligibility"] | null;
+        };
+        /**
+         * @description `work-request@1`: the state of a work order, the same in the answer, the event and
+         *     the read.
+         */
+        WorkOrder: {
+            /** @description When the state was reached, RFC 3339 in UTC. */
+            at: string;
+            /** @description The register's reference. */
+            client_reference: string;
+            /** @description `de.fieldlink`: the job and the result document of each line. */
+            extensions: Record<string, never>;
+            /** @description The id of the firm at work, if it is one. */
+            firm?: string;
+            /** @description One outcome per requested line, in its order. */
+            lines: Record<string, never>[];
+            /** @description `work-request@1`. */
+            profile: string;
+            /** @description `code` and `text`, when a line was not done. */
+            reason?: Record<string, never>;
+            /** @description `acknowledged`, `inProgress`, `completed`, `partial`, `failed` or `cancelled`. */
+            state: string;
+            /** @description `id`: the work order, for `GET /api/v1/workOrder/{id}`. */
+            work_order: Record<string, never>;
+        };
+        /** @description A `work-request@1` Request: one visit, a line per device. */
+        WorkRequest: {
+            /** @description `code`, and the register's `plan` and `lot`. */
+            cause?: Record<string, never>;
+            /** @description The register's reference, 1 to 128 characters; the subject of every event. */
+            client_reference: string;
+            /** @description The last day, `YYYY-MM-DD`. */
+            due_date: string;
+            /** @description The first day the work may be done, `YYYY-MM-DD`. */
+            earliest_date?: string;
+            /** @description The sender's own members; not read. */
+            extensions?: Record<string, never>;
+            /** @description 1 to 20 lines: `id`, `kind`, `medium`, `device`, `install`, `metering_point`. */
+            lines: Record<string, never>[];
+            /** @description `none-needed`, `met`, or `pending`, which is refused. */
+            market_precondition?: string;
+            /**
+             * Format: int32
+             * @description 0 to 4; not read, since the due day decides.
+             */
+            priority?: number;
+            /** @description `work-request@1`. */
+            profile: string;
+            /** @description `id`, and `metering_point` and `address` where the register has them. */
+            site: Record<string, never>;
         };
     };
     responses: never;
@@ -8173,6 +8309,111 @@ export interface operations {
                 };
             };
             /** @description A refusal: `wrong-state` without an open dispute. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    work_order_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The request's `client_reference`. Without it the reference alone keeps a repetition from creating anything twice. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A `work-request@1` Request, at most 64 KiB. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequest"];
+            };
+        };
+        responses: {
+            /** @description The same request came before: the work order as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description The work order, with a job for every line. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description `conflict`: the reference names another request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid-input`: the request cannot become work, and nothing was stored. `faults` names each field of the request. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unavailable`: this deployment has no `work-requests.toml` yet. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A refusal. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    work_order_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The work order. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The work order as its newest event carries it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrder"];
+                };
+            };
+            /** @description A refusal. */
             default: {
                 headers: {
                     [name: string]: unknown;

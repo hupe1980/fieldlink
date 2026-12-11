@@ -9,8 +9,9 @@ head_title = "The job document: fields, dates, registers and faults"
 +++
 
 A job arrives as one JSON document, sent by a client system or read from a row of
-a [spreadsheet](@/docs/import.md). Both meet the same rules: a row is turned into
-this document and then checked as one. The service resolves `type` before checking the job.
+a [spreadsheet](@/docs/import.md) or a line of a
+[work request](@/docs/work-requests.md). All meet the same rules: a row or a line is
+turned into this document and then checked as one. The service resolves `type` before checking the job.
 For a site-routed job, supply `site_ref` and the authorised assets. An operator grants
 the client, job type, framework, site and assets in `site-authority.json` and sets its
 validity and field-readable location. A missing or ambiguous grant leaves the job
@@ -49,9 +50,10 @@ and intake date determine whether the service can accept that job.
 | `site.addition` | | What follows the house number, such as a staircase. At most 20 characters. |
 | `site.postcode` | postal profiles | Exactly five digits. |
 | `site_ref` | authorised-site profile | Site identifier scoped by the operator. |
-| `customer.name` | meter-address profile | At most 200 characters. |
+| `customer.name` | `meter-address.v1` | At most 200 characters. |
 | `device.serial` | | The serial of the meter the job is about. Required when the job type compares a scan with it (`expect = "device.serial"`). |
 | `registers` | | The meter's [registers](#registers), at most 16. |
+| `install` | | What to install, such as a class or a model, at most 200 characters. The firm and the Monteur see it as written. |
 | `facts` | | Visit facts known in advance. Each must be one a signature of the job type names in `unless`, such as `nobody-present`. |
 
 An absent key, `null` and an empty string all say nothing. An unknown field is a

@@ -9,8 +9,8 @@ head_title = "Getting started with fieldlink"
 +++
 
 fieldlink is in pre-release development. The sample firms and orders are fictional.
-The mixed catalogue includes meter exchange, fibre repair, energy-system commissioning
-and site inspection. Check all four with `fieldlink catalog check catalog/example-field-work`.
+The mixed catalogue includes two meter exchanges, fibre repair, energy-system commissioning
+and site inspection. Check all five with `fieldlink catalog check catalog/example-field-work`.
 
 Nothing to install? Open the **[playground](@/playground.md)**: the same code,
 compiled to WebAssembly, with the sample job type ready to edit.

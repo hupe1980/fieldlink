@@ -213,6 +213,12 @@ pub enum ResultField {
     NewReadings,
     /// The installed device's photo.
     NewPhoto,
+    /// The installed device's own number, such as the one of DIN 43863-5.
+    NewNumber,
+    /// The installed device's type approval.
+    NewApproval,
+    /// The year of the metrology marking on the installed device.
+    NewMarkingYear,
     /// The state of the seals.
     Seals,
     /// A reviewed completion code.
@@ -227,13 +233,16 @@ pub enum ResultField {
 
 impl ResultField {
     /// Every field, in the order of the result.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 14] = [
         Self::OldSerial,
         Self::OldReadings,
         Self::OldPhoto,
         Self::NewSerial,
         Self::NewReadings,
         Self::NewPhoto,
+        Self::NewNumber,
+        Self::NewApproval,
+        Self::NewMarkingYear,
         Self::Seals,
         Self::OutcomeCode,
         Self::TestReference,
@@ -242,13 +251,16 @@ impl ResultField {
     ];
 
     /// All device-exchange fields, including optional captures.
-    pub const DEVICE_CHANGE: [Self; 7] = [
+    pub const DEVICE_CHANGE: [Self; 10] = [
         Self::OldSerial,
         Self::OldReadings,
         Self::OldPhoto,
         Self::NewSerial,
         Self::NewReadings,
         Self::NewPhoto,
+        Self::NewNumber,
+        Self::NewApproval,
+        Self::NewMarkingYear,
         Self::Seals,
     ];
 
@@ -269,6 +281,9 @@ impl ResultField {
             Self::NewSerial => "new.serial",
             Self::NewReadings => "new.readings",
             Self::NewPhoto => "new.photo",
+            Self::NewNumber => "new.number",
+            Self::NewApproval => "new.approval",
+            Self::NewMarkingYear => "new.marking_year",
             Self::Seals => "seals",
             Self::OutcomeCode => "data.outcome_code",
             Self::TestReference => "data.test_reference",
@@ -297,7 +312,9 @@ impl ResultField {
             Self::OldReadings | Self::NewReadings => "reading",
             Self::OldPhoto | Self::NewPhoto => "photo",
             Self::Seals | Self::OutcomeCode => "choice",
-            Self::TestReference => "text",
+            Self::NewNumber | Self::NewApproval | Self::NewMarkingYear | Self::TestReference => {
+                "text"
+            }
             Self::Record => "opaque",
             Self::Observation => "text / choice",
         }

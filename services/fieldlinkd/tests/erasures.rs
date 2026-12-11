@@ -36,7 +36,7 @@ async fn send(ctx: &common::Ctx, token: &str, body: Value) -> common::Answer {
         .await
 }
 
-/// The Confirmation's schema: the vendored profile's `$defs/Confirmation`.
+/// The Confirmation's schema, from the vendored profile.
 fn confirmation_schema() -> jsonschema::Validator {
     let contracts = common::repo().join("schemas/contracts");
     let read = |path: &str| -> Value {
@@ -202,7 +202,7 @@ async fn an_erasure_takes_the_household_data_and_confirms_what_stays() {
     assert_eq!(confirmed.len(), 1);
     assert_eq!(
         confirmed[0]["dataschema"],
-        "urn:open-utility-stack:erasure:1"
+        "urn:open-utility-stack:erasure:1:confirmation"
     );
     assert_eq!(confirmed[0]["data"], confirmation);
     assert_eq!(confirmed[0]["dataregulation"], "GDPR");

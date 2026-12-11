@@ -391,6 +391,10 @@ pub struct JobDocument {
     /// Facts of the visit the job type names.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub facts: Option<Vec<String>>,
+    /// What to install, such as a class or a model: shown to the firm and the Monteur
+    /// as written; at most 200 characters.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub install: Option<String>,
 }
 
 /// Job documents, at most 1,000 and 5 MB.
@@ -433,6 +437,7 @@ pub enum Field {
     Due,
     Asset,
     SiteRef,
+    Install,
 }
 
 /// What a column is mapped to: a field, or `ignore`.
@@ -455,6 +460,7 @@ pub enum MappingChoice {
     Due,
     Asset,
     SiteRef,
+    Install,
     /// The user chose not to use the column.
     Ignore,
 }
@@ -938,6 +944,9 @@ pub struct Job {
     /// The household's open wish for another day.
     #[schema(required = true)]
     pub day_request: Option<DayRequest>,
+    /// The work order the job is a line of.
+    #[schema(required = true)]
+    pub work_order: Option<JobWorkOrder>,
     /// When the job's live household link was made, RFC 3339.
     #[schema(required = true)]
     pub household_link_at: Option<String>,
@@ -978,6 +987,116 @@ pub struct Job {
     pub money: JobMoney,
 }
 
+/// The work order a job is a line of, as the job's page shows it.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct JobWorkOrder {
+    /// The work order.
+    pub id: Uuid,
+    /// The register's reference of the request.
+    pub reference: String,
+    /// The job's line.
+    pub line: String,
+    /// The register's id of the site.
+    pub site: String,
+    /// Why the work is due, in German.
+    #[schema(required = true)]
+    pub cause_label: Option<String>,
+    /// The register's plan.
+    #[schema(required = true)]
+    pub plan: Option<String>,
+    /// The register's lot.
+    #[schema(required = true)]
+    pub lot: Option<String>,
+    /// The German label of the work order's state.
+    pub state_label: String,
+    /// Every line of the visit, in the order of the request.
+    pub lines: Vec<JobWorkLine>,
+}
+
+/// A line of a work order.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct JobWorkLine {
+    /// The register's id of the line.
+    pub id: String,
+    /// The job that does it.
+    pub job_id: Uuid,
+    /// The German label of the kind of work.
+    pub kind_label: String,
+    /// The requested device's serial.
+    #[schema(required = true)]
+    pub serial: Option<String>,
+    /// The German label of the line's state.
+    pub state_label: String,
+}
+
+/// A `work-request@1` Request: one visit, a line per device.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct WorkRequest {
+    /// `work-request@1`.
+    pub profile: String,
+    /// The register's reference, 1 to 128 characters; the subject of every event.
+    pub client_reference: String,
+    /// `id`, and `metering_point` and `address` where the register has them.
+    #[schema(value_type = Object)]
+    pub site: Value,
+    /// `code`, and the register's `plan` and `lot`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>, nullable = false)]
+    pub cause: Option<Value>,
+    /// The first day the work may be done, `YYYY-MM-DD`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub earliest_date: Option<String>,
+    /// The last day, `YYYY-MM-DD`.
+    pub due_date: String,
+    /// 0 to 4; not read, since the due day decides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub priority: Option<u8>,
+    /// `none-needed`, `met`, or `pending`, which is refused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub market_precondition: Option<String>,
+    /// 1 to 20 lines: `id`, `kind`, `medium`, `device`, `install`, `metering_point`.
+    #[schema(value_type = Vec<Object>)]
+    pub lines: Vec<Value>,
+    /// The sender's own members; not read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>, nullable = false)]
+    pub extensions: Option<Value>,
+}
+
+/// `work-request@1`: the state of a work order, the same in the answer, the event and
+/// the read.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct WorkOrder {
+    /// `work-request@1`.
+    pub profile: String,
+    /// The register's reference.
+    pub client_reference: String,
+    /// `id`: the work order, for `GET /api/v1/workOrder/{id}`.
+    #[schema(value_type = Object)]
+    pub work_order: Value,
+    /// `acknowledged`, `inProgress`, `completed`, `partial`, `failed` or `cancelled`.
+    pub state: String,
+    /// One outcome per requested line, in its order.
+    #[schema(value_type = Vec<Object>)]
+    pub lines: Vec<Value>,
+    /// The id of the firm at work, if it is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub firm: Option<String>,
+    /// `code` and `text`, when a line was not done.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>, nullable = false)]
+    pub reason: Option<Value>,
+    /// When the state was reached, RFC 3339 in UTC.
+    pub at: String,
+    /// `de.fieldlink`: the job and the result document of each line.
+    #[schema(value_type = Object)]
+    pub extensions: Value,
+}
+
 /// An `erasure@1` `CloudEvent` in structured mode; other attributes are allowed.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ErasureEvent {
@@ -1007,7 +1126,7 @@ pub struct ErasureRetained {
     pub until: String,
 }
 
-/// `erasure@1#/$defs/Confirmation`: what fieldlink did with the household's data.
+/// The `erasure@1` Confirmation: what fieldlink did with the household's data.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ErasureConfirmation {
     /// `erasure@1`.
@@ -1209,6 +1328,10 @@ pub struct Package {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub note: Option<String>,
+    /// The asset register's plan, for a package of requested work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub plan: Option<String>,
     /// What happened to the package, oldest first; only when one package is read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
@@ -2464,6 +2587,9 @@ pub struct FirmJob {
     /// The device's serial.
     #[schema(required = true)]
     pub serial: Option<String>,
+    /// What to install, as the client wrote it.
+    #[schema(required = true)]
+    pub install: Option<String>,
     /// The earliest moment, as the job states it.
     #[schema(required = true)]
     pub not_before: Option<String>,
@@ -3005,6 +3131,9 @@ pub struct FieldJob {
     /// The device's serial.
     #[schema(required = true)]
     pub serial: Option<String>,
+    /// What to install, as the client wrote it.
+    #[schema(required = true)]
+    pub install: Option<String>,
     /// The moment by which the work must be done, as the job states it.
     pub due: String,
     /// The day it is assigned for, `YYYY-MM-DD`.
@@ -3166,6 +3295,15 @@ pub enum CaptureFills {
     /// The installed device's photo.
     #[serde(rename = "new.photo")]
     NewPhoto,
+    /// The installed device's own number, such as the one of DIN 43863-5.
+    #[serde(rename = "new.number")]
+    NewNumber,
+    /// The installed device's type approval.
+    #[serde(rename = "new.approval")]
+    NewApproval,
+    /// The year on the installed device's metrology marking.
+    #[serde(rename = "new.marking_year")]
+    NewMarkingYear,
     /// The state of the seals.
     #[serde(rename = "seals")]
     Seals,

@@ -616,7 +616,8 @@ fn build_job(
     let requires_firm = requirements(requires, Subject::Firm, declared, e);
     let requires_person = requirements(requires, Subject::Person, declared, e);
     let profile = build_profile(t, result.as_deref(), e);
-    let steps = build_steps(t, result.as_deref().unwrap_or_default(), e);
+    let meter_fields = profile.is_none_or(|p| p.meter_fields);
+    let steps = build_steps(t, result.as_deref().unwrap_or_default(), meter_fields, e);
     let registers = build_registers(t, e);
     if profile.is_some_and(|p| !p.meter_fields) && !registers.is_empty() {
         e.push(t.file, t.at, CompileCode::UnknownKey, "register");
@@ -657,7 +658,8 @@ fn build_profile(
         None => Some(&super::profile::LEGACY),
     };
     if let (Some(shape), Some(profile)) = (shape, profile)
-        && (shape == super::DEVICE_CHANGE_V1) != profile.meter_fields
+        && (shape == super::DEVICE_CHANGE_V1 && !profile.meter_fields
+            || shape != super::DEVICE_CHANGE_V1 && profile.id == super::profile::LEGACY.id)
     {
         e.push_sentence(
             t.file,
@@ -816,7 +818,7 @@ fn at_least<'t>(
     Some(list)
 }
 
-fn build_steps(t: Table<'_>, shape: &str, e: &mut Errors) -> Vec<Step> {
+fn build_steps(t: Table<'_>, shape: &str, meter_fields: bool, e: &mut Errors) -> Vec<Step> {
     let Some(raw) = at_least(t, "step", 1, t.at, e) else {
         return Vec::new();
     };
@@ -847,7 +849,7 @@ fn build_steps(t: Table<'_>, shape: &str, e: &mut Errors) -> Vec<Step> {
         } else {
             for capture in raw {
                 if let Some(parsed) = build_capture(capture, &mut capture_ids, &mut filled, e) {
-                    check_binding(shape, &parsed, capture, e);
+                    check_binding(shape, meter_fields, &parsed, capture, e);
                     if parsed.fills == Some(ResultField::Observation) {
                         observations += 1;
                         if observations == super::profile::MAX_OBSERVATIONS + 1 {
@@ -885,7 +887,13 @@ fn build_steps(t: Table<'_>, shape: &str, e: &mut Errors) -> Vec<Step> {
     steps
 }
 
-fn check_binding(shape: &str, parsed: &Capture, capture: Table<'_>, e: &mut Errors) {
+fn check_binding(
+    shape: &str,
+    meter_fields: bool,
+    parsed: &Capture,
+    capture: Table<'_>,
+    e: &mut Errors,
+) {
     if let Some(field) = parsed.fills
         && !super::profile::fields(shape).0.contains(&field)
     {
@@ -910,7 +918,7 @@ fn check_binding(shape: &str, parsed: &Capture, capture: Table<'_>, e: &mut Erro
             "Die Auswahl enthält ein für das Ergebnisformat unbekanntes Prüfergebnis.".to_owned(),
         );
     }
-    if shape != super::DEVICE_CHANGE_V1
+    if !meter_fields
         && !shape.is_empty()
         && matches!(
             parsed.kind,

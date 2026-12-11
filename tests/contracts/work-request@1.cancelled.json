@@ -1,0 +1,33 @@
+{
+  "at": "2026-11-19T07:00:00Z",
+  "client_reference": "off",
+  "extensions": {
+    "de.fieldlink": {
+      "lines": [
+        {
+          "id": "1",
+          "job_id": "00000000-0000-7000-8000-000000000001"
+        }
+      ]
+    }
+  },
+  "lines": [
+    {
+      "id": "1",
+      "reason": {
+        "code": "withdrawn",
+        "text": "Storniert"
+      },
+      "state": "cancelled"
+    }
+  ],
+  "profile": "work-request@1",
+  "reason": {
+    "code": "withdrawn",
+    "text": "Storniert"
+  },
+  "state": "cancelled",
+  "work_order": {
+    "id": "00000000-0000-7000-8000-000000000002"
+  }
+}

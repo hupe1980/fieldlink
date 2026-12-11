@@ -13,10 +13,12 @@ allowed to do it, how we know it was done, and what is owed for it.**
 ## Status
 
 The example orders, firms and receiver records are synthetic.
-Run the mixed catalogue locally to try four kinds of field work with the same service.
+Run the mixed catalogue locally to try five job types with the same service.
 
 fieldlink is a library, a command-line tool, a playground and a service with its
-screens. It answers all three questions with reasons: „Darf er?“ (may this firm
+screens. The service is a reference implementation: run it as it is, or
+[build your own](https://hupe1980.github.io/fieldlink/docs/build-a-service/) on the same
+crates and contracts. It answers all three questions with reasons: „Darf er?“ (may this firm
 and this Monteur do the job on this day), „Ist es fertig?“ (is the evidence of
 the visit complete and accepted) and „Was ist geschuldet?“ (what the week's
 statement owes the firm). A spreadsheet row or API request becomes a job. The service publishes its result
@@ -29,6 +31,9 @@ for a receiving system and exports its record for verification.
 - The service `fieldlinkd` on PostgreSQL. Jobs arrive as JSON documents over REST
   or as a spreadsheet (CSV as Excel writes it, XLSX), checked by the same rules,
   with a dry run and one sentence for every row that is not ready.
+- Work requests: an asset register orders exchanges and inspections as the stack's
+  `work-request@1` (TMF697), one job per device, and a signed event tells it what
+  became of each, with the new device's plate, the readings and the state of the seals.
 - Frameworks and packages route work by postcode or by an operator-approved site
   reference. The jobs of one firm are offered to it as a whole by e-mail. The firm takes or declines from a
   link, without an account.
@@ -242,10 +247,10 @@ goes on from here on both paths.
 | [`crates/fieldlink-service`](crates/fieldlink-service) | What a daemon is built from: configuration, the clock, credentials and link keys, the signing key, refusals, events, idempotency, a store of photos, signed deliveries and the guard of their addresses, the operations listener. |
 | [`services/fieldlinkd`](services/fieldlinkd) | The daemon, its schema and its OpenAPI document. |
 | [`web`](web) | The screens, three entries of one build: the coordinator's Desk with the firm's workspace and the development pages, the firm's offer page, and the field app for the Monteur's phone. |
-| [`catalog/example-field-work`](catalog/example-field-work) · [mixed deployment](examples/field-work) | Four field jobs, their receiver contracts, scoped site grant and sample orders. |
+| [`catalog/example-field-work`](catalog/example-field-work) · [mixed deployment](examples/field-work) | Five job types, their receiver contracts, scoped site grant, sample orders and a sample work request. |
 | [`catalog/example-msb`](catalog/example-msb) | The sample catalogue with its golden tests and sample records. |
 | [`examples/musterstadt`](examples/musterstadt) | The sample data directory: an Auftraggeber, a firm with three people, its framework, a list of 40 jobs and drawn sample photos. |
-| [`schemas/events/v1`](schemas/events/v1) · [`schemas/contracts`](schemas/contracts) · [samples](tests/contracts) | One closed JSON Schema per event type; the vendored `appointment@1` it publishes visit facts as and `erasure@1` it answers, and a sample of each. |
+| [`schemas/events/v1`](schemas/events/v1) · [`schemas/contracts`](schemas/contracts) · [samples](tests/contracts) | One closed JSON Schema per event type; the vendored `appointment@1` it publishes visit facts as, `work-request@1` it receives and answers and `erasure@1` it answers, and a sample of each. |
 | [Job schema](schemas/jobs/job.v1.json) · [result schemas](schemas/results) | The single-order input contract and the receiver contract for each result shape. |
 | [`site`](site) | The documentation, the playground and the verifier page. |
 
@@ -286,8 +291,7 @@ packages of `just web-install`, and `cargo-deny`.
 
 fieldlink is the platform for contracted field work in the [Open Utility
 Stack](https://hupe1980.github.io/open-utility-stack/), open source for energy, e-mobility
-and telco. Its services are a reference implementation: run them as they are, or build
-your own on `fieldlink-events`, `fieldlink-service` and `fieldlink-core`. It speaks the
+and telco. It speaks the
 stack's role contracts (`appointment@1`, `work-request@1`, `erasure@1`), so any system
 that speaks them can work beside it or take its place. See the
 [platforms](https://hupe1980.github.io/open-utility-stack/docs/platforms/) and the

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.work-order.changed.json",
+  "title": "fieldlink's detail of a work order",
+  "description": "The `data` of this type is a `work-request@1` document (`dataschema` names the profile): the whole work order, each time a line of it changes its state. This schema is fieldlink's own detail, under `extensions[\"de.fieldlink\"]`.",
+  "type": "object",
+  "properties": {
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The lines in the order of the request.",
+      "items": {
+        "type": "object",
+        "description": "One line.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The requester's id of the line."
+          },
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The job that does it."
+          },
+          "result": {
+            "type": "object",
+            "description": "The result document of a line that was done or failed for good, named and not carried: a system credential reads it.",
+            "properties": {
+              "shape": {
+                "type": "string",
+                "description": "The document's shape.",
+                "pattern": "^[a-z][a-z0-9-]*[.]v[1-9][0-9]*$"
+              },
+              "href": {
+                "type": "string",
+                "description": "Where the document is read: `GET /api/v1/jobs/{id}/results/{visit_id}` under the service's public origin.",
+                "format": "uri"
+              },
+              "digest": {
+                "type": "string",
+                "description": "`sha256:` and 64 hex digits over the stored document's bytes.",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "shape",
+              "href",
+              "digest"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "job_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "lines"
+  ],
+  "additionalProperties": false
+}

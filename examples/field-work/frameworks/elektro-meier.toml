@@ -1,6 +1,6 @@
 # The file stem is the firm's id.
 email        = "auftrag@elektro-meier.example"
-jobs         = ["zaehlerwechsel", "telco-repair", "hems-commissioning", "site-inspection"]
+jobs         = ["zaehlerwechsel", "telco-repair", "hems-commissioning", "site-inspection", "turnuswechsel"]
 answer_within_working_days = 5
 
 # Abnahme: working days from the day of submission until silence accepts (1–15;
@@ -21,6 +21,10 @@ postcodes = ["48143-48149", "48151"]
 
 [prices.zaehlerwechsel]
 done        = "38.50"
+wasted-trip = "12.00"
+
+[prices.turnuswechsel]
+done        = "36.00"
 wasted-trip = "12.00"
 
 [prices.telco-repair]

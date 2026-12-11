@@ -66,7 +66,7 @@ export function PackagePage() {
   return (
     <Page
       title={`${pkg.firm_name}\u00a0· ${pkg.count}\u00a0${pkg.job_type_name}`}
-      lead={[formatPostcodes(pkg.postcodes), t("packages.due", { date: formatDate(pkg.last_due) })].filter(Boolean).join(" · ")}
+      lead={[formatPostcodes(pkg.postcodes), t("packages.due", { date: formatDate(pkg.last_due) }), pkg.plan ? t("packages.plan", { plan: pkg.plan }) : null].filter(Boolean).join(" · ")}
     >
       <div className="row mb-5" id="package-state" tabIndex={-1}>
         <Status kind={PACKAGE_SHAPE[pkg.state]}>{t(`status.package.${pkg.state}`)}</Status>

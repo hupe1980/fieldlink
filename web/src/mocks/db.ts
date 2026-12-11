@@ -310,6 +310,7 @@ function checkRows(found: Arrival): Checked[] {
       job_type: JOB_TYPE.id,
       job_type_name: JOB_TYPE.name,
       agreed: null,
+      work_order: null,
       day_request: null,
       household_link_at: null,
       state: "created",

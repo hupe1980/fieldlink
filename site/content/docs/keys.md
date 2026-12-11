@@ -1,7 +1,7 @@
 +++
 title = "Keys"
 description = "The deployment's Ed25519 signing key: the key file, making one, publishing it, rotating it, and the development key."
-weight = 49
+weight = 82
 
 [extra]
 group = "Reference"

@@ -49,6 +49,7 @@ export const field = {
     },
     job: {
       meter: "Zähler {serial}",
+      install: "Einzubauen: {install}",
       registers: "Zählwerke {registers}",
       due: "Fällig bis {date}",
       failedVisits: "{failed} von {allowed} Besuchen gescheitert",

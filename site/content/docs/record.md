@@ -1,7 +1,7 @@
 +++
 title = "The record"
 description = "One page per job that answers allowed, done and owed, and the bundle: a signed ZIP of the record, its results and photos that anyone verifies offline."
-weight = 48
+weight = 66
 
 [extra]
 group = "The service"

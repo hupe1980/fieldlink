@@ -1,7 +1,7 @@
 +++
 title = "Statements"
 description = "What is owed for a job and a failed visit, prices by the framework version of the package, the arithmetic in whole cents, the weekly statement, its sealing, the paid date, the CSV, and why it is no invoice."
-weight = 47
+weight = 65
 
 [extra]
 group = "The service"

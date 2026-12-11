@@ -724,6 +724,7 @@ impl Ctx {
             "catalog_version" => "SELECT COUNT(*) FROM catalog_version",
             "package" => "SELECT COUNT(*) FROM package",
             "event" => "SELECT COUNT(*) FROM event",
+            "work_order" => "SELECT COUNT(*) FROM work_order",
             "job_history" => "SELECT COUNT(*) FROM job_history",
             "mail" => "SELECT COUNT(*) FROM mail",
             "offer_link" => "SELECT COUNT(*) FROM offer_link",
@@ -1019,6 +1020,7 @@ pub mod catalog {
     pub const PACKAGE_UNPLACED: &str = k::PACKAGE_UNPLACED.as_str();
     pub const ERASURE_CONFIRMED: &str = k::ERASURE_CONFIRMED.as_str();
     pub const TEST_PING: &str = k::TEST_PING.as_str();
+    pub const WORK_ORDER_CHANGED: &str = k::WORK_ORDER_CHANGED.as_str();
     /// Every type the service sends.
     pub fn all() -> impl Iterator<Item = &'static str> {
         k::all().map(fieldlink_events::EventType::as_str)
@@ -1026,6 +1028,7 @@ pub mod catalog {
 
     pub const APPOINTMENT: &str = k::APPOINTMENT;
     pub const ERASURE: &str = k::ERASURE;
+    pub const WORK_REQUEST: &str = k::WORK_REQUEST;
     pub const ERASURE_CONFIRMATION: &str = k::ERASURE_CONFIRMATION;
 }
 

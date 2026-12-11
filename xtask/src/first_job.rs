@@ -152,6 +152,7 @@ pub fn run(root: &Path, budget: u64) -> Result<String, Vec<String>> {
         .env("FIELDLINK_CLOCK", "simulated:2026-11-19T08:00:00+01:00")
         .env("FIELDLINK_BLOB_DIR", scratch.join("blobs"))
         .env("FIELDLINK_LISTEN", format!("127.0.0.1:{port}"))
+        .env("FIELDLINK_OPS_LISTEN", "127.0.0.1:0")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()

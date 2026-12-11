@@ -224,7 +224,7 @@ pub async fn his_jobs(
     // Every branch of the filter needs his assignment or a visit of his. The `IN`
     // says so up front, or the planner reads and sorts every job of the Auftraggeber.
     let rows = sqlx::query(
-        "SELECT j.id, j.reference, j.location_label, j.job_type, j.catalog_version, j.customer_name, j.serial, j.due, j.state,
+        "SELECT j.id, j.reference, j.location_label, j.job_type, j.catalog_version, j.customer_name, j.serial, j.document ->> 'install' AS install, j.due, j.state,
                 j.failed_visits, j.street, j.house_number, j.addition, j.postcode, j.town,
                 j.document, j.not_before, j.returns, a.day AS assigned_day,
                 v.id AS visit_id, v.started_at AS visit_started,
@@ -305,6 +305,7 @@ async fn his_job(state: &AppState, row: &PgRow) -> ApiResult<HisJob> {
             catalog_version,
             customer_name: row.try_get("customer_name")?,
             serial: row.try_get("serial")?,
+            install: row.try_get("install")?,
             due: row.try_get("due")?,
             day: day.iso(),
             state: state_code,

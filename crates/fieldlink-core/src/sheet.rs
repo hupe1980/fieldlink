@@ -40,11 +40,12 @@ pub enum Field {
     Due,
     Asset,
     SiteRef,
+    Install,
 }
 
 impl Field {
     /// Every field.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Reference,
         Self::Type,
         Self::Street,
@@ -60,6 +61,7 @@ impl Field {
         Self::Due,
         Self::Asset,
         Self::SiteRef,
+        Self::Install,
     ];
 
     /// The wire value.
@@ -80,6 +82,7 @@ impl Field {
             Self::Due => "due",
             Self::Asset => "asset",
             Self::SiteRef => "site_ref",
+            Self::Install => "install",
         }
     }
 
@@ -105,6 +108,7 @@ impl Field {
             Self::NotBefore => "Frühestens ab",
             Self::Due => "Fällig bis",
             Self::SiteRef => "Standortreferenz",
+            Self::Install => "Einzubauen",
             Self::Asset => "Mess- oder Marktlokation",
         }
     }
@@ -164,6 +168,7 @@ impl Field {
                 "due",
             ],
             Self::SiteRef => &["standortreferenz", "siteref"],
+            Self::Install => &["einzubauen", "einbau", "neuerzaehler", "install"],
             Self::Asset => &[
                 "messlokation",
                 "messodermarktlokation",
@@ -290,7 +295,7 @@ impl Mapping {
                 !has_default_registers
                     && captures().any(|c| matches!(c.kind, CaptureKind::Reading { .. }))
             }
-            Field::StreetAndNumber | Field::Addition | Field::NotBefore => false,
+            Field::StreetAndNumber | Field::Addition | Field::NotBefore | Field::Install => false,
         };
         let missing = Field::ALL.into_iter().filter(|field| !has(*field));
         missing.filter(|field| required(*field)).collect()
@@ -392,6 +397,7 @@ fn source(field: &str, mapping: &Mapping) -> Option<Field> {
         ("reference", _) => Field::Reference,
         ("assets", _) => Field::Asset,
         ("site_ref", _) => Field::SiteRef,
+        ("install", _) => Field::Install,
         ("not_before", _) => Field::NotBefore,
         ("due", _) => Field::Due,
         ("site", Some("street")) => or_whole(Field::Street),
@@ -555,6 +561,9 @@ fn convert(
         root.insert("site_ref".to_owned(), text(site_ref));
     }
     let serial = exact(Field::Serial, "/device/serial");
+    if let Some(install) = read(Field::Install) {
+        root.insert("install".to_owned(), text(install));
+    }
     if let Some(not_before) = read(Field::NotBefore) {
         root.insert("not_before".to_owned(), Value::String(date(not_before)));
     }

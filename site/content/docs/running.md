@@ -353,9 +353,9 @@ container. To scrape the metrics from outside, set
 network only.
 
 Each release publishes the image as `ghcr.io/hupe1980/fieldlink-fieldlinkd`
-(tagged with the version and with its minor, `0.4`) with an SPDX SBOM, a build provenance and a
+(tagged with the version and with its minor, `0.5`) with an SPDX SBOM, a build provenance and a
 Sigstore-signed attestation of that provenance. Check an image before running it:
 
 ```sh
-gh attestation verify oci://ghcr.io/hupe1980/fieldlink-fieldlinkd:0.4 --owner hupe1980
+gh attestation verify oci://ghcr.io/hupe1980/fieldlink-fieldlinkd:0.5 --owner hupe1980
 ```

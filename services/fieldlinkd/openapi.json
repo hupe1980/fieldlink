@@ -3,7 +3,7 @@
   "info": {
     "title": "fieldlink",
     "description": "The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form packages, are called off to a firm and answered from a link.\n\n**Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path or a cookie. A static token stands for one role: `coordinator` may do everything on the Auftraggeber's side, `system` (a client system) may send and read jobs, read results and photos and read events, `subscriber` may read events and nothing else. A link key stands for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended token of any kind is answered with one and the same `401`; a valid token on a route of another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. Where the operator configures `[operator] header`, a coordinator request also carries the sign-in proxy's header naming the person, else it is refused with `401`; events name the person by that id only. The routes under `/api/v1/offers/{key}` need no token: the key of the link is the capability. Probes and metrics are on the operations listener, not on this port.\n\n**Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act on, and `faults` by field where there are any.\n\n**Idempotency.** A `POST` with an `Idempotency-Key` header is answered once: the same key and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the same key with another request is refused with `idempotency-mismatch`. Keys are kept per role; the routes of a link do not use them, and answer a visit ended twice with the same body as the first time.\n\n**Times** are RFC 3339 in UTC. Every time comes from the service's clock.\n\n**Development mode.** The routes under `/api/v1/dev` exist only when the service is started with `environment = \"development\"`; otherwise they answer `404`.",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "paths": {
     "/.well-known/fieldlink-keys.json": {
@@ -5218,6 +5218,155 @@
         ]
       }
     },
+    "/api/v1/workOrder": {
+      "post": {
+        "tags": [
+          "work-orders"
+        ],
+        "summary": "Receives a visit's work from an asset register and makes a job of every line.",
+        "operationId": "work_order_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "The request's `client_reference`. Without it the reference alone keeps a repetition from creating anything twice.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A `work-request@1` Request, at most 64 KiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The same request came before: the work order as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The work order, with a job for every line.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: the reference names another request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid-input`: the request cannot become work, and nothing was stored. `faults` names each field of the request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`: this deployment has no `work-requests.toml` yet.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workOrder/{id}": {
+      "get": {
+        "tags": [
+          "work-orders"
+        ],
+        "summary": "Reads a work order.",
+        "operationId": "work_order_read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The work order.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The work order as its newest event carries it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/openapi.json": {
       "get": {
         "tags": [
@@ -6158,6 +6307,9 @@
           "new.serial",
           "new.readings",
           "new.photo",
+          "new.number",
+          "new.approval",
+          "new.marking_year",
           "seals",
           "data.outcome_code",
           "data.test_reference",
@@ -7055,7 +7207,7 @@
       },
       "ErasureConfirmation": {
         "type": "object",
-        "description": "`erasure@1#/$defs/Confirmation`: what fieldlink did with the household's data.",
+        "description": "The `erasure@1` Confirmation: what fieldlink did with the household's data.",
         "required": [
           "profile",
           "subject",
@@ -7341,7 +7493,8 @@
           "not_before",
           "due",
           "asset",
-          "site_ref"
+          "site_ref",
+          "install"
         ]
       },
       "FieldBuilding": {
@@ -7537,6 +7690,7 @@
           "catalog_version",
           "customer_name",
           "serial",
+          "install",
           "due",
           "day",
           "state",
@@ -7584,6 +7738,13 @@
             "type": "string",
             "format": "uuid",
             "description": "The job."
+          },
+          "install": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to install, as the client wrote it."
           },
           "job_type": {
             "type": "string",
@@ -7959,6 +8120,7 @@
           "town",
           "customer_name",
           "serial",
+          "install",
           "not_before",
           "due",
           "state",
@@ -8048,6 +8210,13 @@
             "type": "string",
             "format": "uuid",
             "description": "The job."
+          },
+          "install": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to install, as the client wrote it."
           },
           "job_type": {
             "type": "string",
@@ -8851,6 +9020,7 @@
               "not_before",
               "agreed",
               "day_request",
+              "work_order",
               "household_link_at",
               "created_at",
               "history",
@@ -9015,6 +9185,17 @@
                 },
                 "description": "The visits, oldest first."
               },
+              "work_order": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/JobWorkOrder",
+                    "description": "The work order the job is a line of."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "working_days_left": {
                 "type": [
                   "integer",
@@ -9076,6 +9257,13 @@
               "type": "string"
             },
             "description": "Facts of the visit the job type names."
+          },
+          "install": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to install, such as a class or a model: shown to the firm and the Monteur\nas written; at most 200 characters."
           },
           "not_before": {
             "type": [
@@ -9427,6 +9615,109 @@
           "name": {
             "type": "string",
             "description": "The German name."
+          }
+        }
+      },
+      "JobWorkLine": {
+        "type": "object",
+        "description": "A line of a work order.",
+        "required": [
+          "id",
+          "job_id",
+          "kind_label",
+          "serial",
+          "state_label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The register's id of the line."
+          },
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The job that does it."
+          },
+          "kind_label": {
+            "type": "string",
+            "description": "The German label of the kind of work."
+          },
+          "serial": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The requested device's serial."
+          },
+          "state_label": {
+            "type": "string",
+            "description": "The German label of the line's state."
+          }
+        }
+      },
+      "JobWorkOrder": {
+        "type": "object",
+        "description": "The work order a job is a line of, as the job's page shows it.",
+        "required": [
+          "id",
+          "reference",
+          "line",
+          "site",
+          "cause_label",
+          "plan",
+          "lot",
+          "state_label",
+          "lines"
+        ],
+        "properties": {
+          "cause_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the work is due, in German."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The work order."
+          },
+          "line": {
+            "type": "string",
+            "description": "The job's line."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobWorkLine"
+            },
+            "description": "Every line of the visit, in the order of the request."
+          },
+          "lot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The register's lot."
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The register's plan."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The register's reference of the request."
+          },
+          "site": {
+            "type": "string",
+            "description": "The register's id of the site."
+          },
+          "state_label": {
+            "type": "string",
+            "description": "The German label of the work order's state."
           }
         }
       },
@@ -9827,6 +10118,7 @@
           "due",
           "asset",
           "site_ref",
+          "install",
           "ignore"
         ]
       },
@@ -10669,6 +10961,10 @@
           "payment_term": {
             "type": "string",
             "description": "When the firm is paid, in the framework's words."
+          },
+          "plan": {
+            "type": "string",
+            "description": "The asset register's plan, for a package of requested work."
           },
           "postcodes": {
             "type": "array",
@@ -13441,6 +13737,118 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "WorkOrder": {
+        "type": "object",
+        "description": "`work-request@1`: the state of a work order, the same in the answer, the event and\nthe read.",
+        "required": [
+          "profile",
+          "client_reference",
+          "work_order",
+          "state",
+          "lines",
+          "at",
+          "extensions"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When the state was reached, RFC 3339 in UTC."
+          },
+          "client_reference": {
+            "type": "string",
+            "description": "The register's reference."
+          },
+          "extensions": {
+            "type": "object",
+            "description": "`de.fieldlink`: the job and the result document of each line."
+          },
+          "firm": {
+            "type": "string",
+            "description": "The id of the firm at work, if it is one."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "One outcome per requested line, in its order."
+          },
+          "profile": {
+            "type": "string",
+            "description": "`work-request@1`."
+          },
+          "reason": {
+            "type": "object",
+            "description": "`code` and `text`, when a line was not done."
+          },
+          "state": {
+            "type": "string",
+            "description": "`acknowledged`, `inProgress`, `completed`, `partial`, `failed` or `cancelled`."
+          },
+          "work_order": {
+            "type": "object",
+            "description": "`id`: the work order, for `GET /api/v1/workOrder/{id}`."
+          }
+        }
+      },
+      "WorkRequest": {
+        "type": "object",
+        "description": "A `work-request@1` Request: one visit, a line per device.",
+        "required": [
+          "profile",
+          "client_reference",
+          "site",
+          "due_date",
+          "lines"
+        ],
+        "properties": {
+          "cause": {
+            "type": "object",
+            "description": "`code`, and the register's `plan` and `lot`."
+          },
+          "client_reference": {
+            "type": "string",
+            "description": "The register's reference, 1 to 128 characters; the subject of every event."
+          },
+          "due_date": {
+            "type": "string",
+            "description": "The last day, `YYYY-MM-DD`."
+          },
+          "earliest_date": {
+            "type": "string",
+            "description": "The first day the work may be done, `YYYY-MM-DD`."
+          },
+          "extensions": {
+            "type": "object",
+            "description": "The sender's own members; not read."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "1 to 20 lines: `id`, `kind`, `medium`, `device`, `install`, `metering_point`."
+          },
+          "market_precondition": {
+            "type": "string",
+            "description": "`none-needed`, `met`, or `pending`, which is refused."
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 to 4; not read, since the due day decides.",
+            "minimum": 0
+          },
+          "profile": {
+            "type": "string",
+            "description": "`work-request@1`."
+          },
+          "site": {
+            "type": "object",
+            "description": "`id`, and `metering_point` and `address` where the register has them."
           }
         }
       }

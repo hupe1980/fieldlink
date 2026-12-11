@@ -10,6 +10,7 @@
 {%- set search_target = get_url(path="@/docs/_index.md") ~ "?q={search_term_string}" -%}
 {%- set site_id = home ~ "#website" -%}
 {%- set app_id = home ~ "#software" -%}
+{%- set faq_id = home ~ "#questions" -%}
 {%- set author_url = "https://github.com/" ~ config.extra.author -%}
 <script type="application/ld+json">
 {
@@ -53,6 +54,15 @@
       "license": "https://spdx.org/licenses/MIT.html",
       "targetProduct": { "@id": {{ app_id | json_encode() | safe }} },
       "author": { "@type": "Person", "name": {{ config.extra.author | json_encode() | safe }}, "url": {{ author_url | json_encode() | safe }} }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": {{ faq_id | json_encode() | safe }},
+      "mainEntity": [
+        {% for item in section.extra.faq -%}
+        { "@type": "Question", "name": {{ item.q | json_encode() | safe }}, "acceptedAnswer": { "@type": "Answer", "text": {{ item.a | json_encode() | safe }} } }{% if not loop.last %},{% endif %}
+        {% endfor -%}
+      ]
     }
   ]
 }
@@ -455,7 +465,8 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
         <p>
           A Rust library without I/O, a command line whose exit status is the
           verdict, JSON with a fixed field order and a WebAssembly build. Each
-          reason has a code for your program and a sentence for a person.
+          reason has a code for your program and a sentence for a person. Or
+          <a href="{{ get_url(path='@/docs/build-a-service.md') | safe }}">build your own service</a> on the crates.
         </p>
       </article>
     </div>
@@ -543,12 +554,28 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
   </div>
 </section>
 
+<section class="band faq" aria-labelledby="faq-h">
+  <div class="wrap">
+    <header class="band-head">
+      <h2 id="faq-h">Short answers</h2>
+    </header>
+    <dl class="proofs">
+      {% for item in section.extra.faq %}
+      <div>
+        <dt>{{ item.q }}</dt>
+        <dd>{{ item.a }}</dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </div>
+</section>
+
 <section class="band status" aria-labelledby="status-h">
   <div class="wrap">
     <header class="band-head">
       <h2 id="status-h">Status</h2>
       <p class="section-lede">
-        fieldlink is in pre-release development. The examples use fictional firms and orders.
+        fieldlink is experimental and before 1.0: a minor version may break. The examples use fictional firms and orders.
       </p>
     </header>
     <div class="status-grid">
@@ -570,6 +597,7 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
         </h3>
         <ul>
           <li>Jobs arrive over REST or as a spreadsheet, with a check that stores nothing.</li>
+          <li>An asset register <a href="{{ get_url(path='@/docs/work-requests.md') | safe }}">orders exchanges and inspections</a> as <code>work-request@1</code> (TMF697) and hears what became of each device.</li>
           <li>Frameworks name the firm for a postcode. A package is offered by e-mail and taken from a link.</li>
           <li>The firm assigns jobs to its <span lang="de">Monteure</span> from a workspace and states the day, half day or window agreed with the household; a <span lang="de">Monteur</span> does the visit in his phone's browser, and finishes it in a cellar without signal: it is sent once the connection returns.</li>
           <li>Photos are measured for sharpness on the phone and again by the service. A visit that cannot be done ends with a reason and the party responsible; a customer's dispute holds the <span lang="de">Fehlfahrt</span> until it is resolved.</li>

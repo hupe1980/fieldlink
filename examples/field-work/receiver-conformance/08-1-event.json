@@ -30,7 +30,7 @@
         "result": {
           "shape": "work-report.v1",
           "href": "https://fieldlink.example/api/v1/jobs/00004000-0000-4000-8000-000000000320/results/00004000-0000-4000-8000-000000000321",
-          "digest": "sha256:49934de6c8eefa139e1b792b89a293bdaf4a5cc41126d54fc8f2506a1dc3d647"
+          "digest": "sha256:1cff271bad2802a5089b5e8b4955e8c1611fe2a119a315ba92a9f910ca49f3c0"
         },
         "visit_id": "00004000-0000-4000-8000-000000000321",
         "attempt": 1,

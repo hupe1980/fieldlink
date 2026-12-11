@@ -9,8 +9,8 @@ import type { Shape } from "../../ui/icons";
 type Package = Schemas["Package"];
 
 /** „36 Zählerwechsel · 48143–48149 · fällig bis 31.01.2027" */
-export const packageLine = (t: T, pkg: Pick<Package, "count" | "job_type_name" | "postcodes" | "last_due">): string =>
-  [`${pkg.count} ${pkg.job_type_name}`, formatPostcodes(pkg.postcodes), t("packages.due", { date: formatDate(pkg.last_due) })].filter(Boolean).join(" · ");
+export const packageLine = (t: T, pkg: Pick<Package, "count" | "job_type_name" | "postcodes" | "last_due" | "plan">): string =>
+  [`${pkg.count} ${pkg.job_type_name}`, formatPostcodes(pkg.postcodes), t("packages.due", { date: formatDate(pkg.last_due) }), pkg.plan ? t("packages.plan", { plan: pkg.plan }) : null].filter(Boolean).join(" · ");
 
 export const PACKAGE_SHAPE: Record<Package["state"], Shape> = { proposed: "open", offered: "wait", taken: "yes", unplaced: "mark" };
 export const JOB_SHAPE: Record<JobState, Shape> = { created: "open", offered: "wait", placed: "yes", unplaced: "mark", cancelled: "no", submitted: "yes", accepted: "yes", settled: "yes", failed: "no" };

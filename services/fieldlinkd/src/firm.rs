@@ -254,7 +254,7 @@ pub async fn firm_link_send(
 /// ended.
 const JOBS: &str = "
     SELECT j.id, j.reference, j.job_type, j.catalog_version, j.street, j.house_number, j.addition,
-           j.postcode, j.town, j.location_label, j.customer_name, j.serial, j.not_before, j.due, j.state,
+           j.postcode, j.town, j.location_label, j.customer_name, j.serial, j.document ->> 'install' AS install, j.not_before, j.due, j.state,
            j.failed_visits, j.returns, j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half, a.day AS assigned_day, m.person AS assigned_person,
            m.name AS assigned_name, (v.id IS NOT NULL) AS started, v.started_at AS visit_started,
            GREATEST(v.started_at, (SELECT MAX(p.created_at) FROM photo p WHERE p.visit_id = v.id))
@@ -428,6 +428,7 @@ async fn job(
         customer_name: row.try_get("customer_name")?,
         location_label: row.try_get("location_label")?,
         serial: row.try_get("serial")?,
+        install: row.try_get("install")?,
         not_before: row.try_get("not_before")?,
         due: row.try_get("due")?,
         state: code,

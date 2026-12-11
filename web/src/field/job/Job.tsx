@@ -190,6 +190,7 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
         <li>{t("field.day.reference", { reference: job.reference })}</li>
         {job.customer_name ? <li>{job.customer_name}</li> : null}
         {job.serial ? <li className="num">{t("field.job.meter", { serial: job.serial })}</li> : null}
+        {job.install ? <li>{t("field.job.install", { install: job.install })}</li> : null}
         {job.registers.length ? <li className="num">{t("field.job.registers", { registers: job.registers.map((register) => `${register.code} ${register.unit}`).join(" · ") })}</li> : null}
         <li className="num">{t("field.job.due", { date: formatDate(job.due) })}</li>
         {job.failed_visits > 0 ? <li className="num">{t("field.job.failedVisits", { failed: job.failed_visits, allowed: job.attempts_allowed })}</li> : null}

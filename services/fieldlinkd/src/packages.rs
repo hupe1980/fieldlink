@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::extract::State;
 use fieldlink_core::job::validate;
+use fieldlink_core::limits::MAX_DOCUMENTS;
 use fieldlink_core::package::{MAIL_NOT_SENT, NO_ANSWER, summarise};
 use fieldlink_core::{
     Date, HistoryCause, JobDocument, JobState, PackageState, PackageSummary, ValidJob, eligible,
@@ -99,6 +100,7 @@ async fn from_row(state: &AppState, row: &PgRow) -> ApiResult<api::Package> {
             code,
         }),
         note: row.try_get("note")?,
+        plan: row.try_get("plan")?,
         history: None,
         eligibility: None,
         catalog_version: row.try_get("catalog_version")?,
@@ -116,7 +118,7 @@ pub async fn select(
 ) -> ApiResult<Vec<api::Package>> {
     let rows = sqlx::query(
         "SELECT id, firm, job_type, count, summary, state, offered_at, answer_due, answered_at,
-                reason, note, catalog_version, framework_version
+                reason, note, plan, catalog_version, framework_version
          FROM package
          WHERE ($1::uuid IS NULL OR arrival_id = $1) AND ($2::text IS NULL OR state = $2)
            AND count > 0
@@ -137,7 +139,7 @@ pub async fn select(
 async fn read_full(conn: &mut PgConnection, state: &AppState, id: Uuid) -> ApiResult<api::Package> {
     let row = sqlx::query(
         "SELECT id, firm, job_type, count, summary, state, offered_at, answer_due, answered_at,
-                reason, note, catalog_version, framework_version, created_at
+                reason, note, plan, catalog_version, framework_version, created_at
          FROM package WHERE id = $1",
     )
     .bind(id)
@@ -189,33 +191,64 @@ async fn read_full(conn: &mut PgConnection, state: &AppState, id: Uuid) -> ApiRe
 }
 
 /// Forms one proposed package for each firm and job type among the jobs an arrival
-/// created; jobs no framework covers stay without one.
+/// created; jobs no framework covers stay without one. Jobs of a `plan` join its
+/// proposed package of the month they are due in: a register sends a visit at a time,
+/// and nobody calls off visits one by one.
 pub async fn propose(
     conn: &mut PgConnection,
     state: &AppState,
     arrival_id: Uuid,
+    plan: Option<&str>,
     created: &[Created],
 ) -> ApiResult<Vec<api::Package>> {
-    let mut groups: BTreeMap<(String, String), (Vec<Uuid>, Vec<ValidJob>)> = BTreeMap::new();
+    type Key = (String, String, Option<String>);
+    let mut groups: BTreeMap<Key, (Vec<Uuid>, Vec<ValidJob>)> = BTreeMap::new();
     for item in created {
         let Some((firm, _)) = &item.firm else {
             continue;
         };
-        let key = (firm.clone(), item.job.job_type.as_str().to_owned());
+        let month = plan.map(|_| item.job.due_day().iso()[..7].to_owned());
+        let key = (firm.clone(), item.job.job_type.as_str().to_owned(), month);
         let group = groups.entry(key).or_default();
         group.0.push(item.id);
         group.1.push(item.job.clone());
     }
     let now = state.clock.now();
     let (mut job_ids, mut package_ids) = (Vec::new(), Vec::new());
-    for ((firm, job_type), (ids, jobs)) in groups {
+    for ((firm, job_type, month), (ids, jobs)) in groups {
         let framework = state.framework(&firm).ok_or_else(Problem::internal)?;
+        let open: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM package
+             WHERE plan = $1 AND plan_month = $2 AND firm = $3 AND job_type = $4
+               AND catalog_version = $5 AND framework_version = $6 AND state = 'proposed'
+               AND count BETWEEN 1 AND $7
+             ORDER BY id DESC LIMIT 1 FOR UPDATE",
+        )
+        .bind(plan)
+        .bind(&month)
+        .bind(&firm)
+        .bind(&job_type)
+        .bind(state.catalog.version().as_str())
+        .bind(framework.version.as_str())
+        .bind(i32::try_from(MAX_DOCUMENTS.saturating_sub(ids.len())).unwrap_or(0))
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some(id) = open {
+            sqlx::query("UPDATE job SET package_id = $1 WHERE id = ANY($2)")
+                .bind(id)
+                .bind(&ids)
+                .execute(&mut *conn)
+                .await?;
+            resummarise(conn, state, id).await?;
+            continue;
+        }
         let summary = summarise(&jobs, framework).ok_or_else(Problem::internal)?;
         let id = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO package (id, arrival_id, firm, job_type, count, summary, last_due,
-                                catalog_version, framework_version, state, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'proposed', $10)",
+                                catalog_version, framework_version, state, created_at,
+                                plan, plan_month)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'proposed', $10, $11, $12)",
         )
         .bind(id)
         .bind(arrival_id)
@@ -227,6 +260,8 @@ pub async fn propose(
         .bind(state.catalog.version().as_str())
         .bind(framework.version.as_str())
         .bind(now)
+        .bind(plan)
+        .bind(&month)
         .execute(&mut *conn)
         .await?;
         package_ids.extend(std::iter::repeat_n(id, ids.len()));

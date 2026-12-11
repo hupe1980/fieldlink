@@ -71,7 +71,7 @@ pub async fn layer(
     };
     let (Some(role), Some(key)) = (role, valid_key(&key)) else {
         return Problem::invalid(
-            "Der Idempotency-Key besteht aus 1 bis 200 sichtbaren ASCII-Zeichen.",
+            "Der Idempotency-Key besteht aus 1 bis 200 druckbaren ASCII-Zeichen, ohne Leerzeichen am Rand.",
         )
         .into_response();
     };
@@ -83,7 +83,8 @@ pub async fn layer(
 
 fn valid_key(value: &HeaderValue) -> Option<String> {
     let key = value.to_str().ok()?;
-    let plain = (1..=200).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_graphic());
+    let printable = |b: u8| b.is_ascii_graphic() || b == b' ';
+    let plain = (1..=200).contains(&key.len()) && key.trim() == key && key.bytes().all(printable);
     plain.then(|| key.to_owned())
 }
 

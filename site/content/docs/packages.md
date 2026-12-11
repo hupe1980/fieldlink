@@ -1,7 +1,7 @@
 +++
 title = "Packages and offers"
 description = "A package from proposal to call-off to the firm's answer: eligibility for the last due day, the offer e-mail and page, what they show and withhold, the deadline and the Eingang."
-weight = 57
+weight = 58
 
 [extra]
 group = "The service"
@@ -43,6 +43,10 @@ not at all.
 An import or a request of documents proposes one package for each firm and job type
 among the jobs it created. Jobs
 [no framework covers](@/docs/frameworks.md#which-firm-does-a-job) get none.
+
+Jobs that an asset register [requested](@/docs/work-requests.md#packages-by-plan) under
+one plan, due in the same month, join one proposed package until it is called off; the
+package shows the `plan`.
 
 A package carries a summary, and the summary is all a firm may know before it takes
 the package: the job type, the number of jobs, the postcodes, the streets with the

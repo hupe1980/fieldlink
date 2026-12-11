@@ -200,7 +200,7 @@ async fn checked(
     } else {
         for (index, filter) in input.filters.iter().enumerate() {
             match filters::parse(filter) {
-                Ok(filter) => parsed.extend(filter),
+                Ok(filter) => parsed.push(filter),
                 Err(refused) => fault(
                     &format!("/filters/{index}"),
                     "invalid-filter",

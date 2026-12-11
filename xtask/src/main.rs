@@ -335,7 +335,19 @@ fn catalogs(root: &Path) -> [PathBuf; 3] {
 
 /// What the `data` of each event type may hold, as paths of property names. A
 /// property is added here on purpose or not at all: events leave the deployment.
-const EVENT_DATA: [(&str, &[&str]); 18] = [
+const EVENT_DATA: [(&str, &[&str]); 19] = [
+    (
+        "de.fieldlink.work-order.changed",
+        &[
+            "lines",
+            "lines.id",
+            "lines.job_id",
+            "lines.result",
+            "lines.result.shape",
+            "lines.result.href",
+            "lines.result.digest",
+        ],
+    ),
     (
         "de.fieldlink.job.created",
         &["job_id", "client_reference", "job_type", "covered", "firm"],

@@ -16,7 +16,7 @@
     "job_id": "00004000-0000-4000-8000-000000000190",
     "client_reference": "R-004",
     "result": {
-      "digest": "sha256:a062e05cc1ef34463ab4bf356b52f4be995c712cd2c09ad9cd8a1400fa44beaf",
+      "digest": "sha256:e43356fcdb08327a0248209b7218dff44a0ed80be5cf64dad6ab913e8a8cd542",
       "shape": "repair.v1",
       "href": "https://fieldlink.example/api/v1/jobs/00004000-0000-4000-8000-000000000190/results/00004000-0000-4000-8000-000000000191"
     },

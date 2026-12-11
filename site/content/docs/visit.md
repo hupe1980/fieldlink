@@ -1,7 +1,7 @@
 +++
 title = "The visit"
 description = "A visit from its start to its end: submitted with complete evidence, ended with an outcome and its reason, who is responsible, a customer's dispute, how many attempts a job has, and what a cancel does meanwhile."
-weight = 59
+weight = 60
 
 [extra]
 group = "The service"

@@ -50,6 +50,7 @@ export const field: typeof source = {
     },
     job: {
       meter: "Meter {serial}",
+      install: "To install: {install}",
       registers: "Registers {registers}",
       due: "Due by {date}",
       failedVisits: "{failed} of {allowed} visits failed",

@@ -104,6 +104,13 @@
             "null"
           ]
         },
+        "install": {
+          "description": "What to install, such as a class or a model: shown to the firm and the Monteur\nas written; at most 200 characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "not_before": {
           "description": "The earliest moment: `YYYY-MM-DD` or an RFC 3339 instant.",
           "type": [

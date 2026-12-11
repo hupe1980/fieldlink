@@ -1,14 +1,14 @@
 {
   "format": "fieldlink.receiver.v1",
   "intake_day": "2026-11-24",
-  "input_schema_digest": "sha256:22a7a41d4625aef291500877ccd07514b952c0419f44c1cdbd727db9c9592a5d",
+  "input_schema_digest": "sha256:8294d901226779205b297e0ecec543f4c2bc2d29bd6450ba1458d6d38c32e4ca",
   "mappings": {
     "exchange": {
       "scope": {
         "profile": "zaehlerwechsel",
-        "catalog_version": "sha256:debcbfcaade6ed93016200dd17369d7dae09659bfb5e709cf22006c77274b77d",
+        "catalog_version": "sha256:cdab631cf1061bb894290af8b8ed22ba817efd161c2a4129062bf2714ada16bf",
         "shape": "device-change.v1",
-        "schema_digest": "sha256:2ad9f0e8603686826dd491e0300ac570ea719b15909bfd05a2f9c936ee6f942e",
+        "schema_digest": "sha256:17a766e7ff245586c6de6111c1ca454b3c4569a18c2facae083132e3599c09d8",
         "receiver": "meter-register",
         "environment": "reference",
         "action": "record-exchange",
@@ -56,7 +56,7 @@
     "repair": {
       "scope": {
         "profile": "telco-repair",
-        "catalog_version": "sha256:debcbfcaade6ed93016200dd17369d7dae09659bfb5e709cf22006c77274b77d",
+        "catalog_version": "sha256:cdab631cf1061bb894290af8b8ed22ba817efd161c2a4129062bf2714ada16bf",
         "shape": "repair.v1",
         "schema_digest": "sha256:26985490bf7f319564955f9bf717caa0ff2fd35af0831fa9b2383d556466a52d",
         "receiver": "service-desk",
@@ -86,7 +86,7 @@
     "failed-repair": {
       "scope": {
         "profile": "telco-repair",
-        "catalog_version": "sha256:debcbfcaade6ed93016200dd17369d7dae09659bfb5e709cf22006c77274b77d",
+        "catalog_version": "sha256:cdab631cf1061bb894290af8b8ed22ba817efd161c2a4129062bf2714ada16bf",
         "shape": "repair.v1",
         "schema_digest": "sha256:26985490bf7f319564955f9bf717caa0ff2fd35af0831fa9b2383d556466a52d",
         "receiver": "service-desk",
@@ -116,9 +116,9 @@
     "site-inspection": {
       "scope": {
         "profile": "site-inspection",
-        "catalog_version": "sha256:debcbfcaade6ed93016200dd17369d7dae09659bfb5e709cf22006c77274b77d",
+        "catalog_version": "sha256:cdab631cf1061bb894290af8b8ed22ba817efd161c2a4129062bf2714ada16bf",
         "shape": "work-report.v1",
-        "schema_digest": "sha256:82909f962d30578f33d5415649ddb09b6c38937cc071d69d7d94e271c0c353d2",
+        "schema_digest": "sha256:578aa4c5633032a30fc746abc0ca7efe0d7dfc2bbbea91badf1e323c26236b14",
         "receiver": "site-inspection-reference",
         "environment": "reference",
         "action": "file-inspection",
@@ -156,7 +156,7 @@
     "hems-commissioning": {
       "scope": {
         "profile": "hems-commissioning",
-        "catalog_version": "sha256:debcbfcaade6ed93016200dd17369d7dae09659bfb5e709cf22006c77274b77d",
+        "catalog_version": "sha256:cdab631cf1061bb894290af8b8ed22ba817efd161c2a4129062bf2714ada16bf",
         "shape": "commissioning.v1",
         "schema_digest": "sha256:7299c01e964440fd2c4d82456e124b7a159a67d54da5d9360ee1f324c13ed365",
         "receiver": "hems-commissioning-reference",
@@ -195,7 +195,7 @@
           "ordinal": 1,
           "previous": null,
           "visit_id": "00004000-0000-4000-8000-000000000065",
-          "digest": "sha256:ed417a64598054d784205c54b6d2a2a802b72be1d5021941e77e419202919b72",
+          "digest": "sha256:6d9d8ec6bd19d2346807ab54d8720e59a7d80a812adde9dc1f38f52b07631b86",
           "mapping": "exchange",
           "result": "01-1-result.json",
           "events": [
@@ -234,7 +234,7 @@
           "ordinal": 1,
           "previous": null,
           "visit_id": "00004000-0000-4000-8000-0000000000c9",
-          "digest": "sha256:72d4bf298ad59a08992fe30bb1884624a57c66d9f7f0ca4ec894519c50fa19cb",
+          "digest": "sha256:d5cb049646b977d61d445d547889cde183ec7db31dc6a636bcd62c4f26b7f4b0",
           "mapping": "repair",
           "result": "02-1-result.json",
           "events": [
@@ -246,9 +246,9 @@
         },
         {
           "ordinal": 2,
-          "previous": "sha256:72d4bf298ad59a08992fe30bb1884624a57c66d9f7f0ca4ec894519c50fa19cb",
+          "previous": "sha256:d5cb049646b977d61d445d547889cde183ec7db31dc6a636bcd62c4f26b7f4b0",
           "visit_id": "00004000-0000-4000-8000-0000000000ca",
-          "digest": "sha256:a719d537b17a7545cf43b09e8a8c1a628f4142826d34e0a620751b28f769ed9c",
+          "digest": "sha256:d7b0ffcbdcc88f0ccb2208e436c96dab70b89cf0145c06f851e0095ad5b9be0c",
           "mapping": "repair",
           "result": "02-2-result.json",
           "events": [
@@ -277,7 +277,7 @@
           "ordinal": 1,
           "previous": null,
           "visit_id": "00004000-0000-4000-8000-00000000012d",
-          "digest": "sha256:61df45857b871d509239caf77a16e4a51edef91ac8446a7457a6fce87e410ff6",
+          "digest": "sha256:aa0e4ace15e60c5ab9f300291ad76b5b61ae1e5c8714f39eaa7e6bb77b123e38",
           "mapping": "repair",
           "result": "03-1-result.json",
           "events": [
@@ -306,7 +306,7 @@
           "ordinal": 1,
           "previous": null,
           "visit_id": "00004000-0000-4000-8000-000000000191",
-          "digest": "sha256:a062e05cc1ef34463ab4bf356b52f4be995c712cd2c09ad9cd8a1400fa44beaf",
+          "digest": "sha256:e43356fcdb08327a0248209b7218dff44a0ed80be5cf64dad6ab913e8a8cd542",
           "mapping": "failed-repair",
           "result": "04-1-result.json",
           "events": [
@@ -335,7 +335,7 @@
           "ordinal": 1,
           "previous": null,
           "visit_id": "00004000-0000-4000-8000-0000000001f5",
-          "digest": "sha256:28939c10ea9b4b5fa79d0d1ff16e09414e2f7839298bb023531609b84ba5eb0c",
+          "digest": "sha256:d2d1a34a625458b41b71f2ba6103ccdbdb64437c98bb6e2ca2481bc092cb009c",
           "mapping": "repair",
           "result": "05-1-result.json",
           "events": [
@@ -389,7 +389,7 @@
           "ordinal": 1,
           "previous": null,
           "visit_id": "00004000-0000-4000-8000-0000000002bd",
-          "digest": "sha256:3ee5d14e37f07e4f9c8de65570ceb871753a9c021d0261c45a9c15e8c1d8b8ab",
+          "digest": "sha256:97a4f51db0a975c04ea765df581faf56f1f0799623a84ffd4dc30b3df6e0d928",
           "mapping": "repair",
           "result": "07-1-result.json",
           "events": [
@@ -419,7 +419,7 @@
           "ordinal": 1,
           "previous": null,
           "visit_id": "00004000-0000-4000-8000-000000000321",
-          "digest": "sha256:49934de6c8eefa139e1b792b89a293bdaf4a5cc41126d54fc8f2506a1dc3d647",
+          "digest": "sha256:1cff271bad2802a5089b5e8b4955e8c1611fe2a119a315ba92a9f910ca49f3c0",
           "mapping": "site-inspection",
           "result": "08-1-result.json",
           "events": [
@@ -448,7 +448,7 @@
           "ordinal": 1,
           "previous": null,
           "visit_id": "00004000-0000-4000-8000-000000000385",
-          "digest": "sha256:36cd13b391e6079091931844567d0782d9d74dd5363ff0ef6dc9c83a545fca7f",
+          "digest": "sha256:7d868219cb161362a375876783066c3c3b855892dbbb0070149d653ebf7de616",
           "mapping": "hems-commissioning",
           "result": "09-1-result.json",
           "events": [

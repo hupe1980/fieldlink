@@ -1,7 +1,7 @@
 +++
 title = "The CLI"
 description = "Use the fieldlink CLI for catalogues, field decisions, imports, receiver rehearsals and record verification. Includes JSON output and exit statuses."
-weight = 60
+weight = 69
 
 [extra]
 group = "Reference"

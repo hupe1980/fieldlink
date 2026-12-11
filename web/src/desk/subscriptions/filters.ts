@@ -10,7 +10,7 @@ export const NAMESPACE = "de.fieldlink.";
 export const APPOINTMENT = "urn:open-utility-stack:appointment:1";
 
 /** The areas a subscription is made of here, widest first; `""` is every event. */
-export const AREAS = ["", "appointment", "job", "visit", "package", "statement", "erasure"] as const;
+export const AREAS = ["", "appointment", "job", "visit", "package", "statement", "work-order", "erasure"] as const;
 export type Area = (typeof AREAS)[number];
 export type Filter = Record<string, unknown>;
 
@@ -21,6 +21,7 @@ const WORD: Record<Area, MessageKey> = {
   visit: "abos.area.visit",
   package: "abos.area.package",
   statement: "abos.area.statement",
+  "work-order": "abos.area.workOrder",
   erasure: "abos.area.erasure",
 };
 

@@ -22,6 +22,7 @@ import { ObjectSheet } from "./ObjectSheet";
 import { ResultPanel } from "./ResultPanel";
 import { Results } from "./Results";
 import { Visits } from "./Visits";
+import { WorkOrder } from "./WorkOrder";
 
 const route = getRouteApi("/desk/auftraege/$id");
 
@@ -58,6 +59,7 @@ export function JobPage() {
     [t("jobs.address"), site ? placeOf({ ...site, location_label: null }, t) : job.location_label ?? job.document.site_ref ?? placeOf(job, t)],
     [t("jobs.customer"), job.customer_name],
     [t("jobs.serial"), job.serial, true],
+    [t("jobs.install"), job.document.install],
     [t("jobs.registers"), job.document.registers?.map((register) => `${register.code} (${register.unit})`).join(", ")],
     [t("jobs.assets"), job.document.assets?.join(", "), true],
     [t("jobs.notBefore"), job.not_before ? formatDate(job.not_before) : null],
@@ -152,6 +154,7 @@ export function JobPage() {
               <p className="m-0">{t("jobs.noPackage")}</p>
             )}
           </section>
+          <WorkOrder job={job} />
         </div>
       </div>
       <AcceptDialog job={search.abnehmen ? job : null} onClose={closeDialogs} onDone={decided} />

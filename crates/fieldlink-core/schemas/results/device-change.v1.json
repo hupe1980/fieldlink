@@ -414,6 +414,31 @@
             "kept"
           ],
           "description": "The photo; `null` when the job type has no capture for it."
+        },
+        "plate": {
+          "type": "object",
+          "description": "What the job type asks to be copied from the installed device's plate; absent when it asks for none.",
+          "minProperties": 1,
+          "properties": {
+            "number": {
+              "type": "string",
+              "description": "The device's own number, such as the one of DIN 43863-5.",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "approval": {
+              "type": "string",
+              "description": "The number of its type approval.",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "marking_year": {
+              "type": "string",
+              "description": "The year of its metrology marking, as typed.",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          }
         }
       },
       "required": [

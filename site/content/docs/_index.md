@@ -21,18 +21,18 @@ pages = ["catalogue", "eligibility", "completeness", "golden-tests"]
 
 [[extra.groups]]
 name = "The service"
-pages = ["frameworks", "job-document", "import", "packages", "field-app", "visit", "photo-checks", "result-document", "acceptance", "statements", "record"]
+pages = ["frameworks", "job-document", "import", "work-requests", "packages", "field-app", "visit", "photo-checks", "result-document", "acceptance", "statements", "record"]
 
 [[extra.groups]]
 name = "Reference"
-pages = ["cli", "api", "webhooks", "running", "keys", "sources"]
+pages = ["cli", "api", "webhooks", "running", "keys", "sources", "build-a-service"]
 +++
 
 fieldlink answers two questions about a contracted job, each with its reasons:
 <span lang="de">„Darf er?“</span> (may this firm and this Monteur do the job on
 this day) and <span lang="de">„Ist es fertig?“</span> (is the evidence of the
 visit complete). Both read a catalogue of job types that its author tests like
-code. The service, `fieldlinkd`, takes jobs as documents or as a spreadsheet,
+code. The service, `fieldlinkd`, takes jobs as documents, as a spreadsheet or from an asset register,
 groups them into packages for the contracted firms and offers each package to
 its firm. The firm assigns the jobs to its Monteure, a Monteur does the visit with
 his phone, and the result leaves for the client's system as a signed event.
@@ -67,6 +67,8 @@ his phone, and the result leaves for the client's system as a signed event.
   price.
 - [Importing a list](@/docs/import.md): a spreadsheet becomes jobs, with a check
   that stores nothing and one sentence for every row that is not ready.
+- [Work requests](@/docs/work-requests.md): an asset register orders exchanges and
+  inspections, and hears of every device what became of it.
 - [Packages and offers](@/docs/packages.md): the call-off, the e-mail and the page
   the firm answers from, the deadline.
 - [The firm's workspace and the field app](@/docs/field-app.md): the links a
@@ -101,6 +103,8 @@ his phone, and the result leaves for the client's system as a signed event.
   one, retries, order and which addresses are allowed.
 - [The CLI](@/docs/cli.md): `--json` prints each answer as one line with a
   fixed field order, and the exit status is the verdict.
+- [Build your own service](@/docs/build-a-service.md): which crate does what, and the
+  contracts that let you replace one side.
 - From Rust: [compile](@/docs/catalogue.md#from-rust),
   [eligible](@/docs/eligibility.md#from-rust),
   [complete](@/docs/completeness.md#from-rust) and
@@ -114,6 +118,7 @@ The pages keep these terms.
 | Term | Meaning |
 |---|---|
 | Auftragstyp | A job type: one kind of field job, such as a meter exchange. One TOML file in the catalogue. |
+| Arbeitsauftrag | A work order: what an asset register asked for at one visit, one line per device. |
 | Auftraggeber | The entity that gives the work: a Stadtwerk, a Netzbetreiber (network operator) or a Messstellenbetreiber (metering operator). |
 | Nachweis | A dated proof that a firm or a person holds a qualification, such as an entry in the Handwerksrolle. |
 | Rahmenvertrag | A framework agreement with a firm: its job types, its postcodes and its prices. |

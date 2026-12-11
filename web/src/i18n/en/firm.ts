@@ -83,6 +83,7 @@ export const firm: typeof source = {
       facts: "Details",
       customer: "Customer",
       serial: "Meter number",
+      install: "To install",
       due: "Due by",
       notBefore: "Not before",
       agreed: "Agreed with the customer",

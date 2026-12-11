@@ -478,3 +478,17 @@ fn the_digest_is_of_the_job_not_of_its_spelling() {
     assert_eq!(job.digest(), job.document().digest());
     assert!(job.digest().starts_with("sha256:"));
 }
+
+#[test]
+fn what_to_install_is_the_client_s_own_text() {
+    let mut value = document();
+    value["install"] = json!("Moderne Messeinrichtung, Dreipunkt");
+    let job = check(&value).unwrap();
+    assert_eq!(
+        job.install.as_deref(),
+        Some("Moderne Messeinrichtung, Dreipunkt")
+    );
+    assert_eq!(job.document().as_value(), &value);
+    value["install"] = json!("a\nb");
+    assert_eq!(faults(&value), ["/install invalid-text"]);
+}

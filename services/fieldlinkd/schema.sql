@@ -19,7 +19,7 @@ CREATE TABLE clock (
 
 CREATE TABLE arrival (
     id                 uuid PRIMARY KEY,
-    source             text        NOT NULL CHECK (source IN ('rest', 'sheet')),
+    source             text        NOT NULL CHECK (source IN ('rest', 'sheet', 'work-request')),
     file_name          text,
     headers            jsonb,
     -- The rows of an open arrival; removed when it is committed.
@@ -84,9 +84,13 @@ CREATE TABLE package (
     answered_at       timestamptz,
     reason            text,
     note              text,
+    -- For requested work: the register's plan and the month it is due in (`2027-03`).
+    plan              text,
+    plan_month        text,
     created_at        timestamptz NOT NULL
 );
 CREATE INDEX package_state ON package (state, answer_due);
+CREATE INDEX package_plan  ON package (plan, plan_month) WHERE state = 'proposed' AND plan IS NOT NULL;
 
 CREATE TABLE job (
     id              uuid PRIMARY KEY,
@@ -160,6 +164,34 @@ CREATE INDEX job_package            ON job (package_id);
 CREATE INDEX job_uncovered        ON job (postcode) WHERE firm IS NULL;
 CREATE INDEX job_firm             ON job (firm, state, postcode, street);
 CREATE INDEX job_firm_site        ON job (firm, state, id) WHERE document ? 'site_ref';
+
+-- Work an asset register requested: one row per request, one line per job. The
+-- address stays with the jobs.
+CREATE TABLE work_order (
+    id             uuid PRIMARY KEY,
+    reference      text        NOT NULL UNIQUE,
+    -- Tells the same request again from another one under its reference.
+    request_digest text        NOT NULL,
+    site           text        NOT NULL,
+    cause          text,
+    plan           text,
+    lot            text,
+    -- `work-request@1` as the newest event carries it.
+    document       jsonb       NOT NULL,
+    created_at     timestamptz NOT NULL
+);
+CREATE TABLE work_line (
+    work_order_id uuid     NOT NULL REFERENCES work_order (id),
+    position      smallint NOT NULL,
+    line_id       text     NOT NULL,
+    kind          text     NOT NULL,
+    medium        text     NOT NULL,
+    -- The device as the register named it.
+    device        jsonb,
+    job_id        uuid     NOT NULL UNIQUE REFERENCES job (id),
+    PRIMARY KEY (work_order_id, position),
+    UNIQUE (work_order_id, line_id)
+);
 
 CREATE TABLE job_history (
     id         uuid PRIMARY KEY,
@@ -655,7 +687,15 @@ DECLARE
     target uuid;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
-        IF TG_TABLE_NAME = 'objection_answer' THEN
+        IF TG_TABLE_NAME = 'event' THEN
+            -- Only the data of a work order's event holds what an erasure takes.
+            IF to_jsonb(NEW) - 'data' = to_jsonb(OLD) - 'data' THEN
+                SELECT l.job_id INTO target
+                FROM work_order o JOIN work_line l ON l.work_order_id = o.id
+                WHERE OLD.type = 'de.fieldlink.work-order.changed' AND o.reference = OLD.subject
+                  AND erasing(l.job_id);
+            END IF;
+        ELSIF TG_TABLE_NAME = 'objection_answer' THEN
             SELECT job_id INTO target FROM line_objection WHERE id = OLD.objection_id;
         ELSE
             target := OLD.job_id;
@@ -670,7 +710,7 @@ $$;
 CREATE TRIGGER job_history_append_only BEFORE UPDATE OR DELETE ON job_history
     FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
 CREATE TRIGGER event_append_only BEFORE UPDATE OR DELETE ON event
-    FOR EACH ROW EXECUTE FUNCTION refuse_change();
+    FOR EACH ROW EXECUTE FUNCTION refuse_change_but_erasure();
 
 CREATE TRIGGER catalog_version_append_only BEFORE UPDATE OR DELETE ON catalog_version
     FOR EACH ROW EXECUTE FUNCTION refuse_change();
@@ -785,6 +825,15 @@ BEGIN
     RETURN removed;
 END
 $$;
+-- A `work-request@1` document without the readings and photos of one line.
+CREATE FUNCTION without_readings(document jsonb, line text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+    SELECT jsonb_set(document, '{lines}', jsonb_agg(
+        CASE WHEN l ->> 'id' = line
+             THEN (l - 'evidence') #- '{removed,readings}' #- '{installed,readings}'
+             ELSE l END
+        ORDER BY position))
+    FROM jsonb_array_elements(document -> 'lines') WITH ORDINALITY AS u(l, position)
+$$;
 -- Erases a household's data from a job for `erasure@1`. The name, the address, the
 -- notes, the captures, the result documents and the photos go; the job, its history,
 -- its digests and its money stay. Answers the digests of the removed photos, whose
@@ -808,6 +857,12 @@ BEGIN
     UPDATE household_link SET ended_at = at WHERE job_id = target AND ended_at IS NULL;
     DELETE FROM day_request WHERE job_id = target;
     UPDATE result SET document = '' WHERE job_id = target AND document <> '';
+    UPDATE work_order o SET document = without_readings(o.document, l.line_id)
+    FROM work_line l WHERE l.work_order_id = o.id AND l.job_id = target;
+    UPDATE event e SET data = without_readings(e.data, l.line_id)
+    FROM work_line l JOIN work_order o ON o.id = l.work_order_id
+    WHERE l.job_id = target AND e.subject = o.reference
+      AND e.type = 'de.fieldlink.work-order.changed';
     UPDATE objection SET note = NULL WHERE job_id = target AND note IS NOT NULL;
     UPDATE objection_answer SET text = '' WHERE text <> ''
         AND objection_id IN (SELECT id FROM line_objection WHERE job_id = target);
@@ -833,10 +888,10 @@ REVOKE ALL ON FUNCTION purge_deliveries(timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION purge_deliveries(timestamptz) TO fieldlink_app;
 
 GRANT SELECT ON meta TO fieldlink_app;
-GRANT SELECT, INSERT, UPDATE ON clock, mapping, package, job, mail TO fieldlink_app;
+GRANT SELECT, INSERT, UPDATE ON clock, mapping, package, job, mail, work_order TO fieldlink_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON arrival, idempotency_key TO fieldlink_app;
 GRANT SELECT, INSERT, DELETE ON offer_link TO fieldlink_app;
-GRANT SELECT, INSERT ON erasure, job_history, event, catalog_version, result_contract, result, delivery_attempt TO fieldlink_app;
+GRANT SELECT, INSERT ON work_line, erasure, job_history, event, catalog_version, result_contract, result, delivery_attempt TO fieldlink_app;
 GRANT SELECT, INSERT ON framework_version, notice, acceptance, objection, statement,
     statement_line, statement_payment, line_objection, objection_answer, visit_dispute
     TO fieldlink_app;

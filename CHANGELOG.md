@@ -6,6 +6,44 @@ All notable changes to fieldlink. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-11
+
+### Added
+
+- `POST /api/v1/workOrder` takes the stack's `work-request@1` (TMF697) from an
+  asset register: one request per visit, a job per device, all of them or none.
+  `GET /api/v1/workOrder/{id}` returns its newest state.
+- `de.fieldlink.work-order.changed` (`work-request@1`) for every change of a
+  line. A completed line carries the removed and the installed device with plate,
+  readings and seals, and the photos' digests.
+  An erasure takes readings and evidence out of the stored events too.
+- `work-requests.toml` and `sites.csv` in the data directory: which job type does
+  requested work, and the addresses of sites whose register keeps none.
+- Requested visits of one plan and month join one proposed package; a package has
+  `plan`.
+- The job type profile `device-work.v1`, the sample job type `turnuswechsel`, and
+  the captures `new.number`, `new.approval` and `new.marking_year`, which fill
+  `new_device.plate` of `device-change.v1`.
+- `install` on a job: what to install, shown on the Desk, to the firm and to the
+  Monteur, and importable as a column („Einzubauen“).
+- The Desk shows a job's work order and the other devices of the visit, and offers
+  „Arbeitsaufträge“ as an area of a subscription.
+
+### Changed
+
+- **Breaking:** a client system's token needs the header `typ` `at+jwt` or
+  `application/at+jwt` (RFC 9068 § 4). `JWT` and no `typ` are refused, since an ID
+  token carries them.
+- **Breaking:** `erasure.confirmed` names the Confirmation's own schema,
+  `urn:open-utility-stack:erasure:1:confirmation`, as `dataschema`.
+- `work-report.v1` admits every outcome of a failed visit.
+- An `Idempotency-Key` may hold spaces, not at its ends.
+- `cloudevents-kit` 0.2, `metering` 0.36.
+
+### Fixed
+
+- `lettre` 0.11.26 (RUSTSEC-2026-0665 to RUSTSEC-2026-0669).
+
 ## [0.4.0] — 2026-12-07
 
 ### Added
@@ -200,7 +238,8 @@ statement and an Akte anyone can verify offline.
   Einsatz, German first with an English translation.
 - The docs site with the playground and the offline Akte verifier.
 
-[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.5.0
 [0.4.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.4.0
 [0.3.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.3.0
 [0.2.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.2.0

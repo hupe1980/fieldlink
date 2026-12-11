@@ -8,6 +8,8 @@ use std::path::Path;
 use fieldlink_core::limits::{MAX_FILE_BYTES, MAX_FILES};
 use fieldlink_core::{Catalog, Directory, SourceFile, compile, golden, party};
 
+use crate::work_orders;
+
 /// Why the service cannot start with these directories: one line per fault.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadError(pub Vec<String>);
@@ -29,6 +31,8 @@ pub struct Loaded {
     pub catalog_sources: Vec<SourceFile>,
     /// The Auftraggeber, the firms and the frameworks.
     pub directory: Directory,
+    /// Which job type a requested line becomes; `None` where none may be requested.
+    pub work_requests: Option<work_orders::Mapping>,
 }
 
 /// The files a catalogue's version is over: its header and its job types. Golden
@@ -100,7 +104,14 @@ fn files(dir: &Path, faults: &mut Vec<String>) -> Vec<SourceFile> {
 pub fn load(catalog_dir: &Path, data_dir: &Path) -> Result<Loaded, LoadError> {
     let mut faults = Vec::new();
     let catalog_files = files(catalog_dir, &mut faults);
-    let data_files = files(data_dir, &mut faults);
+    let mut data_files = files(data_dir, &mut faults);
+    let requests = data_files
+        .iter()
+        .position(|file| file.path == work_orders::FILE)
+        .map(|at| data_files.remove(at));
+    if let Err(reason) = work_orders::sites(data_dir) {
+        faults.push(reason);
+    }
     if let Err(reason) = crate::site_authority::read(data_dir) {
         faults.push(reason);
     }
@@ -126,11 +137,17 @@ pub fn load(catalog_dir: &Path, data_dir: &Path) -> Result<Loaded, LoadError> {
             failures.len()
         ));
     }
+    let work_requests = requests.and_then(|file| {
+        work_orders::compile(&file.text, &catalog)
+            .map_err(|found| faults.extend(found))
+            .ok()
+    });
     match party::compile(&catalog, &data_files) {
         Ok(directory) if faults.is_empty() => Ok(Loaded {
             catalog,
             catalog_sources: deciding(&catalog_files),
             directory,
+            work_requests,
         }),
         Ok(_) => Err(LoadError(faults)),
         Err(errors) => {

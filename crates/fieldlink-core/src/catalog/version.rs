@@ -120,7 +120,7 @@ pub(crate) fn of(
             }
         }
         c.text(&job.result);
-        if !job.profile().meter_fields {
+        if job.profile().id != super::profile::LEGACY.id {
             let policy = job.profile();
             c.text(policy.id);
             c.text(match policy.location {

@@ -12,9 +12,13 @@ pub use fieldlink_events::{
 pub const APPOINTMENT: &str = "urn:open-utility-stack:appointment:1";
 /// The role contract of an erasure fieldlink receives.
 pub const ERASURE: &str = "urn:open-utility-stack:erasure:1";
-/// The definition fieldlink's answer to an erasure validates against. A
-/// `dataschema` carries no fragment (CloudEvents 1.0), so the event names [`ERASURE`].
-pub const ERASURE_CONFIRMATION: &str = "urn:open-utility-stack:erasure:1#/$defs/Confirmation";
+/// The definition of fieldlink's answer to an erasure.
+pub const ERASURE_CONFIRMATION: &str = "urn:open-utility-stack:erasure:1:confirmation";
+
+/// The role contract of work an asset register requests and hears of.
+pub const WORK_REQUEST: &str = "urn:open-utility-stack:work-request:1";
+/// The definition a request validates against.
+pub const WORK_REQUEST_REQUEST: &str = "urn:open-utility-stack:work-request:1:request";
 
 const HOUSEHOLD: Option<PersonalData> = Some(PersonalData::Standard);
 
@@ -30,16 +34,20 @@ pub const VISIT_SCHEDULED: EventType = role("de.fieldlink.visit.scheduled", APPO
 pub const VISIT_FAILED: EventType = role("de.fieldlink.visit.failed", APPOINTMENT);
 /// An agreed day was called off: `appointment@1` `cancelled`.
 pub const VISIT_CANCELLED: EventType = role("de.fieldlink.visit.cancelled", APPOINTMENT);
-/// fieldlink's answer to an `erasure@1`: its [`ERASURE_CONFIRMATION`].
-pub const ERASURE_CONFIRMED: EventType = role("de.fieldlink.erasure.confirmed", ERASURE);
+/// fieldlink's answer to an `erasure@1`.
+pub const ERASURE_CONFIRMED: EventType =
+    role("de.fieldlink.erasure.confirmed", ERASURE_CONFIRMATION);
+/// A requested line changed its state: the whole work order as `work-request@1`.
+pub const WORK_ORDER_CHANGED: EventType = role("de.fieldlink.work-order.changed", WORK_REQUEST);
 
 /// The types this service declares beside the catalogue.
-pub const DECLARED: [EventType; 5] = [
+pub const DECLARED: [EventType; 6] = [
     JOB_SUBMITTED,
     VISIT_SCHEDULED,
     VISIT_FAILED,
     VISIT_CANCELLED,
     ERASURE_CONFIRMED,
+    WORK_ORDER_CHANGED,
 ];
 
 /// Every type fieldlinkd sends.
@@ -85,7 +93,7 @@ mod tests {
         }
         let types: BTreeSet<String> = all().map(|kind| kind.as_str().to_owned()).collect();
         assert_eq!(files, types);
-        assert_eq!(types.len(), 18);
+        assert_eq!(types.len(), 19);
     }
 
     #[test]

@@ -149,15 +149,26 @@
         "additionalProperties": false,
         "required": [
           "outcome_code",
-          "reason",
           "responsible"
         ],
         "properties": {
           "outcome_code": {
-            "const": "aborted"
+            "enum": [
+              "no-access",
+              "nobody-home",
+              "finding",
+              "aborted"
+            ]
           },
           "reason": {
             "enum": [
+              "room-locked",
+              "meter-blocked",
+              "access-refused",
+              "cabinet-not-compliant",
+              "installation-damaged",
+              "wrong-device",
+              "unsafe",
               "material-missing",
               "other"
             ]

@@ -397,6 +397,8 @@ pub struct ValidJob {
     pub registers: Vec<Register>,
     /// Facts of the visit.
     pub facts: Vec<Id>,
+    /// What is to be installed, in the client's words.
+    pub install: Option<String>,
 }
 
 impl ValidJob {
@@ -457,6 +459,9 @@ impl ValidJob {
         root.insert("registers".to_owned(), Value::Array(registers.collect()));
         let facts = self.facts.iter().map(|fact| text(fact.as_str())).collect();
         root.insert("facts".to_owned(), Value::Array(facts));
+        if let Some(install) = &self.install {
+            root.insert("install".to_owned(), text(install));
+        }
         JobDocument(Value::Object(root))
     }
 
@@ -1084,7 +1089,7 @@ impl Walk {
     }
 }
 
-const ROOT_KEYS: [&str; 10] = [
+const ROOT_KEYS: [&str; 11] = [
     "type",
     "reference",
     "assets",
@@ -1095,6 +1100,7 @@ const ROOT_KEYS: [&str; 10] = [
     "device",
     "registers",
     "facts",
+    "install",
 ];
 
 /// Checks a document against the catalogue and the day it arrives on.
@@ -1161,6 +1167,11 @@ pub fn validate(
         registers.clone_from(&job.registers);
     }
     let facts = w.facts(root, job_type);
+    let install = if meter_fields {
+        w.words(root, "install", "/install", false, MAX_REFERENCE_CHARS)
+    } else {
+        None
+    };
 
     // What the job type's captures need of the job, as `complete` will ask it.
     let captures = || {
@@ -1206,6 +1217,7 @@ pub fn validate(
             device,
             registers,
             facts,
+            install,
         }),
         _ => Err(w.faults),
     }

@@ -1,0 +1,8 @@
+# Which job type a requested line becomes (`work-request@1`). Without this file
+# the deployment takes no work requests.
+[[line]]
+kind     = "exchange"                                  # exchange | inspect
+medium   = "electricity"                               # electricity | gas | water | heat
+job_type = "turnuswechsel"                             # a job type with the profile device-work.v1
+intact   = "intact"                                    # the option that says the seals are whole
+concerns = { "marks.damaged" = "seal-broken" }         # seal-broken | intervention-visible | other

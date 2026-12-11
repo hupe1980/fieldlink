@@ -964,3 +964,89 @@ fn report_captures_must_be_bounded_and_cannot_expose_device_records() {
     let errors = compile(&many).unwrap_err();
     assert!(errors.iter().any(|e| e.sentence.contains("32")));
 }
+
+const PERIODIC: &str = include_str!("../../../catalog/example-field-work/jobs/turnuswechsel.toml");
+
+fn periodic(job: &str) -> Result<JobType, Vec<fieldlink_core::CompileError>> {
+    fieldlink_core::compile(&common::files(&[
+        ("catalog.toml", common::CATALOG),
+        ("jobs/turnuswechsel.toml", job),
+    ]))
+    .map(|catalog| catalog.job(&id("turnuswechsel")).unwrap().clone())
+}
+
+#[test]
+fn an_exchange_carries_the_plate_its_job_type_asks_for() {
+    let job = periodic(PERIODIC).unwrap();
+    assert!(job.profile().meter_fields && !job.profile().customer_required);
+    let mut input = done();
+    let captures = &mut input.submitted.as_mut().unwrap().captures;
+    for (capture, value) in [
+        ("new-number", " 1ESY1160777001"),
+        ("new-approval", "T10417"),
+        ("new-marking-year", "2026"),
+    ] {
+        captures.insert(id(capture), ResultCapture::Text(value.to_owned()));
+    }
+    let result = serde_json::to_value(device_change(&job, &input).unwrap()).unwrap();
+    assert_eq!(
+        result["new_device"]["plate"],
+        json!({"number":"1ESY1160777001","approval":"T10417","marking_year":"2026"})
+    );
+    assert!(result["old_device"].get("plate").is_none());
+    assert!(validator().is_valid(&result));
+
+    input
+        .submitted
+        .as_mut()
+        .unwrap()
+        .captures
+        .remove(&id("new-approval"));
+    assert!(device_change(&job, &input).is_err());
+}
+
+#[test]
+fn an_inspection_of_a_device_compares_its_number_and_may_find_nobody_home() {
+    let inspection = r#"
+name      = "Zähler prüfen"
+profile   = "device-work.v1"
+result    = "work-report.v1"
+prices    = ["done"]
+retention = "messgeraet-5"
+[price_for]
+accepted = "done"
+[[step]]
+id = "check"
+label = "Prüfen"
+  [[step.capture]]
+  id = "serial"
+  kind = "scan"
+  label = "Zählernummer"
+  expect = "device.serial"
+  [[step.capture]]
+  id = "condition"
+  kind = "text"
+  label = "Befund"
+  fills = "data.observations"
+"#;
+    let job = periodic(inspection).unwrap();
+    assert!(periodic(&inspection.replace("device-work.v1", "meter-address.v1")).is_err());
+    assert!(periodic(&inspection.replace("device-work.v1", "postal-work.v1")).is_err());
+
+    let mut input = done();
+    input.submitted = None;
+    let mut visit = failed(1);
+    visit.outcome = Outcome::NobodyHome;
+    visit.reason = None;
+    visit.party = Party::Nobody;
+    input.failed_visits = vec![visit];
+    let result = typed_result(&job, &input);
+    assert_eq!(
+        result["data"],
+        json!({"outcome_code":"nobody-home","responsible":"nobody"})
+    );
+    let schema: Value =
+        serde_json::from_str(fieldlink_core::result::schema_for("work-report.v1").unwrap())
+            .unwrap();
+    assert!(jsonschema::is_valid(&schema, &result));
+}

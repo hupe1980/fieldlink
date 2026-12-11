@@ -1,0 +1,103 @@
+name      = "Turnuswechsel Strom"
+profile   = "device-work.v1"
+result    = "device-change.v1"
+attempts  = 2
+prices    = ["done", "wasted-trip"]
+retention = "messgeraet-5"
+
+[price_for]
+accepted     = "done"
+failed-visit = "wasted-trip"
+
+[[requires.firm]]
+nachweis = "handwerksrolle"
+scope    = "elektrotechniker"
+
+[[requires.firm]]
+nachweis = "installateurverzeichnis"
+
+[[requires.person]]
+nachweis = "elektrofachkraft"
+scope    = "niederspannung"
+
+[[step]]
+id    = "old-meter"
+label = "Alten Zähler ablesen"
+
+  [[step.capture]]
+  id     = "old-serial"
+  kind   = "scan"
+  label  = "Zählernummer scannen"
+  expect = "device.serial"
+  fills  = "old.serial"
+
+  [[step.capture]]
+  id    = "old-reading"
+  kind  = "reading"
+  label = "Zählerstand"
+  per   = "register"
+  fills = "old.readings"
+
+  [[step.capture]]
+  id     = "old-photo"
+  kind   = "photo"
+  label  = "Foto des alten Zählers"
+  checks = ["sharp"]
+  fills  = "old.photo"
+
+  [[step.capture]]
+  id      = "marks"
+  kind    = "choice"
+  label   = "Eichmarken und Plomben des alten Zählers"
+  fills   = "seals"
+  options = [
+    { id = "intact",  label = "unversehrt" },
+    { id = "damaged", label = "beschädigt" },
+  ]
+
+[[step]]
+id    = "new-meter"
+label = "Neuen Zähler einbauen"
+
+  [[step.capture]]
+  id    = "new-serial"
+  kind  = "scan"
+  label = "Zählernummer scannen"
+  fills = "new.serial"
+
+  [[step.capture]]
+  id    = "new-reading"
+  kind  = "reading"
+  label = "Zählerstand"
+  per   = "register"
+  fills = "new.readings"
+
+  [[step.capture]]
+  id     = "new-photo"
+  kind   = "photo"
+  label  = "Foto des neuen Zählers"
+  checks = ["sharp"]
+  fills  = "new.photo"
+
+  [[step.capture]]
+  id    = "new-number"
+  kind  = "text"
+  label = "Identifikationsnummer vom Typenschild"
+  fills = "new.number"
+
+  [[step.capture]]
+  id    = "new-approval"
+  kind  = "text"
+  label = "Bauartzulassung"
+  fills = "new.approval"
+
+  [[step.capture]]
+  id    = "new-marking-year"
+  kind  = "text"
+  label = "Jahr der Metrologiekennzeichnung"
+  fills = "new.marking_year"
+
+# The registers of a job that names none; a job's own registers win.
+[[register]]
+code = "1.8.0"
+unit = "kWh"

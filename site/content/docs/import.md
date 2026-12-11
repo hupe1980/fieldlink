@@ -105,6 +105,7 @@ A column is mapped to one of these fields, or to `ignore`:
 | `town` | Ort | Stadt, Wohnort |
 | `customer` | Kunde | Kundenname, Name, Anschlussnutzer |
 | `serial` | Zählernummer | Zählernr., Zähler, Gerätenummer, Seriennummer |
+| `install` | Einzubauen | Einbau, Neuer Zähler |
 | `registers` | Zählwerke | OBIS, Register |
 | `not_before` | Frühestens ab | Frühestens, Nicht vor, Startdatum |
 | `due` | Fällig bis | Fällig, Fälligkeit, Termin, Enddatum |

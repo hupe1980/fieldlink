@@ -25,7 +25,7 @@ use time::Duration;
 use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson};
-use crate::jobs::{Candidate, arrive, clipped};
+use crate::jobs::{Candidate, Store, arrive, clipped};
 use crate::state::{ApiResult, AppState};
 use crate::{packages, spreadsheet};
 
@@ -551,7 +551,11 @@ pub async fn commit(
     let candidates = arrival.candidates(&state, &mapping);
     let result = arrive(
         &state,
-        Some((&mut tx, id)),
+        Some(Store {
+            tx: &mut tx,
+            arrival: id,
+            plan: None,
+        }),
         candidates,
         MAX_RESULT_ROWS,
         &by,

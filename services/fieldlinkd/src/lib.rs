@@ -42,6 +42,7 @@ pub mod state;
 pub mod statements;
 pub mod subscriptions;
 pub mod visits;
+pub mod work_orders;
 
 use std::fmt;
 
@@ -218,6 +219,11 @@ pub async fn with_lookup(
         .map_err(|fault| StartError(format!("the result schema does not compile: {fault}")))?;
     let erasure_schema = erasures::schema()
         .map_err(|fault| StartError(format!("the erasure profile does not compile: {fault}")))?;
+    let work_request_schema = work_orders::schema().map_err(|fault| {
+        StartError(format!(
+            "the work request profile does not compile: {fault}"
+        ))
+    })?;
     tracing::info!(
         catalog = loaded.catalog.version().as_str(),
         job_types = loaded.catalog.jobs().len(),
@@ -246,6 +252,8 @@ pub async fn with_lookup(
         requests: tokio::sync::Semaphore::new(delivery::OVERALL),
         result_schemas,
         erasure_schema,
+        work_request_schema,
+        work_requests: loaded.work_requests,
         directory: loaded.directory,
         dev_tokens,
         sink: std::sync::Mutex::default(),
@@ -424,6 +432,8 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(arrivals::commit))
         .routes(routes!(arrivals::errors))
         .routes(routes!(erasures::receive))
+        .routes(routes!(work_orders::create))
+        .routes(routes!(work_orders::read))
         .routes(routes!(packages::list))
         .routes(routes!(packages::read))
         .routes(routes!(packages::call_off))

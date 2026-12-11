@@ -82,6 +82,7 @@ export const firm = {
       facts: "Angaben",
       customer: "Kunde",
       serial: "Zählernummer",
+      install: "Einzubauen",
       due: "Fällig bis",
       notBefore: "Frühestens ab",
       agreed: "Mit dem Kunden vereinbart",

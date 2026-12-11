@@ -1,7 +1,7 @@
 +++
 title = "The firm's workspace and the field app"
 description = "How a firm gets its workspace link, gives its Monteure their links and assigns jobs by street and day, and how the field app on a phone finishes a visit without a connection and sends it once."
-weight = 58
+weight = 59
 
 [extra]
 group = "The service"

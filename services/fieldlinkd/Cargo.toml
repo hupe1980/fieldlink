@@ -35,6 +35,7 @@ time        = { workspace = true, features = ["parsing", "formatting", "macros"]
 uuid        = { workspace = true }
 tracing     = { workspace = true }
 csv         = { workspace = true }
+toml        = { workspace = true, features = ["serde"] }
 encoding_rs = { workspace = true }
 calamine    = { workspace = true }
 zip         = { workspace = true }

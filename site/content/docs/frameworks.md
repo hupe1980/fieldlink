@@ -22,11 +22,15 @@ The service reads all of this from a directory of TOML files, the data directory
 auftraggeber.toml          who gives the work
 firms/<id>.toml            one firm with its Nachweise and its people
 frameworks/<id>.toml       what that firm has agreed to do; the stem is the firm's id
+site-authority.json        optional: who may ask for work at a site reference
+work-requests.toml         optional: which job type does requested work
+sites.csv                  optional: the addresses of an asset register's sites
 ```
 
 Only `.toml` files are content. One anywhere else is an error
 (`unexpected-file`); other files beside them, such as a sample list, are ignored.
-Unknown keys are errors.
+Unknown keys are errors. The last two are described with
+[work requests](@/docs/work-requests.md#setting-it-up).
 
 ## auftraggeber.toml
 

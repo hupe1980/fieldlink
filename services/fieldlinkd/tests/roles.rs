@@ -12,7 +12,7 @@ use uuid::Uuid;
 const KINDS: [&str; 5] = ["C", "S", "U", "F", "M"];
 
 /// Every protected route with the kinds that may use it.
-const TABLE: [(&str, &str, &str); 76] = [
+const TABLE: [(&str, &str, &str); 78] = [
     ("GET", "/api/v1/me", "CSU"),
     ("GET", "/api/v1/events", "CSU"),
     ("POST", "/api/v1/jobs", "CS"),
@@ -24,6 +24,8 @@ const TABLE: [(&str, &str, &str); 76] = [
     ("POST", "/api/v1/visits/{id}/dispute", "CS"),
     ("POST", "/api/v1/visits/{id}/resolution", "CS"),
     ("POST", "/api/v1/erasures", "CS"),
+    ("POST", "/api/v1/workOrder", "CS"),
+    ("GET", "/api/v1/workOrder/{id}", "CS"),
     ("GET", "/api/v1/jobs/{id}/result", "CS"),
     ("GET", "/api/v1/jobs/{id}/results/{visit_id}", "CS"),
     ("POST", "/api/v1/jobs/{id}/acceptance", "CS"),

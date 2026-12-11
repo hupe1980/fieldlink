@@ -12,7 +12,7 @@ import { DoneStep } from "./DoneStep";
 import { mappingNotices } from "./sentences";
 
 type Field = Schemas["Field"];
-const FIELDS: readonly Field[] = ["reference", "type", "street_and_number", "street", "house_number", "addition", "postcode", "town", "site_ref", "customer", "serial", "registers", "not_before", "due", "asset"];
+const FIELDS: readonly Field[] = ["reference", "type", "street_and_number", "street", "house_number", "addition", "postcode", "town", "site_ref", "customer", "serial", "install", "registers", "not_before", "due", "asset"];
 const UNUSED = "-";
 
 /** One row per column of the file: its header, three values, and the field it becomes. */

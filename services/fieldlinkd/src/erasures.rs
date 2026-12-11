@@ -300,6 +300,8 @@ async fn erase(
         .map(|row| row.try_get("id"))
         .collect::<Result<_, _>>()?;
     visits::abandon_for_firm(&mut *conn, now, &jobs, None, "erasure", by).await?;
+    // `erase_job` changes work orders, which every change of a job does under this lock.
+    events::lock(&mut *conn).await?;
     let detail = json!({ "erasure": erasure.event_id, "basis": erasure.basis });
     let mut removed = Vec::new();
     for row in &rows {

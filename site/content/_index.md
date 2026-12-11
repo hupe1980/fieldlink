@@ -5,4 +5,29 @@ template = "index.html"
 
 [extra]
 is_home = true
+
+# Shown on the page and as its FAQPage data.
+[[extra.faq]]
+q = "What is fieldlink?"
+a = "Open-source software for utilities and metering operators in Germany that have field work, such as meter exchanges, done by contracted craft firms. It decides whether a firm and its fitter may do a job, checks the evidence of the visit and states what is owed for it."
+
+[[extra.faq]]
+q = "How do jobs get in?"
+a = "As a spreadsheet (CSV or XLSX), as JSON over REST, or as a work request from an asset register in the TMF697 profile work-request@1. All are checked by the same rules, and every fault is named with its field."
+
+[[extra.faq]]
+q = "Can an asset register order meter exchanges and get the result back?"
+a = "Yes. One request is one visit with up to 20 devices. A signed event tells the register what became of each, with the new device's plate, the readings, the state of the seals and the photos' digests."
+
+[[extra.faq]]
+q = "Does a craft firm need an account or an app?"
+a = "No. The firm takes a package and assigns its jobs from a link, and the fitter does the visit in the phone's browser. After the start it works without a connection."
+
+[[extra.faq]]
+q = "How is a finished job proven?"
+a = "Each job exports as a signed bundle with its photos, its readings and the three answers. Anyone can verify it offline, with the command line or a single HTML page."
+
+[[extra.faq]]
+q = "What does it take to run it?"
+a = "One container image and PostgreSQL. It is free under MIT or Apache-2.0, and the crates it is made of can be used in a service of your own."
 +++

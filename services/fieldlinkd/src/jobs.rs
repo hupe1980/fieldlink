@@ -98,11 +98,22 @@ pub struct Created {
     pub firm: Option<(String, String)>,
 }
 
+/// Where an arrival is stored.
+#[derive(Debug)]
+pub struct Store<'a> {
+    /// The transaction.
+    pub tx: &'a mut Tx,
+    /// The arrival.
+    pub arrival: Uuid,
+    /// The plan of the client the jobs belong to: its jobs of a month share packages.
+    pub plan: Option<&'a str>,
+}
+
 /// Classifies the candidates and, with a transaction, stores the new jobs with their
 /// history, their events and the proposed packages. Without one nothing is written.
 pub async fn arrive(
     state: &AppState,
-    mut store: Option<(&mut Tx, Uuid)>,
+    mut store: Option<Store<'_>>,
     candidates: Vec<Candidate>,
     listed: usize,
     by: &Command,
@@ -185,10 +196,11 @@ pub async fn arrive(
         entries.push(entry);
     }
 
-    let arrival_id = store.as_ref().map(|(_, id)| *id);
+    let arrival_id = store.as_ref().map(|into| into.arrival);
+    let plan = store.as_ref().and_then(|into| into.plan);
     let mut pooled = None;
-    let conn: &mut PgConnection = if let Some((tx, _)) = &mut store {
-        tx
+    let conn: &mut PgConnection = if let Some(into) = &mut store {
+        into.tx
     } else {
         let acquired: &mut sqlx::pool::PoolConnection<sqlx::Postgres> =
             pooled.insert(state.pool.acquire().await?);
@@ -198,7 +210,7 @@ pub async fn arrive(
     let mut packages = None;
     if let Some(arrival_id) = arrival_id {
         let created = insert(conn, state, arrival_id, &mut entries, by).await?;
-        packages = Some(packages::propose(conn, state, arrival_id, &created).await?);
+        packages = Some(packages::propose(conn, state, arrival_id, plan, &created).await?);
     }
     Ok(result(arrival_id, entries, packages, listed))
 }
@@ -615,7 +627,7 @@ pub async fn move_jobs(
         let events: Vec<NewEvent> = jobs.iter().map(event).collect();
         events::append(conn, &state.source(), now, by, &events).await?;
     }
-    Ok(())
+    crate::work_orders::moved(conn, state, now, &ids, by).await
 }
 
 // ── Reading ──────────────────────────────────────────────────────────────────
@@ -743,7 +755,11 @@ pub async fn create(
     .await?;
     let result = arrive(
         &state,
-        Some((&mut tx, arrival_id)),
+        Some(Store {
+            tx: &mut tx,
+            arrival: arrival_id,
+            plan: None,
+        }),
         candidates,
         MAX_RESULT_ROWS,
         &by,
@@ -939,6 +955,7 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
         not_before: row.try_get("not_before")?,
         agreed: crate::firm::agreed_of(&row)?,
         day_request: crate::household::open_request(conn, id).await?,
+        work_order: crate::work_orders::of_job(conn, id).await?,
         household_link_at: crate::household::live_link_at(conn, id).await?,
         created_at: rfc3339(row.try_get("created_at")?),
         history,

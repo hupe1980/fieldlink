@@ -122,7 +122,7 @@ The job type selects an intake policy and a receiver contract. Both belong to it
 
 | Key | Meaning |
 |---|---|
-| `profile` | Intake and site policy. `meter-address.v1` accepts meter inputs and requires a named customer. `address-work.v1` requires a postal address and assets. `authorised-site.v1` requires assets and a scoped site reference. `postal-work.v1` accepts postal work without assets. All three work profiles accept jobs without a householder. |
+| `profile` | Intake and site policy. `meter-address.v1` accepts meter inputs and requires a named customer. `address-work.v1` requires a postal address and assets. `authorised-site.v1` requires assets and a scoped site reference. `postal-work.v1` accepts postal work without assets. `device-work.v1` is work on a meter at a postal address, known by its serial and not by a customer: the profile of [requested work](@/docs/work-requests.md). Every profile but the first accepts jobs without a householder. |
 | `result` | The [receiver contract](@/docs/result-document.md) for completed and terminally failed visits. Select `work-report.v1` for catalogue-defined observations, or a typed exchange, repair or commissioning contract. |
 | `attempts` | The failed visit that ends a job: with `2`, a job is over after the second visit at which the Monteur could not work. 1 to 9; without the key it is 1. |
 | `prices` | The price items: what can be owed for one job of this type. The sample has `done`, a finished job, and `wasted-trip`, a Fehlfahrt: the Monteur came and could not work. A [framework](@/docs/frameworks.md#frameworks-id-toml) states the amount of each. |
@@ -167,14 +167,16 @@ of capture and is filled at most once; a job type fills each required field.
 | `new.serial` | `scan` | required |
 | `new.readings` | `reading` | required |
 | `new.photo` | `photo` | optional |
+| `new.number` | `text` | optional: the device's own number, such as its identification number |
+| `new.approval` | `text` | optional: the type approval on the plate |
+| `new.marking_year` | `text` | optional: the year of the metrology marking |
 | `seals` | `choice` | optional for exchange |
 | `data.observations` | `text` or `choice` | A work report lists the selected captures in declared order. |
 | `data.outcome_code` | `choice` | required for repair |
 | `data.test_reference` | `text` | required for repair |
 | `data.record_b64` | `opaque` | required for commissioning. The service derives the digest from the same bytes. |
 
-The sample has two steps, the old meter and the new one, and fills all seven
-fields. The local schema registry ships with the service. New receiver formats require a reviewed schema, typed projection, failure case and fixtures. Catalogue authors can reuse those contracts under different job types and site policies. The complete metering sample is
+The sample has two steps, the old meter and the new one. The local schema registry ships with the service. New receiver formats require a reviewed schema, typed projection, failure case and fixtures. Catalogue authors can reuse those contracts under different job types and site policies. The complete metering sample is
 [`catalog/example-msb`](https://github.com/hupe1980/fieldlink/tree/main/catalog/example-msb).
 
 ## Version
@@ -245,7 +247,7 @@ itself has no error.
 | `invalid-test` | Der Test passt nicht zu seiner Frage: ‚…‘ fehlt, ist hier nicht vorgesehen oder hat einen unzulässigen Wert. |
 | `invalid-register` | ‚…‘ passt nicht zu einem Zählwerk: eine Kennzahl aus 1 bis 20 Ziffern und den Zeichen . : * und -, mit der Einheit kWh oder m3. |
 | `unknown-result` | Die Ergebnisform ‚…‘ gibt es nicht. Bekannt ist: device-change.v1, repair.v1, commissioning.v1, work-report.v1. |
-| `unknown-result-field` | Das Ergebnisfeld ‚…‘ gibt es nicht. Bekannt sind: old.serial, old.readings, old.photo, new.serial, new.readings, new.photo, seals, data.outcome_code, data.test_reference, data.record_b64, data.observations. |
+| `unknown-result-field` | Das Ergebnisfeld ‚…‘ gibt es nicht. Bekannt sind: old.serial, old.readings, old.photo, new.serial, new.readings, new.photo, new.number, new.approval, new.marking_year, seals, data.outcome_code, data.test_reference, data.record_b64, data.observations. |
 | `result-field-kind` | Das Ergebnisfeld ‚…‘ passt nicht zur Art der Erfassung. |
 | | Das Ergebnisfeld ‚…‘ füllt nur eine Erfassung der Art Zählerstand (reading). |
 | | Das Ergebnisfeld ‚…‘ füllt nur eine Erfassung der Art Foto (photo). |

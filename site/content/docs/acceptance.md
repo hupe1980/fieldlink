@@ -1,7 +1,7 @@
 +++
 title = "Acceptance"
 description = "The completion notice of a submission, acceptance by silence at its date, acceptance by a person or a system, the objection that names a defect and returns the job for rework, and the marks that ask a person to look."
-weight = 46
+weight = 64
 
 [extra]
 group = "The service"

@@ -92,10 +92,13 @@ impl Machines {
     /// fieldlink scope.
     pub fn verify(&self, token: &str) -> Option<Caller> {
         let header = decode_header(token).ok()?;
-        if !matches!(
-            header.typ.as_deref(),
-            Some("at+jwt" | "application/at+jwt" | "JWT") | None
-        ) {
+        // RFC 9068 § 4: anything else, such as an ID token of the same issuer, is no
+        // access token. A media type is compared without regard to case.
+        if !header.typ.as_deref().is_some_and(|typ| {
+            ["at+jwt", "application/at+jwt"]
+                .iter()
+                .any(|access| typ.eq_ignore_ascii_case(access))
+        }) {
             return None;
         }
         // The key is chosen by `kid`; without one only a single key is unambiguous.
@@ -202,9 +205,13 @@ MC4CAQAwBQYDK2VwBCIEIPDmhTYg/0oEb5ndzKLIqajmpJIdoRoT4IT/Pnv2dM+P
     }
 
     fn token(claims: &serde_json::Value, kid: Option<&str>) -> String {
+        typed(claims, kid, Some("at+jwt"))
+    }
+
+    fn typed(claims: &serde_json::Value, kid: Option<&str>, typ: Option<&str>) -> String {
         let mut header = Header::new(Algorithm::EdDSA);
         header.kid = kid.map(str::to_owned);
-        header.typ = Some("at+jwt".to_owned());
+        header.typ = typ.map(str::to_owned);
         encode(
             &header,
             &claims,
@@ -235,6 +242,18 @@ MC4CAQAwBQYDK2VwBCIEIPDmhTYg/0oEb5ndzKLIqajmpJIdoRoT4IT/Pnv2dM+P
         );
         let reader = machines.verify(&token(&claims("fieldlink:subscriber"), Some("k1")));
         assert_eq!(reader.map(|caller| caller.role), Some(Role::Subscriber));
+    }
+
+    #[test]
+    fn only_a_token_typed_as_an_access_token_is_one() {
+        let machines = machines();
+        let with = |typ| machines.verify(&typed(&claims("fieldlink:system"), Some("k1"), typ));
+        for typ in ["at+jwt", "application/at+jwt", "AT+JWT"] {
+            assert!(with(Some(typ)).is_some(), "{typ}");
+        }
+        for typ in [None, Some("JWT"), Some("jwt"), Some("id+jwt"), Some("")] {
+            assert_eq!(with(typ), None, "{typ:?}");
+        }
     }
 
     #[test]

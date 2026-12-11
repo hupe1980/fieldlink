@@ -52,4 +52,4 @@ og_image_alt = "fieldlink. Hand contracted field work to the firms you trust. Tw
 # Page backgrounds as hex, for browsers that colour their chrome.
 theme_light = "#fbfcfd"
 theme_dark = "#0d1013"
-keywords = "field service, contracted field work, metering, meter exchange, Zählerwechsel, Messstellenbetrieb, Nachweis, eligibility, evidence, Rust, WebAssembly, open source"
+keywords = "field service, contracted field work, work order management, TMF697, Turnuswechsel, metering, meter exchange, Zählerwechsel, Messstellenbetrieb, Nachweis, eligibility, evidence, Rust, WebAssembly, open source"

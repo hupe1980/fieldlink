@@ -70,6 +70,10 @@ pub struct Inner {
     pub result_schemas: BTreeMap<&'static str, jsonschema::Validator>,
     /// The vendored `erasure@1` profile every erasure is held to.
     pub erasure_schema: jsonschema::Validator,
+    /// The vendored request of `work-request@1`.
+    pub work_request_schema: jsonschema::Validator,
+    /// Which job type a requested line becomes; `None` where none may be requested.
+    pub work_requests: Option<crate::work_orders::Mapping>,
     /// The Auftraggeber, the firms and the frameworks.
     pub directory: Directory,
     /// The tokens of development mode.

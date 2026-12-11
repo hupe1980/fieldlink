@@ -1,0 +1,99 @@
+{
+  "at": "2026-11-19T07:00:00Z",
+  "client_reference": "register:plan/P-7/0042",
+  "extensions": {
+    "de.fieldlink": {
+      "lines": [
+        {
+          "id": "1",
+          "job_id": "00000000-0000-7000-8000-000000000001",
+          "result": {
+            "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "href": "https://fieldlink.test/api/v1/jobs/00000000-0000-7000-8000-000000000001/results/00000000-0000-7000-8000-000000000002",
+            "shape": "device-change.v1"
+          }
+        },
+        {
+          "id": "2",
+          "job_id": "00000000-0000-7000-8000-000000000003",
+          "result": {
+            "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "href": "https://fieldlink.test/api/v1/jobs/00000000-0000-7000-8000-000000000003/results/00000000-0000-7000-8000-000000000004",
+            "shape": "device-change.v1"
+          }
+        }
+      ]
+    }
+  },
+  "firm": "elektro-meier",
+  "lines": [
+    {
+      "done_on": "2026-11-19",
+      "evidence": [
+        {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "kind": "plate-photo",
+          "ref": "https://fieldlink.test/api/v1/jobs/00000000-0000-7000-8000-000000000001/photos/sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "kind": "plate-photo",
+          "ref": "https://fieldlink.test/api/v1/jobs/00000000-0000-7000-8000-000000000001/photos/sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "id": "1",
+      "installed": {
+        "approval": "DE-16-MI003-PTB012",
+        "identification": "1ESY1160777001",
+        "manufacturer": "ESY",
+        "marking_year": 2026,
+        "readings": [
+          {
+            "at": "2026-11-19T07:00:00Z",
+            "obis": "1-0:1.8.0",
+            "unit": "kWh",
+            "value": "0"
+          }
+        ],
+        "serial": "60777001"
+      },
+      "metrology_concern": {
+        "code": "seal-broken"
+      },
+      "removed": {
+        "identification": "1EMH0012345678",
+        "manufacturer": "EMH",
+        "marking_year": 2019,
+        "number": "Z-100233",
+        "readings": [
+          {
+            "at": "2026-11-19T07:00:00Z",
+            "obis": "1-0:1.8.0",
+            "unit": "kWh",
+            "value": "18342.7"
+          }
+        ],
+        "seals_intact": false,
+        "serial": "12345678"
+      },
+      "state": "completed"
+    },
+    {
+      "id": "2",
+      "reason": {
+        "code": "access.denied",
+        "text": "Niemand angetroffen"
+      },
+      "state": "failed"
+    }
+  ],
+  "profile": "work-request@1",
+  "reason": {
+    "code": "access.denied",
+    "text": "Niemand angetroffen"
+  },
+  "state": "partial",
+  "work_order": {
+    "id": "00000000-0000-7000-8000-000000000005"
+  }
+}

@@ -299,6 +299,20 @@ pub struct PhotoPart {
     pub kept: Option<KeptPart>,
 }
 
+/// `plate` of the installed device: what the job type asks to be copied from it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlatePart {
+    /// The device's own number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
+    /// Its type approval.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approval: Option<String>,
+    /// The year of its metrology marking.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marking_year: Option<String>,
+}
+
 /// `old_device` and `new_device` of the document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DevicePart {
@@ -311,6 +325,9 @@ pub struct DevicePart {
     pub readings: Vec<ReadingPart>,
     /// The photo, for a job type that has a capture for it.
     pub photo: Option<PhotoPart>,
+    /// The plate, for a job type that has a capture for a part of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plate: Option<PlatePart>,
 }
 
 /// `seals` of the document.
@@ -534,7 +551,31 @@ impl<'a> Filled<'a> {
             },
             readings,
             photo: self.photo(photo)?,
+            plate: None,
         })
+    }
+
+    fn text(&self, field: ResultField) -> Result<Option<String>, Refusal> {
+        if self.job_type.filler(field).is_none() {
+            return Ok(None);
+        }
+        match self.get(field) {
+            Some((_, ResultCapture::Text(value))) if crate::catalog::valid_text(value) => {
+                Ok(Some(value.trim().to_owned()))
+            }
+            _ => Err(Refusal::result_incomplete(field.as_str())),
+        }
+    }
+
+    fn plate(&self) -> Result<Option<PlatePart>, Refusal> {
+        let plate = PlatePart {
+            number: self.text(ResultField::NewNumber)?,
+            approval: self.text(ResultField::NewApproval)?,
+            marking_year: self.text(ResultField::NewMarkingYear)?,
+        };
+        let any =
+            plate.number.is_some() || plate.approval.is_some() || plate.marking_year.is_some();
+        Ok(any.then_some(plate))
     }
 
     fn seals(&self) -> Result<Option<SealsPart>, Refusal> {
@@ -613,12 +654,13 @@ pub fn device_change(job_type: &JobType, input: &ResultInput) -> Result<DeviceCh
         ResultField::OldReadings,
         ResultField::OldPhoto,
     )?;
-    let new_device = filled.device(
+    let mut new_device = filled.device(
         registers,
         ResultField::NewSerial,
         ResultField::NewReadings,
         ResultField::NewPhoto,
     )?;
+    new_device.plate = filled.plate()?;
     let marks = [&old_device, &new_device]
         .into_iter()
         .filter_map(|device| device.photo.as_ref())
@@ -741,25 +783,28 @@ pub fn build(
         {
             return Err(Refusal::result_incomplete("visit"));
         }
-        let reason = visit
-            .reason
-            .filter(|reason| {
-                job_type.profile().allowed_outcomes.contains(&visit.outcome)
-                    && visit.outcome.reasons().contains(reason)
-                    && reason.party() == visit.party
-            })
-            .ok_or_else(|| Refusal::result_incomplete("reason"))?;
-        let data = BTreeMap::from([
+        let reasoned = match visit.reason {
+            Some(reason) => {
+                visit.outcome.reasons().contains(&reason) && reason.party() == visit.party
+            }
+            None => visit.outcome.reasons().is_empty(),
+        };
+        if !reasoned || !job_type.profile().allowed_outcomes.contains(&visit.outcome) {
+            return Err(Refusal::result_incomplete("reason"));
+        }
+        let mut data = BTreeMap::from([
             (
                 "outcome_code",
                 DataValue::Text(visit.outcome.as_str().to_owned()),
             ),
-            ("reason", DataValue::Text(reason.as_str().to_owned())),
             (
                 "responsible",
                 DataValue::Text(visit.party.as_str().to_owned()),
             ),
         ]);
+        if let Some(reason) = visit.reason {
+            data.insert("reason", DataValue::Text(reason.as_str().to_owned()));
+        }
         (
             ResultOutcome::Failed,
             ProfileVisit {

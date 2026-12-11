@@ -1,0 +1,45 @@
+{
+  "profile": "work-request@1",
+  "client_reference": "register:plan/P-7/0042",
+  "site": {
+    "id": "site-4711",
+    "metering_point": "DE0001234567890000000000000012345"
+  },
+  "cause": {
+    "code": "eichfrist",
+    "plan": "P-7",
+    "lot": "L-2019-EMH-03"
+  },
+  "due_date": "2027-12-31",
+  "market_precondition": "none-needed",
+  "lines": [
+    {
+      "id": "1",
+      "kind": "exchange",
+      "medium": "electricity",
+      "device": {
+        "number": "Z-100233",
+        "serial": "12345678",
+        "identification": "1EMH0012345678",
+        "manufacturer": "EMH",
+        "marking_year": 2019
+      },
+      "install": {
+        "model": "eBZD"
+      }
+    },
+    {
+      "id": "2",
+      "kind": "exchange",
+      "medium": "electricity",
+      "device": {
+        "serial": "71234567",
+        "manufacturer": "ITR",
+        "marking_year": 2019
+      },
+      "install": {
+        "class": "Drehstrom 5(60) A"
+      }
+    }
+  ]
+}

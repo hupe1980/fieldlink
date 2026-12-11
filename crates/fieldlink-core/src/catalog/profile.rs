@@ -71,10 +71,23 @@ static AUTHORISED_SITE: JobProfile = JobProfile {
     ..ADDRESS_WORK
 };
 
+/// Work at one device the client knows by its number, with no name to call for.
+static DEVICE_WORK: JobProfile = JobProfile {
+    id: "device-work.v1",
+    customer_required: false,
+    ..LEGACY
+};
+
 pub(super) fn input_policy(id: &str) -> Option<&'static JobProfile> {
-    [&LEGACY, &ADDRESS_WORK, &AUTHORISED_SITE, &POSTAL_WORK]
-        .into_iter()
-        .find(|p| p.id == id)
+    [
+        &LEGACY,
+        &DEVICE_WORK,
+        &ADDRESS_WORK,
+        &AUTHORISED_SITE,
+        &POSTAL_WORK,
+    ]
+    .into_iter()
+    .find(|p| p.id == id)
 }
 
 pub(crate) const MAX_OBSERVATIONS: usize = 32;
@@ -86,10 +99,10 @@ pub(crate) const COMMISSIONING: &str = "commissioning.v1";
 pub(super) fn schema_digest(shape: &str) -> Option<&'static str> {
     match shape {
         WORK_REPORT => {
-            Some("sha256:82909f962d30578f33d5415649ddb09b6c38937cc071d69d7d94e271c0c353d2")
+            Some("sha256:578aa4c5633032a30fc746abc0ca7efe0d7dfc2bbbea91badf1e323c26236b14")
         }
         DEVICE_CHANGE_V1 => {
-            Some("sha256:2ad9f0e8603686826dd491e0300ac570ea719b15909bfd05a2f9c936ee6f942e")
+            Some("sha256:17a766e7ff245586c6de6111c1ca454b3c4569a18c2facae083132e3599c09d8")
         }
         REPAIR => Some("sha256:26985490bf7f319564955f9bf717caa0ff2fd35af0831fa9b2383d556466a52d"),
         COMMISSIONING => {

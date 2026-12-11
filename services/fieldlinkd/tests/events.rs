@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 struct Schemas {
     appointment: jsonschema::Validator,
     confirmation: jsonschema::Validator,
+    work: jsonschema::Validator,
     own: BTreeMap<String, jsonschema::Validator>,
 }
 
@@ -33,6 +34,7 @@ fn schemas() -> Schemas {
         "common/time.schema.json",
         "common/reference.schema.json",
         "profiles/erasure@1.schema.json",
+        "profiles/work-request@1.schema.json",
     ] {
         let schema = read(&contracts.join(common));
         let id = schema["$id"].as_str().unwrap().to_owned();
@@ -48,6 +50,7 @@ fn schemas() -> Schemas {
     };
     let appointment = build(&read(&contracts.join("profiles/appointment@1.schema.json")));
     let confirmation = build(&json!({ "$ref": catalog::ERASURE_CONFIRMATION }));
+    let work = build(&json!({ "$ref": catalog::WORK_REQUEST }));
     let own = catalog::all()
         .map(|kind| {
             let path = common::repo().join(format!("schemas/events/v1/{kind}.json"));
@@ -57,6 +60,7 @@ fn schemas() -> Schemas {
     Schemas {
         appointment,
         confirmation,
+        work,
         own,
     }
 }
@@ -77,8 +81,11 @@ impl Schemas {
         if event["dataschema"] == catalog::APPOINTMENT {
             fault(&self.appointment, data);
             fault(own, &data["extensions"]["de.fieldlink"]);
+        } else if event["dataschema"] == catalog::WORK_REQUEST {
+            fault(&self.work, data);
+            fault(own, &data["extensions"]["de.fieldlink"]);
         } else if kind == catalog::ERASURE_CONFIRMED {
-            assert_eq!(event["dataschema"], catalog::ERASURE);
+            assert_eq!(event["dataschema"], catalog::ERASURE_CONFIRMATION);
             // The Confirmation is closed: fieldlink adds no detail.
             fault(&self.confirmation, data);
         } else {
@@ -513,9 +520,10 @@ async fn every_event_of_the_road_fits_the_schema_of_its_type() {
         }
         after = page["next"].as_i64().unwrap();
     }
-    // Every type but the test event, which is never stored.
+    // Every type but the test event, which is never stored, and the work order's,
+    // whose road is `work_orders.rs`.
     let written: BTreeSet<String> = catalog::all()
-        .filter(|kind| *kind != catalog::TEST_PING)
+        .filter(|kind| ![catalog::TEST_PING, catalog::WORK_ORDER_CHANGED].contains(kind))
         .map(str::to_owned)
         .collect();
     assert_eq!(seen, written);

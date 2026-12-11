@@ -187,6 +187,16 @@ impl StoredEvent {
 /// The advisory lock of every transaction that appends.
 const APPEND_LOCK: i64 = 0x6669_656c_6465_0001;
 
+/// Takes this transaction's turn at appending. A caller that reads what another
+/// append may change takes it before the read; locks of jobs and packages come first.
+pub async fn lock(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(APPEND_LOCK)
+        .execute(conn)
+        .await
+        .map(|_| ())
+}
+
 /// Appends `events` in their order, at `at`. The caller holds the rows the events
 /// are about, so the count per job has no gap and no double. An event about a job
 /// gets its subject, the client's reference, as `data.client_reference`; its type's
@@ -232,10 +242,7 @@ pub async fn append(
             .built(true)
             .map_err(|refusal| sqlx::Error::Encode(Box::new(refusal)))?;
     }
-    sqlx::query("SELECT pg_advisory_xact_lock($1)")
-        .bind(APPEND_LOCK)
-        .execute(&mut *conn)
-        .await?;
+    lock(conn).await?;
     let jobs: Vec<Option<Uuid>> = events.iter().map(|event| event.job_id).collect();
     let kinds: Vec<&str> = events.iter().map(|event| event.kind.as_str()).collect();
     let schemas: Vec<&str> = events.iter().map(|event| event.kind.dataschema()).collect();

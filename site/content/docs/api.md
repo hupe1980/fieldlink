@@ -70,7 +70,7 @@ its operator's identity provider instead (below).
 | Credential | Who | May |
 |---|---|---|
 | `coordinator` | A person coordinating the work. | Everything on the Auftraggeber's side. |
-| `system` | A client system, such as the Auftraggeber's ERP. | Send, read and cancel jobs, ask why, read results, photos and events; accept or object to a submitted job; record and resolve a dispute; read statements and records and export a bundle. |
+| `system` | A client system, such as the Auftraggeber's ERP. | Send, read and cancel jobs, [request work](@/docs/work-requests.md), ask why, read results, photos and events; accept or object to a submitted job; record and resolve a dispute; read statements and records and export a bundle. |
 | `subscriber` | A system that only follows what happens. | Read events, and nothing else. |
 | `flf_…` | A firm's office, by its [workspace link](@/docs/field-app.md#the-two-links). | The routes under `/api/v1/firm`, for that firm: its jobs with their money, its statements and their objections, its records without marks. |
 | `flm_…` | A Monteur, by his link. | The routes under `/api/v1/field`, for his jobs. |
@@ -96,6 +96,7 @@ with fieldlink. It asks its operator's identity provider for an access token
 
 | Claim | Must be |
 |---|---|
+| `typ` (header) | `at+jwt` or `application/at+jwt`; an ID token (`JWT`, or no `typ`) is refused |
 | signature | RS256, ES256 or EdDSA, by a key of `machines.jwks_file`, chosen by `kid`; `none` and HMAC never pass |
 | `iss` | `machines.issuer` |
 | `aud` | contains `machines.audience` |
@@ -189,7 +190,8 @@ Every answer of the interface carries `Cache-Control: no-store`,
 ## Idempotency-Key
 
 A client that does not know whether its `POST` arrived sends it again with the
-same `Idempotency-Key` header: 1 to 200 visible ASCII characters of its choosing.
+same `Idempotency-Key` header: 1 to 200 printable ASCII characters of its choosing,
+without a space at either end.
 
 - The same key with the same request within 24 hours gets the stored answer, with
   the header `Idempotent-Replayed: true`. Nothing happens twice.
@@ -363,12 +365,13 @@ published with this site and kept in the repository under `schemas/events/v1/`.
 | [`de.fieldlink.job.failed`](../../schemas/events/v1/de.fieldlink.job.failed.json) | The last allowed visit failed, or an outcome ended the job. Recorded directly after that visit's `visit.failed`. |
 | [`de.fieldlink.job.accepted`](../../schemas/events/v1/de.fieldlink.job.accepted.json) | A submitted job was [accepted](@/docs/acceptance.md): by silence (`lapsed`), by a person or by a system, with the date, any reserved defects and `result.done_at`, when the accepted visit ended. |
 | [`de.fieldlink.job.returned`](../../schemas/events/v1/de.fieldlink.job.returned.json) | An objection returned the job to its firm, with the defects' codes and labels and how often it was returned; never the note. |
+| [`de.fieldlink.work-order.changed`](../../schemas/events/v1/de.fieldlink.work-order.changed.json) | A line of a [work request](@/docs/work-requests.md) changed its state. `work-request@1`; `subject` is the register's reference. |
 | [`de.fieldlink.statement.sealed`](../../schemas/events/v1/de.fieldlink.statement.sealed.json) | A firm's [weekly statement](@/docs/statements.md) was sealed: id, firm, week, line count, due day, digest and address; no amount. |
 | [`de.fieldlink.statement.paid`](../../schemas/events/v1/de.fieldlink.statement.paid.json) | The coordinator recorded the day a statement was paid. |
 | [`de.fieldlink.package.offered`](../../schemas/events/v1/de.fieldlink.package.offered.json) | A package was called off to its firm. |
 | [`de.fieldlink.package.taken`](../../schemas/events/v1/de.fieldlink.package.taken.json) | The firm took the package. |
 | [`de.fieldlink.package.unplaced`](../../schemas/events/v1/de.fieldlink.package.unplaced.json) | The firm declined the package, or the answer deadline passed. |
-| `de.fieldlink.erasure.confirmed` | fieldlink answered an [erasure](#erasure): the `erasure@1` Confirmation, valid against `urn:open-utility-stack:erasure:1#/$defs/Confirmation`; `dataschema` names the profile, `urn:open-utility-stack:erasure:1`, since CloudEvents allows no fragment there. `subject` is the erased person's reference. |
+| `de.fieldlink.erasure.confirmed` | fieldlink answered an [erasure](#erasure): the `erasure@1` Confirmation, with the `dataschema` `urn:open-utility-stack:erasure:1:confirmation`. `subject` is the erased person's reference. |
 
 A call-off records `package.offered` and no event per job; the jobs' histories
 keep the change. A statement's events have the statement's id as `subject` and
@@ -402,10 +405,10 @@ receiver that awards for late call-offs (§ 58 TKG) has nothing to weigh. `on` i
 00:30 in Berlin is on that day, whatever the UTC date.
 
 **`data` stands on its own.** It holds ids, codes, counts and labels, and never
-an address, a customer's or a Monteur's name, a person's id, a serial, a reading,
-a note or a photo's digest, and no sentence a person wrote: the reason of a
-cancel is read with the job, as `reason` of its history entry, and a firm's note
-to a decline with the package. A subscriber that needs more reads the job or its
+an address, a customer's or a Monteur's name, a person's id, a note or a sentence a
+person wrote. Serials, readings and photo digests are in `work-order.changed` alone,
+which answers the register that asked. The reason of a cancel is read with the job, as
+`reason` of its history entry, and a firm's note to a decline with the package. A subscriber that needs more reads the job or its
 result with its own credential.
 
 **Versions.** Events are a contract with subscribers the service does not know.
@@ -436,7 +439,8 @@ the coordinator, at most 64 KiB and 100 references.
   arrived up to `erased_at` are erased.
 - **What goes.** The customer's name and the address (also from the stored job
   document), the reasons in the history, the visits' notes and captures, the
-  photos and their files, the result documents and the notes of objections. A
+  photos and their files, the result documents, the notes of objections, and the
+  readings and evidence of a [work order](@/docs/work-requests.md) and its events. A
   job still open is cancelled first, and an open visit ends as abandoned. The job
   type's `retention` does not hold an erasure: the Auftraggeber decides
   (Art. 28(3)(g) GDPR), so a client that needs the evidence exports the record

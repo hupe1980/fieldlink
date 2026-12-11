@@ -1103,6 +1103,7 @@ function templateJob(): Job {
     id: "",
     erased_at: null,
     agreed: null,
+    work_order: null,
     day_request: null,
     household_link_at: null,
     reference: "",
