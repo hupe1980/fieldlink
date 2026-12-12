@@ -4069,7 +4069,7 @@ export interface components {
          * @description The stable code of a refusal.
          * @enum {string}
          */
-        ProblemCode: "unauthorised" | "forbidden" | "not-found" | "invalid-input" | "limit" | "rate-limited" | "conflict" | "not-eligible" | "wrong-state" | "idempotency-mismatch" | "unsupported-file" | "not-complete" | "already-started" | "address-refused" | "erased" | "unavailable" | "internal";
+        ProblemCode: "unauthorised" | "forbidden" | "not-found" | "invalid-input" | "limit" | "rate-limited" | "conflict" | "not-eligible" | "wrong-state" | "idempotency-mismatch" | "reference-mismatch" | "unsupported-file" | "not-complete" | "already-started" | "address-refused" | "erased" | "unavailable" | "internal";
         /** @description A key the deployment signs or signed with. */
         PublishedKey: {
             /** @description The algorithm. */
@@ -8323,7 +8323,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description The request's `client_reference`. Without it the reference alone keeps a repetition from creating anything twice. */
+                /** @description The request's `client_reference`, or nothing: the reference is the key either way, kept as long as the work order. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;
@@ -8336,7 +8336,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The same request came before: the work order as it is now. */
+            /** @description The same request came before, at any time: the work order as it is now. Content is compared, not bytes: key order and whitespace do not matter. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8354,8 +8354,8 @@ export interface operations {
                     "application/json": components["schemas"]["WorkOrder"];
                 };
             };
-            /** @description `conflict`: the reference names another request. */
-            409: {
+            /** @description `reference-mismatch`: the `Idempotency-Key` names another reference than `client_reference`. Nothing was stored. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8363,7 +8363,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `invalid-input`: the request cannot become work, and nothing was stored. `faults` names each field of the request. */
+            /** @description `invalid-input`: the request cannot become work, and nothing was stored; `faults` names each field of the request. `idempotency-mismatch`: the reference names another request. Both are final. */
             422: {
                 headers: {
                     [name: string]: unknown;

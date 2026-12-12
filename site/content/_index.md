@@ -29,5 +29,9 @@ a = "Each job exports as a signed bundle with its photos, its readings and the t
 
 [[extra.faq]]
 q = "What does it take to run it?"
-a = "One container image and PostgreSQL. It is free under MIT or Apache-2.0, and the crates it is made of can be used in a service of your own."
+a = "One container image, native on amd64 and arm64, and PostgreSQL. It is free under MIT or Apache-2.0, and the crates it is made of can be used in a service of your own."
+
+[[extra.faq]]
+q = "Can a deployment's files be checked before it starts?"
+a = "Yes. fieldlinkd check reads the catalogue and the data directory as a start would and names every fault by file and line, without a database. A generated sites.csv is checked on its own with fieldlinkd check --sites."
 +++

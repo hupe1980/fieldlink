@@ -92,6 +92,14 @@ fn database(error: &sqlx::Error) -> StartError {
 
 /// Applies the schema to an empty database as the owner, or checks that the
 /// database was made from this version of it.
+/// The routes the idempotency store leaves alone: a secret shown once is never kept,
+/// and a work order's `client_reference` is its key for as long as it exists (REF-4).
+const UNKEYED_ROUTES: [&str; 3] = [
+    subscriptions::SECRET_ROUTES[0],
+    subscriptions::SECRET_ROUTES[1],
+    work_orders::PATH,
+];
+
 pub async fn apply_schema(owner: Option<&PgPool>, pool: &PgPool) -> Result<(), StartError> {
     let schema_digest = hex(&digest(SCHEMA));
     let exists: bool = sqlx::query_scalar("SELECT to_regclass('public.meta') IS NOT NULL")
@@ -385,7 +393,8 @@ on, and `faults` by field where there are any.
 and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the \
 same key with another request is refused with `idempotency-mismatch`. Keys are kept per \
 role; the routes of a link do not use them, and answer a visit ended twice with the same \
-body as the first time.
+body as the first time. A work order is keyed by its `client_reference` instead, for as \
+long as it exists.
 
 **Times** are RFC 3339 in UTC. Every time comes from the service's clock.
 
@@ -648,7 +657,7 @@ pub fn router(state: AppState) -> Router {
     let idempotent = IdempotencyState {
         pool: state.pool.clone(),
         clock: state.clock.clone(),
-        exempt: &subscriptions::SECRET_ROUTES,
+        exempt: &UNKEYED_ROUTES,
     };
 
     let mut protected = protected();

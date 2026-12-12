@@ -11,13 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use fieldlink_core::job::validate;
 use fieldlink_core::{Id, JobDocument, JobState, Outcome, OutcomeReason};
 use fieldlink_service::auth::CoordinatorOrSystem;
 use fieldlink_service::events::{self, Command, NewEvent};
-use fieldlink_service::{Fault, Problem, ProblemCode, tx};
+use fieldlink_service::{Fault, Problem, ProblemCode, idempotency, tx};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Row as _};
@@ -29,11 +29,14 @@ use crate::jobs::{self, Candidate};
 use crate::kinds;
 use crate::state::{ApiResult, AppState, berlin_day, rfc3339};
 
-pub use mapping::{FILE, Mapping, compile, sites};
+pub use mapping::{FILE, Mapping, compile, read_sites, sites};
 use mapping::{Kind, Medium, SiteAddress};
 
 /// The largest request a caller may send.
 pub const BODY_LIMIT: usize = 64 * 1024;
+
+/// The route that receives work requests.
+pub const PATH: &str = "/api/v1/workOrder";
 
 /// The vendored profile's definition of a request.
 pub fn schema() -> Result<jsonschema::Validator, String> {
@@ -263,13 +266,13 @@ fn fault(field: &str, code: &str, sentence: String) -> Fault {
 /// Receives a visit's work from an asset register and makes a job of every line.
 #[utoipa::path(
     post, path = "/api/v1/workOrder", operation_id = "work_order_create", tag = "work-orders",
-    params(("Idempotency-Key" = Option<String>, Header, description = "The request's `client_reference`. Without it the reference alone keeps a repetition from creating anything twice.")),
+    params(("Idempotency-Key" = Option<String>, Header, description = "The request's `client_reference`, or nothing: the reference is the key either way, kept as long as the work order.")),
     request_body(content = api::WorkRequest, description = "A `work-request@1` Request, at most 64 KiB."),
     responses(
         (status = 201, description = "The work order, with a job for every line.", body = api::WorkOrder),
-        (status = 200, description = "The same request came before: the work order as it is now.", body = api::WorkOrder),
-        (status = 409, description = "`conflict`: the reference names another request.", body = api::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`invalid-input`: the request cannot become work, and nothing was stored. `faults` names each field of the request.", body = api::Problem, content_type = "application/problem+json"),
+        (status = 200, description = "The same request came before, at any time: the work order as it is now. Content is compared, not bytes: key order and whitespace do not matter.", body = api::WorkOrder),
+        (status = 400, description = "`reference-mismatch`: the `Idempotency-Key` names another reference than `client_reference`. Nothing was stored.", body = api::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`invalid-input`: the request cannot become work, and nothing was stored; `faults` names each field of the request. `idempotency-mismatch`: the reference names another request. Both are final.", body = api::Problem, content_type = "application/problem+json"),
         (status = 503, description = "`unavailable`: this deployment has no `work-requests.toml` yet.", body = api::Problem, content_type = "application/problem+json"),
         (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
     ),
@@ -279,6 +282,7 @@ pub async fn create(
     State(state): State<AppState>,
     _: CoordinatorOrSystem,
     by: Command,
+    headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<Response> {
     let Some(mapping) = &state.work_requests else {
@@ -289,6 +293,14 @@ pub async fn create(
         return Err(Problem::new(ProblemCode::Limit, message::too_large()));
     }
     let (request, digest) = read_request(&state, &body)?;
+    if let Some(key) = headers.get(idempotency::HEADER)
+        && key.as_bytes() != request.client_reference.as_bytes()
+    {
+        return Err(Problem::new(
+            ProblemCode::ReferenceMismatch,
+            message::key_mismatch(),
+        ));
+    }
     let mut tx = tx::begin(&state.pool).await?;
     // Answered before anything is checked: work that was taken stays taken, also once
     // its due day has passed.
@@ -300,8 +312,9 @@ pub async fn create(
         tokio::task::spawn_blocking(move || sites(&directory))
             .await
             .map_err(|_| Problem::internal())?
-            .map_err(|reason| {
-                tracing::error!(reason, "the site addresses cannot be read");
+            .map_err(|reasons| {
+                let reasons = reasons.join("; ");
+                tracing::error!(reasons, "the site addresses cannot be read");
                 Problem::new(ProblemCode::Unavailable, message::sites_unreadable())
             })?
     } else {
@@ -380,8 +393,8 @@ fn read_request(state: &AppState, body: &[u8]) -> ApiResult<(Request, String)> {
     Ok((request, JobDocument::from_value(value).digest()))
 }
 
-/// The work order this reference already has; `conflict` when it asks for something
-/// else.
+/// The work order this reference already has; `idempotency-mismatch` when it asks for
+/// something else.
 async fn known(
     conn: &mut PgConnection,
     request: &Request,
@@ -396,7 +409,10 @@ async fn known(
         Some(row) if row.try_get::<String, _>("request_digest")? == digest => {
             Ok(Some(row.try_get("document")?))
         }
-        Some(_) => Err(Problem::new(ProblemCode::Conflict, message::conflict())),
+        Some(_) => Err(Problem::new(
+            ProblemCode::IdempotencyMismatch,
+            message::reused(),
+        )),
     }
 }
 
@@ -423,8 +439,11 @@ async fn arrive(
     let into = jobs::Store { tx, arrival, plan };
     let result = jobs::arrive(state, Some(into), jobs, 0, by).await?;
     if result.summary.created != request.lines.len() {
-        // A job of another arrival has one of the references.
-        return Err(Problem::new(ProblemCode::Conflict, message::conflict()));
+        // A job of another arrival has one of the references: used for other content.
+        return Err(Problem::new(
+            ProblemCode::IdempotencyMismatch,
+            message::reused(),
+        ));
     }
     sqlx::query("UPDATE arrival SET summary = $2 WHERE id = $1")
         .bind(arrival)
@@ -757,9 +776,15 @@ mod message {
         "Der Arbeitsauftrag kann so nicht ausgeführt werden. Es wurde nichts angelegt.".to_owned()
     }
 
-    pub fn conflict() -> String {
+    pub fn reused() -> String {
         "Unter dieser Referenz liegt schon ein anderer Auftrag vor. Bitte eine neue \
          `client_reference` verwenden."
+            .to_owned()
+    }
+
+    pub fn key_mismatch() -> String {
+        "Der Idempotency-Key muss der `client_reference` der Anfrage gleichen. Bitte den \
+         Header weglassen oder auf die Referenz setzen."
             .to_owned()
     }
 

@@ -36,16 +36,16 @@ pub struct IdempotencyState {
     pub pool: PgPool,
     /// The clock.
     pub clock: Clock,
-    /// The route templates whose answers hold a secret that is shown once: they are
-    /// never stored, so a key on them is ignored.
+    /// The route templates the layer leaves alone, because an answer holds a secret
+    /// shown once or the route keys repeats by a reference of its own.
     pub exempt: &'static [&'static str],
 }
 
 /// The layer on every authenticated `POST`: the key is reserved before the handler
 /// runs, so two requests with one key never both act; an answer below 500 is stored
 /// and replayed with `Idempotent-Replayed: true`; a failure releases the key. Keys
-/// are kept per role; a request with a link key passes through, and so does a route
-/// whose answer holds a secret. The handler runs to its end even when the client has
+/// are kept per role; a request with a link key passes through, and so does an
+/// exempt route. The handler runs to its end even when the client has
 /// gone, so the retry of a request that timed out finds its answer and not a key
 /// still held.
 pub async fn layer(

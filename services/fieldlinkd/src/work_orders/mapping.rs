@@ -15,6 +15,8 @@ pub const FILE: &str = "work-requests.toml";
 pub const SITES: &str = "sites.csv";
 /// The largest `sites.csv`: about 400,000 sites.
 const SITES_MAX: u64 = 32 * 1024 * 1024;
+/// The most faulty rows of a site table named one by one; the rest are counted.
+const SITES_NAMED: usize = 20;
 /// The intake profile of work that is known by a device and not by a customer.
 const PROFILE: &str = "device-work.v1";
 
@@ -221,48 +223,73 @@ pub struct SiteAddress {
     town: String,
 }
 
-/// The addresses of `sites.csv` by site; none without the file. Two rows for one
-/// site say nothing certain, so they are a fault.
-pub fn sites(directory: &Path) -> Result<BTreeMap<String, SiteAddress>, String> {
+/// The addresses of `sites.csv` in `directory` by site; none without the file.
+pub fn sites(directory: &Path) -> Result<BTreeMap<String, SiteAddress>, Vec<String>> {
     let path = directory.join(SITES);
-    match std::fs::metadata(&path) {
+    if !path.try_exists().unwrap_or(true) {
+        return Ok(BTreeMap::new());
+    }
+    read_sites(&path)
+}
+
+/// The addresses of one site table by site, or a line for each faulty row: the first
+/// 20, then how many more. Two rows for one site say nothing certain, so
+/// the second is a fault.
+pub fn read_sites(path: &Path) -> Result<BTreeMap<String, SiteAddress>, Vec<String>> {
+    let name = path
+        .file_name()
+        .map_or_else(|| SITES.into(), |name| name.to_string_lossy());
+    match std::fs::metadata(path) {
         Ok(meta) if meta.len() > SITES_MAX => {
-            return Err(format!("{SITES}: Die Datei ist größer als 32 MB."));
+            return Err(vec![format!("{name}: Die Datei ist größer als 32 MB.")]);
         }
         Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-        Err(_) => return Err(format!("{SITES}: Die Datei ist nicht lesbar.")),
+        Err(_) => return Err(vec![format!("{name}: Die Datei ist nicht lesbar.")]),
     }
     let mut reader = csv::ReaderBuilder::new()
         .delimiter(b';')
         .trim(csv::Trim::All)
-        .from_path(&path)
-        .map_err(|_| format!("{SITES}: Die Datei ist nicht lesbar."))?;
+        .from_path(path)
+        .map_err(|_| vec![format!("{name}: Die Datei ist nicht lesbar.")])?;
     let mut sites = BTreeMap::new();
+    let (mut faults, mut more) = (Vec::new(), 0_usize);
     for (index, row) in reader.deserialize::<SiteAddress>().enumerate() {
         // The header is row 1.
         let row_number = index + 2;
-        let row = row.map_err(|_| {
-            format!(
-                "{SITES}:{row_number}: Erwartet werden die Spalten \
-                 site;street;house_number;addition;postcode;town."
-            )
-        })?;
-        let empty = [&row.site, &row.street, &row.house_number, &row.town]
-            .into_iter()
-            .any(String::is_empty);
-        if empty || !fieldlink_core::job::is_postcode(&row.postcode) {
-            return Err(format!(
-                "{SITES}:{row_number}: Die Adresse ist unvollständig."
-            ));
-        }
-        if sites.insert(row.site.clone(), row).is_some() {
-            return Err(format!(
-                "{SITES}:{row_number}: Der Standort steht schon weiter oben."
-            ));
+        let why = match row {
+            Err(_) => {
+                Some("Erwartet werden die Spalten site;street;house_number;addition;postcode;town.")
+            }
+            Ok(row) => {
+                let empty = [&row.site, &row.street, &row.house_number, &row.town]
+                    .into_iter()
+                    .any(String::is_empty);
+                if empty || !fieldlink_core::job::is_postcode(&row.postcode) {
+                    Some("Die Adresse ist unvollständig.")
+                } else if sites.contains_key(&row.site) {
+                    Some("Der Standort steht schon weiter oben.")
+                } else {
+                    sites.insert(row.site.clone(), row);
+                    None
+                }
+            }
+        };
+        match why {
+            Some(why) if faults.len() < SITES_NAMED => {
+                faults.push(format!("{name}:{row_number}: {why}"));
+            }
+            Some(_) => more += 1,
+            None => {}
         }
     }
-    Ok(sites)
+    if more > 0 {
+        faults.push(format!("{name}: {more} weitere fehlerhafte Zeilen."));
+    }
+    if faults.is_empty() {
+        Ok(sites)
+    } else {
+        Err(faults)
+    }
 }
 
 #[cfg(test)]
@@ -332,7 +359,26 @@ mod tests {
         let found = read(good).unwrap();
         assert_eq!(found["site-1"].street, "Lindenstraße");
         assert_eq!(found["site-1"].addition, None);
-        assert!(read(&good.repeat(2)).unwrap_err().contains("sites.csv:3"));
+        assert_eq!(
+            read(&good.repeat(2)).unwrap_err(),
+            ["sites.csv:3: Der Standort steht schon weiter oben."]
+        );
+        // Every faulty row is named, not only the first, up to 20 and then a count.
+        let faults = read(&format!(
+            "{good}site-2;Lindenstraße;;;48143;Musterstadt\n{good}site-3;x\n"
+        ))
+        .unwrap_err();
+        assert_eq!(
+            faults,
+            [
+                "sites.csv:3: Die Adresse ist unvollständig.",
+                "sites.csv:4: Der Standort steht schon weiter oben.",
+                "sites.csv:5: Erwartet werden die Spalten site;street;house_number;addition;postcode;town.",
+            ]
+        );
+        let faults = read(&"site-9;;1;;48143;Musterstadt\n".repeat(25)).unwrap_err();
+        assert_eq!(faults.len(), 21);
+        assert_eq!(faults[20], "sites.csv: 5 weitere fehlerhafte Zeilen.");
         assert!(read("site-1;Lindenstraße;;;48143;Musterstadt\n").is_err());
         assert!(read("site-1;Lindenstraße;12;;4814;Musterstadt\n").is_err());
         assert!(read("site-1;Lindenstraße\n").is_err());

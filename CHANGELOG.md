@@ -6,6 +6,29 @@ All notable changes to fieldlink. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-12
+
+### Changed
+
+- `POST /api/v1/workOrder` follows the stack's REF-4: the `client_reference` is the
+  only idempotency key, for as long as the work order exists. Another content under a
+  known reference is `422` `idempotency-mismatch` (was `409` `conflict`), also when a
+  line's job reference came through another door. A repetition is `200` with the work
+  order as it is now, with or without `Idempotency-Key`; the 24-hour key store no
+  longer replays a stale `201` there.
+- The image is published for `linux/amd64` and `linux/arm64`, each built natively,
+  under one tag whose index carries the signed attestation.
+- A faulty `sites.csv` names every faulty row (the first 20, then a count), not only
+  the first, at start and in the log.
+
+### Added
+
+- `fieldlinkd check`: the start's own checks of the catalogue and the data
+  directory, offline, with no database; `--sites <file>` checks one generated
+  `sites.csv`. Exit `0`, or `1` with a line per fault.
+- The problem code `reference-mismatch` (`400`): a work order's `Idempotency-Key`
+  names another reference than its `client_reference`.
+
 ## [0.5.0] — 2026-12-11
 
 ### Added
@@ -238,7 +261,8 @@ statement and an Akte anyone can verify offline.
   Einsatz, German first with an English translation.
 - The docs site with the playground and the offline Akte verifier.
 
-[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.6.0
 [0.5.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.5.0
 [0.4.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.4.0
 [0.3.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.3.0

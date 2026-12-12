@@ -29,6 +29,8 @@ pub enum ProblemCode {
     WrongState,
     /// The idempotency key was used with another request.
     IdempotencyMismatch,
+    /// The `Idempotency-Key` names another reference than the body.
+    ReferenceMismatch,
     /// The upload is not the kind of file the route takes.
     UnsupportedFile,
     /// A submission whose evidence is not complete; `faults` name the unmet items.
@@ -47,7 +49,7 @@ pub enum ProblemCode {
 
 impl ProblemCode {
     /// Every code.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Unauthorised,
         Self::Forbidden,
         Self::NotFound,
@@ -58,6 +60,7 @@ impl ProblemCode {
         Self::NotEligible,
         Self::WrongState,
         Self::IdempotencyMismatch,
+        Self::ReferenceMismatch,
         Self::UnsupportedFile,
         Self::NotComplete,
         Self::AlreadyStarted,
@@ -80,6 +83,7 @@ impl ProblemCode {
             Self::NotEligible => "not-eligible",
             Self::WrongState => "wrong-state",
             Self::IdempotencyMismatch => "idempotency-mismatch",
+            Self::ReferenceMismatch => "reference-mismatch",
             Self::UnsupportedFile => "unsupported-file",
             Self::NotComplete => "not-complete",
             Self::AlreadyStarted => "already-started",
@@ -96,6 +100,7 @@ impl ProblemCode {
             Self::Unauthorised => StatusCode::UNAUTHORIZED,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::ReferenceMismatch => StatusCode::BAD_REQUEST,
             Self::InvalidInput
             | Self::IdempotencyMismatch
             | Self::NotComplete
@@ -125,6 +130,7 @@ impl ProblemCode {
             Self::NotEligible => "Nicht berechtigt",
             Self::WrongState => "Im jetzigen Zustand nicht möglich",
             Self::IdempotencyMismatch => "Idempotenzschlüssel schon verwendet",
+            Self::ReferenceMismatch => "Schlüssel passt nicht zur Referenz",
             Self::UnsupportedFile => "Datei nicht lesbar",
             Self::NotComplete => "Noch nicht fertig",
             Self::AlreadyStarted => "Besuch läuft",

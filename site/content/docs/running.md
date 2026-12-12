@@ -1,6 +1,6 @@
 +++
 title = "Running the service"
-description = "fieldlinkd: every configuration key, the sign-in proxy that names the coordinator, development mode and what production refuses, the simulated clock, the PostgreSQL roles, probes, metrics and the image."
+description = "fieldlinkd: every configuration key, checking the files offline, the sign-in proxy that names the coordinator, development mode and what production refuses, the simulated clock, the PostgreSQL roles, probes, metrics and the amd64/arm64 image."
 weight = 80
 
 [extra]
@@ -18,6 +18,28 @@ fieldlinkd [--config <file>]   run the service
 fieldlinkd token               print a new random token and its SHA-256 digest
 fieldlinkd openapi             print the OpenAPI document
 fieldlinkd healthcheck         exit 0 when /readyz on the operations listener says ready
+fieldlinkd check               check the catalogue and the data directory, offline
+```
+
+## Checking the files
+
+`fieldlinkd check` reads the catalogue and the data directory exactly as a start
+does and names every fault, one per line, without a database or a token. It exits
+`0` when the service would start, `1` with the faults, `2` on a wrong call. The
+directories come from `--catalog` and `--data`, else from `FIELDLINK_CATALOG_DIR` and
+`FIELDLINK_DATA_DIR`. `--sites <file>` checks one generated
+[`sites.csv`](@/docs/work-requests.md#setting-it-up) alone: every faulty row by its
+line, the first 20 and then how many more.
+
+```sh
+fieldlinkd check --catalog catalog/example-field-work --data examples/field-work
+docker run --rm -v "$PWD/out:/in:ro" ghcr.io/hupe1980/fieldlink-fieldlinkd:0.6 \
+  check --sites /in/sites.csv
+```
+
+```text
+sites.csv:3: Die Adresse ist unvollständig.
+sites.csv:4: Der Standort steht schon weiter oben.
 ```
 
 ## Configuration
@@ -353,9 +375,11 @@ container. To scrape the metrics from outside, set
 network only.
 
 Each release publishes the image as `ghcr.io/hupe1980/fieldlink-fieldlinkd`
-(tagged with the version and with its minor, `0.5`) with an SPDX SBOM, a build provenance and a
-Sigstore-signed attestation of that provenance. Check an image before running it:
+(tagged with the version and with its minor, `0.6`) for `linux/amd64` and
+`linux/arm64`, each built natively, so an Apple computer runs it without emulation.
+Every platform carries an SPDX SBOM and a build provenance; the tag's index carries a
+Sigstore-signed attestation. Check an image before running it:
 
 ```sh
-gh attestation verify oci://ghcr.io/hupe1980/fieldlink-fieldlinkd:0.5 --owner hupe1980
+gh attestation verify oci://ghcr.io/hupe1980/fieldlink-fieldlinkd:0.6 --owner hupe1980
 ```

@@ -40,16 +40,23 @@ Every line becomes a job with the reference `<client_reference>#<line id>`. The 
 on site is compared with the device's `identification`, or with its `serial` where it
 has none; `install` is shown to the firm and the Monteur.
 
+## Answers
+
 | Status | Meaning |
 |---|---|
 | `201` | The work order, with a job for every line. |
-| `200` | The same request came before: the work order as it is now. |
-| `409` `conflict` | The reference names another request. |
+| `200` | The same request came before: the work order as it is now, under the same id. |
+| `400` `reference-mismatch` | The `Idempotency-Key` header names another reference. Nothing was stored. |
 | `422` `invalid-input` | A line cannot become a job, so none did. `faults` names each field of the request. |
+| `422` `idempotency-mismatch` | The reference names another request. |
 | `503` `unavailable` | The deployment has no `work-requests.toml`. |
 
-The reference alone makes a repetition safe, also without an
-[`Idempotency-Key`](@/docs/api.md#idempotency-key) and after the due day. A request
+`400` and `422` are final; `503` is worth a retry. The `client_reference` is the
+request's idempotency key, as the stack's convention REF-4 says: a repetition gets the
+work order as it is now, at any time, with or without an
+[`Idempotency-Key`](@/docs/api.md#idempotency-key), which may only repeat the
+reference. Content is compared, not bytes, so another key order or spacing is the same
+request; a sender should still resend its first bytes. A request
 whose `market_precondition` is `pending` is refused: send it once the market has
 answered. `priority` and `extensions` are not read; the due day decides.
 
@@ -127,7 +134,8 @@ electricity meter may be short (`1.8.0`); a water meter's are written in full
 (`8-0:1.0.0`).
 
 **`sites.csv`** gives the address of a site whose register keeps none, separated by
-semicolons. It is read with each request, so a new site needs no restart.
+semicolons. It is read with each request, so a new site needs no restart. A generator
+checks its file offline with [`fieldlinkd check --sites`](@/docs/running.md#checking-the-files).
 
 ```csv
 site;street;house_number;addition;postcode;town

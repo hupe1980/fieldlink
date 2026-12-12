@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "fieldlink",
-    "description": "The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form packages, are called off to a firm and answered from a link.\n\n**Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path or a cookie. A static token stands for one role: `coordinator` may do everything on the Auftraggeber's side, `system` (a client system) may send and read jobs, read results and photos and read events, `subscriber` may read events and nothing else. A link key stands for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended token of any kind is answered with one and the same `401`; a valid token on a route of another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. Where the operator configures `[operator] header`, a coordinator request also carries the sign-in proxy's header naming the person, else it is refused with `401`; events name the person by that id only. The routes under `/api/v1/offers/{key}` need no token: the key of the link is the capability. Probes and metrics are on the operations listener, not on this port.\n\n**Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act on, and `faults` by field where there are any.\n\n**Idempotency.** A `POST` with an `Idempotency-Key` header is answered once: the same key and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the same key with another request is refused with `idempotency-mismatch`. Keys are kept per role; the routes of a link do not use them, and answer a visit ended twice with the same body as the first time.\n\n**Times** are RFC 3339 in UTC. Every time comes from the service's clock.\n\n**Development mode.** The routes under `/api/v1/dev` exist only when the service is started with `environment = \"development\"`; otherwise they answer `404`.",
-    "version": "0.5.0"
+    "description": "The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form packages, are called off to a firm and answered from a link.\n\n**Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path or a cookie. A static token stands for one role: `coordinator` may do everything on the Auftraggeber's side, `system` (a client system) may send and read jobs, read results and photos and read events, `subscriber` may read events and nothing else. A link key stands for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended token of any kind is answered with one and the same `401`; a valid token on a route of another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. Where the operator configures `[operator] header`, a coordinator request also carries the sign-in proxy's header naming the person, else it is refused with `401`; events name the person by that id only. The routes under `/api/v1/offers/{key}` need no token: the key of the link is the capability. Probes and metrics are on the operations listener, not on this port.\n\n**Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act on, and `faults` by field where there are any.\n\n**Idempotency.** A `POST` with an `Idempotency-Key` header is answered once: the same key and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the same key with another request is refused with `idempotency-mismatch`. Keys are kept per role; the routes of a link do not use them, and answer a visit ended twice with the same body as the first time. A work order is keyed by its `client_reference` instead, for as long as it exists.\n\n**Times** are RFC 3339 in UTC. Every time comes from the service's clock.\n\n**Development mode.** The routes under `/api/v1/dev` exist only when the service is started with `environment = \"development\"`; otherwise they answer `404`.",
+    "version": "0.6.0"
   },
   "paths": {
     "/.well-known/fieldlink-keys.json": {
@@ -5229,7 +5229,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "The request's `client_reference`. Without it the reference alone keeps a repetition from creating anything twice.",
+            "description": "The request's `client_reference`, or nothing: the reference is the key either way, kept as long as the work order.",
             "required": false,
             "schema": {
               "type": [
@@ -5252,7 +5252,7 @@
         },
         "responses": {
           "200": {
-            "description": "The same request came before: the work order as it is now.",
+            "description": "The same request came before, at any time: the work order as it is now. Content is compared, not bytes: key order and whitespace do not matter.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5271,8 +5271,8 @@
               }
             }
           },
-          "409": {
-            "description": "`conflict`: the reference names another request.",
+          "400": {
+            "description": "`reference-mismatch`: the `Idempotency-Key` names another reference than `client_reference`. Nothing was stored.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5282,7 +5282,7 @@
             }
           },
           "422": {
-            "description": "`invalid-input`: the request cannot become work, and nothing was stored. `faults` names each field of the request.",
+            "description": "`invalid-input`: the request cannot become work, and nothing was stored; `faults` names each field of the request. `idempotency-mismatch`: the reference names another request. Both are final.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11656,6 +11656,7 @@
           "not-eligible",
           "wrong-state",
           "idempotency-mismatch",
+          "reference-mismatch",
           "unsupported-file",
           "not-complete",
           "already-started",

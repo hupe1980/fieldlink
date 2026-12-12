@@ -238,11 +238,93 @@ async fn a_request_becomes_a_job_per_line_once() {
     let mut other = request.clone();
     other["due_date"] = json!("2027-11-30");
     let answer = send(&ctx, &other).await;
-    assert_eq!(answer.status, StatusCode::CONFLICT, "{}", answer.text());
+    assert_eq!(
+        answer.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        answer.text()
+    );
+    assert_eq!(answer.json()["code"], "idempotency-mismatch");
     // Work that was taken stays taken, also once its due day has passed.
     ctx.clock_to("2028-01-03T08:00:00+01:00").await;
     assert_eq!(send(&ctx, &request).await.status, StatusCode::OK);
     assert_eq!(ctx.count("job").await, 2);
+    ctx.close().await;
+}
+
+/// The request as other bytes of the same content: its members in reverse order, spaced.
+fn reordered(request: &Value) -> Vec<u8> {
+    let members: Vec<String> = request
+        .as_object()
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|(name, value)| format!("\n  {}: {}", json!(name), value))
+        .collect();
+    format!("{{{}\n}}", members.join(",")).into_bytes()
+}
+
+async fn send_keyed(ctx: &Ctx, key: &str, body: Vec<u8>) -> common::Answer {
+    let request = axum::http::Request::builder()
+        .method("POST")
+        .uri(PATH)
+        .header("authorization", format!("Bearer {SYSTEM}"))
+        .header("content-type", "application/json")
+        .header("idempotency-key", key)
+        .body(axum::body::Body::from(body))
+        .unwrap();
+    ctx.send(request).await
+}
+
+#[tokio::test]
+async fn the_reference_is_the_key_with_or_without_the_header_for_as_long_as_it_lasts() {
+    let Some(ctx) = field_work().await else {
+        return;
+    };
+    let request = single("register:rehearsal/1", "2027-03-31");
+    let reference = request["client_reference"].as_str().unwrap();
+    let bytes = request.to_string().into_bytes();
+
+    // A header that names another reference is refused before anything is stored.
+    let answer = send_keyed(&ctx, "register:rehearsal/2", bytes.clone()).await;
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.text());
+    assert_eq!(answer.json()["code"], "reference-mismatch");
+    assert_eq!(
+        (ctx.count("work_order").await, ctx.count("job").await),
+        (0, 0)
+    );
+
+    let answer = send_keyed(&ctx, reference, bytes).await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text());
+    let id = answer.json()["work_order"]["id"].clone();
+
+    // The same content in other bytes, keyed or not, now and a month later: the work
+    // order as it is, never a replay of the first answer.
+    for later in ["2027-01-04T08:00:00+01:00", "2027-02-04T08:00:00+01:00"] {
+        ctx.clock_to(later).await;
+        let keyed = send_keyed(&ctx, reference, reordered(&request)).await;
+        let plain = send(&ctx, &request).await;
+        for answer in [&keyed, &plain] {
+            assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
+            assert_eq!(answer.json()["work_order"]["id"], id);
+            assert!(answer.headers.get("idempotent-replayed").is_none());
+        }
+    }
+    assert_eq!(ctx.count("job").await, 1);
+    assert_eq!(ctx.count("idempotency_key").await, 0);
+
+    // Other content under the reference, keyed: refused for good.
+    let mut other = request.clone();
+    other["due_date"] = json!("2027-04-30");
+    let answer = send_keyed(&ctx, reference, other.to_string().into_bytes()).await;
+    assert_eq!(
+        answer.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        answer.text()
+    );
+    assert_eq!(answer.json()["code"], "idempotency-mismatch");
+    assert_eq!(ctx.count("job").await, 1);
     ctx.close().await;
 }
 

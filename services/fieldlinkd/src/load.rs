@@ -109,8 +109,8 @@ pub fn load(catalog_dir: &Path, data_dir: &Path) -> Result<Loaded, LoadError> {
         .iter()
         .position(|file| file.path == work_orders::FILE)
         .map(|at| data_files.remove(at));
-    if let Err(reason) = work_orders::sites(data_dir) {
-        faults.push(reason);
+    if let Err(reasons) = work_orders::sites(data_dir) {
+        faults.extend(reasons);
     }
     if let Err(reason) = crate::site_authority::read(data_dir) {
         faults.push(reason);

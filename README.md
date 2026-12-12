@@ -96,8 +96,10 @@ for a receiving system and exports its record for verification.
 - Operations: probes and Prometheus metrics on a listener of their own, JSON logs,
   OTLP traces, and outbound TLS with the post-quantum hybrid `X25519MLKEM768`.
 - One container image (`Dockerfile`) with the service and its screens, released
-  as `ghcr.io/hupe1980/fieldlink-fieldlinkd` with an SBOM and a signed build
-  provenance (`gh attestation verify`).
+  as `ghcr.io/hupe1980/fieldlink-fieldlinkd` for amd64 and arm64 with an SBOM and
+  a signed build provenance (`gh attestation verify`).
+- `fieldlinkd check`: the start's own checks of the catalogue and the data directory
+  (or one `sites.csv`), offline, with an exit status and a line per fault.
 
 **What does not exist**
 

@@ -155,6 +155,8 @@ pub enum ProblemCode {
     WrongState,
     /// 422: the idempotency key was used with another request.
     IdempotencyMismatch,
+    /// 400: the `Idempotency-Key` names another reference than the body.
+    ReferenceMismatch,
     /// 415: the upload is not the kind of file the route takes.
     UnsupportedFile,
     /// 422: a submission whose evidence is not complete; `faults` name each unmet

@@ -25,6 +25,7 @@ const TITLES: Record<Schemas["ProblemCode"], string> = {
   "not-eligible": "Nicht berechtigt",
   "wrong-state": "Falscher Zustand",
   "idempotency-mismatch": "Schlüssel schon verwendet",
+  "reference-mismatch": "Schlüssel passt nicht zur Referenz",
   "unsupported-file": "Datei nicht unterstützt",
   unavailable: "Nicht erreichbar",
   internal: "Interner Fehler",

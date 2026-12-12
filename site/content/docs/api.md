@@ -160,7 +160,8 @@ Every refusal is `application/problem+json` as RFC 9457 describes it:
 | `forbidden` | 403 | The role may not do this, or an answer to an offer did not come from the offer's page. |
 | `not-found` | 404 | Nothing under this address. An offer key that leads nowhere gets the same answer whatever was wrong with it. |
 | `invalid-input` | 422 | The request cannot be read or breaks a rule. |
-| `idempotency-mismatch` | 422 | The `Idempotency-Key` was used with another request. |
+| `idempotency-mismatch` | 422 | The `Idempotency-Key`, or a [work order](@/docs/work-requests.md#answers)'s reference, was used with another request. |
+| `reference-mismatch` | 400 | A work order's `Idempotency-Key` names another reference than its `client_reference`. |
 | `limit` | 413 | A stated limit was exceeded; `detail` names it. |
 | `rate-limited` | 429 | Too many requests of one kind today, such as a household's [wishes for another day](@/docs/household.md); tomorrow takes them again. |
 | `unsupported-file` | 415 | An upload is no spreadsheet, or a photo is no JPEG. |
@@ -201,9 +202,10 @@ without a space at either end.
 - An answer with a status of 500 or above is not stored, so the retry acts.
 
 Keys are kept per role. The header works on every `POST` that needs a token, with
-two exceptions: making a subscription and renewing its secret answer with a
+three exceptions. Making a subscription and renewing its secret answer with a
 secret that is shown once, so their answers are never stored and a key on them
-is ignored. A call-off sent twice with one key:
+is ignored. A [work order](@/docs/work-requests.md#answers) is keyed by its
+`client_reference` for as long as it exists; a header there must equal it. A call-off sent twice with one key:
 
 ```sh
 curl -si -X POST -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: call-off-1' \
