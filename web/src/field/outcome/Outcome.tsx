@@ -86,10 +86,10 @@ function OutcomeOf({ job, home, visit }: { job: JobDetail; home: Home; visit: st
         );
       } catch (error) {
         // The refusal is the waiting visit's: the job shows it.
-        if (error instanceof WaitRefused) return navigate(jobPath(job.id), { replace: true });
+        if (error instanceof WaitRefused) return navigate(jobPath(job.id), { replace: true, within: jobPath(job.id) });
         throw error;
       }
-      navigate(donePath(job.id), { replace: true });
+      navigate(donePath(job.id), { replace: true, within: jobPath(job.id) });
     });
 
   return (

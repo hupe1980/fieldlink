@@ -5,6 +5,7 @@
   "client_reference": "PM-4716",
   "extensions": {
     "de.fieldlink": {
+      "basis": "agreed",
       "firm": "elektro-meier",
       "job_id": "00000000-0000-7000-8000-000000000001"
     }

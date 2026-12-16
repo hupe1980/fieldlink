@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fieldlink.dev/schemas/events/v1/de.fieldlink.visit.scheduled.json",
   "title": "fieldlink's detail of an agreed visit",
-  "description": "The `data` of this type is an `appointment@1` document with status `confirmed`: the firm agreed the day, and perhaps a window, with the customer. This schema is fieldlink's own detail, under `extensions[\"de.fieldlink\"]`.",
+  "description": "The `data` of this type is an `appointment@1` document with status `confirmed`: the firm agreed the day with the customer or announced it in writing, the household took the Ersatztermin, or the Auftraggeber stated the day it owns. This schema is fieldlink's own detail, under `extensions[\"de.fieldlink\"]`. It never carries the places of an Ersatztermin, a household's wish or the stating person.",
   "type": "object",
   "properties": {
     "job_id": {
@@ -11,13 +11,132 @@
       "description": "The job."
     },
     "firm": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The firm's id; `null` for a day the Auftraggeber stated before a firm took the job."
+    },
+    "basis": {
       "type": "string",
-      "description": "The firm's id."
+      "enum": [
+        "agreed",
+        "notice",
+        "client"
+      ],
+      "description": "`agreed`: agreed with the household, or the Ersatztermin it took. `notice`: announced in writing by the gMSB (MsbG § 38). `client`: booked by the Auftraggeber itself and stated to fieldlink under its revision."
+    },
+    "alternative": {
+      "type": "object",
+      "description": "The Ersatztermin a `notice` offers: a day in Europe/Berlin and its part, as `appointment@1` states a slot.",
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "until": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "half_day": {
+          "type": "string",
+          "enum": [
+            "morning",
+            "afternoon"
+          ]
+        }
+      },
+      "required": [
+        "date"
+      ],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "from": [
+          "until"
+        ],
+        "until": [
+          "from"
+        ]
+      },
+      "not": {
+        "required": [
+          "half_day",
+          "from"
+        ]
+      }
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The Auftraggeber's own number of a `client` statement; a higher one replaces a lower."
     }
   },
   "required": [
     "job_id",
-    "firm"
+    "firm",
+    "basis"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "const": "agreed"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "alternative"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "const": "notice"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "alternative"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "const": "client"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "revision"
+        ],
+        "not": {
+          "required": [
+            "alternative"
+          ]
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "revision"
+          ]
+        }
+      }
+    }
+  ]
 }

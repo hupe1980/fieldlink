@@ -21,7 +21,9 @@ export function HouseholdLink({ job }: { job: Schemas["Job"] }) {
     },
   });
   const linkable = OPEN.has(job.state) && !job.erased_at;
-  if (!linkable && !job.day_request) return null;
+  // A client-owned job's wish is the Auftraggeber's to answer: its own card shows it.
+  const wish = job.policy.policy === "client" ? null : job.day_request;
+  if (!linkable && !wish) return null;
   const made = make.data;
 
   return (
@@ -29,11 +31,11 @@ export function HouseholdLink({ job }: { job: Schemas["Job"] }) {
       <h2 id="job-household" className="m-0">
         {t("household.title")}
       </h2>
-      {job.day_request ? (
+      {wish ? (
         <div className="notice m-0">
           <span>
-            <strong>{t("household.wish", { days: formatWish(job.day_request) })}</strong>
-            <span className="soft block">{t("household.wishAt", { date: formatDate(job.day_request.created_at) })}</span>
+            <strong>{t("household.wish", { days: formatWish(wish) })}</strong>
+            <span className="soft block">{t("household.wishAt", { date: formatDate(wish.created_at) })}</span>
           </span>
         </div>
       ) : null}

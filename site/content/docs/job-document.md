@@ -225,6 +225,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             result    = "device-change.v1"
             prices    = ["done"]
             retention = "messgeraet-5"
+            appointment = { policy = "agreed" }
             price_for = { accepted = "done" }
 
             [[step]]

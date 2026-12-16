@@ -147,6 +147,7 @@ export const handlers = [
     v1("/jobs/:id/cancel"),
     answer(async (context) => db.cancel(param(context, "id"), ((await context.request.json()) as Schemas["CancelRequest"]).reason)),
   ),
+  http.put(v1("/jobs/:id/appointment"), answer(async (context) => db.stateAppointment(param(context, "id"), await body<Schemas["ClientAppointmentInput"]>(context.request)))),
   http.get(v1("/jobs/:id/result"), answer((context) => visit.result(param(context, "id")))),
   http.get(v1("/jobs/:id/results/:visit"), answer((context) => money.resultOf(param(context, "id"), param(context, "visit")))),
   http.post(v1("/jobs/:id/acceptance"), answer(async (context) => money.decide(param(context, "id"), await body<C.AcceptanceInput>(context.request)))),
@@ -295,6 +296,7 @@ export const handlers = [
     v1("/household/:key/day-request"),
     answer(async (context) => household.request(param(context, "key"), await body<Schemas["DayRequestInput"]>(context.request)), true),
   ),
+  http.post(v1("/household/:key/alternative"), answer((context) => household.take(param(context, "key")), true)),
   http.get(v1("/offers/:key"), answer((context) => db.offer(param(context, "key")), true)),
   http.post(v1("/offers/:key/take"), answer((context) => db.take(param(context, "key")), true)),
   http.post(

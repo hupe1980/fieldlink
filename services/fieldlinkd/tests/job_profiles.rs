@@ -181,6 +181,15 @@ async fn mixed_jobs_pin_their_fields_and_replay_each_visit() {
     let repair_body = repair_capture("OPT-77");
     let accepted = submit(&ctx, &key, r, repair_body.clone()).await;
     assert_eq!(accepted.status, StatusCode::OK, "{}", accepted.text());
+    let lines = accepted.json()["summary"]["lines"].clone();
+    assert_eq!(
+        lines,
+        json!([
+            {"label":"Prüfergebnis","value":"Anschluss wiederhergestellt"},
+            {"label":"Prüfreferenz","value":"OPT-77"}
+        ]),
+        "a repair says what was repaired, not what a meter exchange sends"
+    );
     assert_eq!(
         submit(&ctx, &key, r, repair_body).await.status,
         StatusCode::OK
@@ -362,6 +371,13 @@ async fn a_catalogue_authored_inspection_releases_only_selected_observations() {
     });
     let ended = submit(&ctx, &key, visit, captures).await;
     assert_eq!(ended.status, StatusCode::OK, "{}", ended.text());
+    assert_eq!(
+        ended.json()["summary"]["lines"],
+        json!([
+            {"label":"Zustand","value":"Reparatur erforderlich"},
+            {"label":"Begehungsreferenz","value":"REPORT-25"}
+        ])
+    );
     let receipt = check_receipt(&ctx, job, visit, "work-report.v1", "done")
         .await
         .json();

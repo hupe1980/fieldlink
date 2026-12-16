@@ -17,6 +17,9 @@ framework, a package, a visit and its result keep.
   the firm whose framework covers a job.
 - `package::summarise` sums up the jobs of a package without anything that identifies
   a customer.
+- `appointment::check_agreement`, `check_announcement` and `check_statement` say
+  whether a day fits the job type's policy (`none`, `agreed`, `notice`, `client`);
+  `revision_step` whether a client's restated appointment applies, repeats or is stale.
 - `visit::check_end` decides whether a visit may end with an outcome and who is
   responsible; `visit::after_failure` whether the job goes on.
 - `photo::measure` gives the sharpness and brightness of a picture; `jpeg::frame`
@@ -80,6 +83,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             result    = "device-change.v1"
             prices    = ["done"]
             retention = "messgeraet-5"
+            appointment = { policy = "agreed" }
             price_for = { accepted = "done" }
 
             [[requires.firm]]

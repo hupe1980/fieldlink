@@ -4,8 +4,8 @@
 import type { Schemas } from "../api/lite";
 import { formatDate } from "../i18n/format";
 import { AUFTRAGGEBER, record, Refusal, world, type Job } from "./db";
-import { isWorkday, today } from "./money";
-import { openVisit } from "./visit";
+import { addDays, isWorkday, today } from "./money";
+import { alternativeOf, openVisit, slotOf, takenOf } from "./visit";
 
 type Household = Schemas["Household"];
 type LinkRow = { job_id: string; created_at: string; ended_at: string | null };
@@ -80,6 +80,7 @@ function view(job: Job): Household {
     anrede: "sie",
     auftraggeber: { name: AUFTRAGGEBER.name, phone: PHONE, email: EMAIL },
     job_type_name: job.job_type_name,
+    client_owned: Boolean(job.client_owned),
     firm_name: job.state === "placed" || !open ? job.firm_name : null,
     state: STATE[job.state],
     agreed: open ? job.agreed : null,
@@ -87,7 +88,43 @@ function view(job: Job): Household {
     request: open ? job.day_request : null,
     choosable: days,
     requestable: open && !openVisit(job.id) && days.length > 0,
+    alternative: open ? alternativeView(job) : null,
   };
+}
+
+/** The Ersatztermin as the household may see it: its slot and whether it can still be taken, never how many places it has. */
+function alternativeView(job: Job): Household["alternative"] {
+  const row = alternativeOf(job);
+  if (!row || !job.agreed) return null;
+  const slot = { on: row.day, from: row.from, until: row.until, half_day: row.half_day };
+  if (job.took_alternative) return { ...slot, take_until: null, state: "taken" };
+  const free = today() < job.agreed.on && takenOf(row.id) < row.places;
+  return { ...slot, take_until: addDays(job.agreed.on, -1), state: free ? "free" : "gone" };
+}
+
+/** The household takes the Ersatztermin: its day becomes the agreed one, for this job alone. */
+export function take(key: string): Household {
+  const job = linked(key);
+  if (!OPEN.has(job.state) || openVisit(job.id)) throw new Refusal(409, "wrong-state", "Für diesen Auftrag sind keine Terminwünsche mehr möglich.");
+  const row = alternativeOf(job);
+  if (!row || !job.agreed) throw new Refusal(409, "wrong-state", "Für diesen Termin gibt es keinen Ersatztermin.");
+  if (job.took_alternative) return view(job);
+  if (today() >= job.agreed.on) throw new Refusal(409, "wrong-state", `Der Ersatztermin war bis zum ${formatDate(addDays(job.agreed.on, -1))} wählbar. Der angekündigte Tag bleibt.`);
+  if (takenOf(row.id) >= row.places) throw new Refusal(409, "conflict", "Der Ersatztermin ist inzwischen vergeben. Der angekündigte Tag bleibt; ein anderer Tag lässt sich unten wünschen.");
+  job.agreed = { on: row.day, from: row.from, until: row.until, half_day: row.half_day, basis: "agreed", revision: null, alternative: null };
+  job.took_alternative = true;
+  job.day_request = null;
+  const assignment = db().assignments[job.id];
+  if (assignment) assignment.day = row.day;
+  record(job, job.state, "alternative-taken", "Der Haushalt hat den Ersatztermin gewählt");
+  world.event(
+    "visit.scheduled",
+    job.reference,
+    { profile: "appointment@1", appointment: { id: job.id }, status: "confirmed", on: { date: row.day, zone: "Europe/Berlin" }, ...slotOf(row), performer: job.firm_name, extensions: { "de.fieldlink": { job_id: job.id, firm: job.firm, basis: "agreed" } } },
+    job,
+  );
+  world.save();
+  return view(job);
 }
 
 export const read = (key: string): Household => view(linked(key));

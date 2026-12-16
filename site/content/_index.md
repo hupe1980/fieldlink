@@ -20,6 +20,10 @@ q = "Can an asset register order meter exchanges and get the result back?"
 a = "Yes. One request is one visit with up to 20 devices. A signed event tells the register what became of each, with the new device's plate, the readings, the state of the seals and the photos' digests."
 
 [[extra.faq]]
+q = "How is the appointment with the household made?"
+a = "As each job type says: none for deadline-only work, a day the firm agrees, a day announced in writing two weeks ahead with an Ersatztermin (MsbG § 38), or a window the Auftraggeber books itself, as a telecom provider does (TKG § 58). The household sees its day on a page without personal data and can wish for another."
+
+[[extra.faq]]
 q = "Does a craft firm need an account or an app?"
 a = "No. The firm takes a package and assigns its jobs from a link, and the fitter does the visit in the phone's browser. After the start it works without a connection."
 

@@ -6,6 +6,48 @@ All notable changes to fieldlink. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-16
+
+### Added
+
+- Appointment policies per job type in `[appointment]`, part of the catalogue
+  version: `none` (deadline-only work, no household link, no `confirmed` event),
+  `agreed` (optionally `window = true`), `notice` (a written announcement
+  `lead_days` ahead, 14–90, MsbG § 38) and `client` (the Auftraggeber books the
+  appointment itself, as a telecom provider under TKG § 58 Abs. 2; the firm only
+  staffs it).
+- Written announcements: `POST /api/v1/firm/assignments` takes `announced`, the day
+  and an Ersatztermin with a number of places. Refusals `no-appointment`,
+  `window-required`, `no-notice`, `too-early`, `same-day`, `range`.
+- `POST /api/v1/household/{key}/alternative`: the household takes the Ersatztermin
+  until the day before; exactly as many households get it as there are places.
+- `PUT /api/v1/jobs/{id}/appointment`: the Auftraggeber states its appointment under
+  a revision of its own. A higher revision replaces the day, moves the Monteur's plan,
+  closes the household's wish and publishes one `confirmed` event; the same revision
+  again changes nothing; a lower or conflicting one is `409` `conflict`. The firm's
+  agreement or announcement of such a day is refused as `client-owned`.
+- The Desk confirms the client's appointment in one step, prefilled from the
+  household's wish. The firm's assign sheet offers the bases the jobs' policy
+  allows; the household page offers the Ersatztermin and says who books the day.
+- `policy` on `Job` and `FirmJob`, `FirmJob.alternative_places`; `basis`,
+  `alternative` and `revision` on `AgreedAppointment`; `alternative` (`free`, `gone`,
+  `taken`, never the number of places) and `client_owned` on the household page.
+
+### Changed
+
+- Breaking: every job type needs an `[appointment]` table. The example catalogues
+  give `zaehlerwechsel` and `turnuswechsel` `notice`, `telco-repair` `client` with a
+  window and `site-inspection` `none`; both catalogue versions change.
+- `de.fieldlink.visit.scheduled` carries `basis`, and `alternative` or `revision`, in
+  its `de.fieldlink` extension; `firm` is null before a firm has the job.
+- An event a household causes carries `authtype` `unauthenticated` and no `authid`.
+
+### Fixed
+
+- The done summary of a repair, commissioning or inspection lists its own captures,
+  not a meter's devices.
+- A late answer to „Fertig" no longer pulls a Monteur back from another screen.
+
 ## [0.6.0] — 2026-12-12
 
 ### Changed
@@ -261,7 +303,8 @@ statement and an Akte anyone can verify offline.
   Einsatz, German first with an English translation.
 - The docs site with the playground and the offline Akte verifier.
 
-[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.7.0
 [0.6.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.6.0
 [0.5.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.5.0
 [0.4.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.4.0

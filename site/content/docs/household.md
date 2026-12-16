@@ -28,6 +28,7 @@ when.
 | `POST /api/v1/jobs/{id}/household-link` | coordinator, client system | Makes a link and answers `201` with its `url`, `<public_url>/t/<key>`, once. A newer link ends the older one. |
 | `GET /api/v1/household/{key}` | the link | The page's content. It changes nothing. |
 | `POST /api/v1/household/{key}/day-request` | the link, from its page | A wish for other days. |
+| `POST /api/v1/household/{key}/alternative` | the link, from its page | [Takes the Ersatztermin](@/docs/appointments.md#the-ersatztermin) of a written announcement. |
 
 The key is 256 random bits; the database keeps only its SHA-256 digest, so the
 Desk shows the address once, with a copy button. A job that is cancelled, done,
@@ -40,7 +41,7 @@ finished job says so in one sentence.
 ## What the page shows
 
 ```json
-{"anrede":"sie","auftraggeber":{"name":"Stadtwerke Musterstadt","phone":"0800 1234 560","email":"messwesen@stadtwerke-musterstadt.example"},"job_type_name":"Zählerwechsel","firm_name":"Elektro Meier GmbH","state":"open","agreed":{"on":"2026-12-15","from":null,"until":null,"half_day":"morning"},"period":{"first":"2026-12-01","last":"2027-01-31"},"request":null,"choosable":["2026-12-08","2026-12-09"],"requestable":true}
+{"anrede":"sie","auftraggeber":{"name":"Stadtwerke Musterstadt","phone":"0800 1234 560","email":"messwesen@stadtwerke-musterstadt.example"},"job_type_name":"Zählerwechsel","firm_name":"Elektro Meier GmbH","state":"open","agreed":{"on":"2026-12-15","from":null,"until":null,"half_day":"morning","basis":"notice","alternative":{"on":"2026-12-17","from":"08:00","until":"10:00","half_day":null}},"period":{"first":"2026-12-01","last":"2027-01-31"},"request":null,"choosable":["2026-12-08","2026-12-09"],"requestable":true,"alternative":{"on":"2026-12-17","from":"08:00","until":"10:00","half_day":null,"take_until":"2026-12-14","state":"free"}}
 ```
 
 (The answer, with the list of choosable days shortened to two.)
@@ -53,6 +54,9 @@ finished job says so in one sentence.
   that does not block the calendar. A half day never becomes invented hours. The
   entry's id is a digest of the key, so a second download updates the entry and
   the file never contains the link.
+- **The Ersatztermin** of a day [announced in writing](@/docs/appointments.md):
+  its day and slot, until when it can be taken, and one button. Taken, gone or
+  past, the page says so. It never says how many places there are.
 - **The contact** is the Auftraggeber's `phone` and `sender_email` from
   [`auftraggeber.toml`](@/docs/frameworks.md).
 - **The address form** follows the Auftraggeber's `anrede`: „Sie" or „du",
@@ -68,7 +72,10 @@ The household names one to three working days after today and within the
 period, and optionally a half day. A wish **changes no appointment**: the firm's
 workspace counts the wishes of each street in its overview and marks the job
 „Haushalt wünscht anderen Tag", the Desk shows the wish on the job, and the firm
-calls and agrees a day. Agreeing any day closes the wish.
+calls and agrees a day. Agreeing any day closes the wish. Where the Auftraggeber
+books the appointment itself (`client_owned` in the page's answer), the page says
+so, the wish goes to the Auftraggeber's Desk instead, and the
+[next revision](@/docs/appointments.md#the-client-s-appointment) closes it.
 A newer wish replaces the open one; each is in the job's history as made by the
 household.
 

@@ -73,8 +73,17 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
             ) : null}
             {job.agreed ? (
               <div>
-                <dt>{t("firm.job.agreed")}</dt>
+                <dt>{t(job.agreed.basis === "notice" ? "firm.job.announced" : job.agreed.basis === "client" ? "firm.job.byClient" : "firm.job.agreed")}</dt>
                 <dd>{formatAgreed(job.agreed)}</dd>
+              </div>
+            ) : null}
+            {job.agreed?.alternative && job.alternative_places ? (
+              <div>
+                <dt>{t("firm.job.alternative")}</dt>
+                <dd>
+                  {formatAgreed(job.agreed.alternative)}
+                  <span className="soft block">{t("firm.job.places", { taken: job.alternative_places.taken, places: job.alternative_places.places })}</span>
+                </dd>
               </div>
             ) : null}
             {job.day_request ? (

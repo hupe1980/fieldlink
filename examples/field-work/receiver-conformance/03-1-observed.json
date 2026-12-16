@@ -1,7 +1,7 @@
 {
   "scope": {
     "profile": "telco-repair",
-    "catalog_version": "sha256:cdab631cf1061bb894290af8b8ed22ba817efd161c2a4129062bf2714ada16bf",
+    "catalog_version": "sha256:bff8480f92b7bb8bd86d4685aba3ab933b672c27a27c9ea089a44e9ffe781bb1",
     "shape": "repair.v1",
     "schema_digest": "sha256:26985490bf7f319564955f9bf717caa0ff2fd35af0831fa9b2383d556466a52d",
     "receiver": "service-desk",
@@ -12,7 +12,7 @@
   "source": "urn:fieldlink:reference",
   "job_id": "00004000-0000-4000-8000-00000000012c",
   "visit_id": "00004000-0000-4000-8000-00000000012d",
-  "digest": "sha256:aa0e4ace15e60c5ab9f300291ad76b5b61ae1e5c8714f39eaa7e6bb77b123e38",
+  "digest": "sha256:f304e87030497075417897c6490d40c7f6fcc9f61f0a39d428daa74eb2d40998",
   "record": "ROW-3-1",
   "status": "rejected",
   "fields": {

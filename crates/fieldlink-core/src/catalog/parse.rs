@@ -12,6 +12,9 @@ use super::model::{
 };
 use super::tree::{Entry, Errors, Placed, Table};
 use super::version;
+use toml::de::DeValue;
+
+use crate::appointment::{AppointmentPolicy, MAX_LEAD_DAYS, MIN_LEAD_DAYS, Policy};
 use crate::evidence::{Register, Unit};
 use crate::explain;
 use crate::golden;
@@ -562,6 +565,7 @@ fn build_job(
             "requires",
             "step",
             "register",
+            "appointment",
         ],
     );
     let id = Id::parse(stem)
@@ -619,6 +623,7 @@ fn build_job(
     let meter_fields = profile.is_none_or(|p| p.meter_fields);
     let steps = build_steps(t, result.as_deref().unwrap_or_default(), meter_fields, e);
     let registers = build_registers(t, e);
+    let appointment = build_appointment(t, e);
     if profile.is_some_and(|p| !p.meter_fields) && !registers.is_empty() {
         e.push(t.file, t.at, CompileCode::UnknownKey, "register");
     }
@@ -635,8 +640,84 @@ fn build_job(
         price_for: price_for?,
         retention: retention?,
         registers,
+        appointment: appointment?,
     };
     (e.len() == before).then_some(job)
+}
+
+/// `[appointment]`: `policy`, with `window` for `agreed` and `client`, and `lead_days` for `notice`, and
+/// an optional `rule`.
+fn build_appointment(t: Table<'_>, e: &mut Errors) -> Option<AppointmentPolicy> {
+    let table = e.need(t, "appointment").and_then(|entry| e.table(entry))?;
+    let raw = e.need_text(table, "policy")?;
+    let policy = match raw.text {
+        "none" => {
+            e.known(table, &["policy", "rule"]);
+            Policy::None
+        }
+        "agreed" | "client" => {
+            e.known(table, &["policy", "window", "rule"]);
+            let window = match table.get("window") {
+                None => false,
+                Some(entry) => {
+                    if let DeValue::Boolean(flag) = entry.value() {
+                        *flag
+                    } else {
+                        e.wrong(entry, Shape::Flag);
+                        false
+                    }
+                }
+            };
+            if raw.text == "client" {
+                Policy::Client { window }
+            } else {
+                Policy::Agreed { window }
+            }
+        }
+        "notice" => {
+            e.known(table, &["policy", "lead_days", "rule"]);
+            let lead = table
+                .get("lead_days")
+                .map_or(Some(u64::from(MIN_LEAD_DAYS)), |entry| {
+                    let value = e.whole(entry)?;
+                    let range = u64::from(MIN_LEAD_DAYS)..=u64::from(MAX_LEAD_DAYS);
+                    if !range.contains(&value) {
+                        e.push_sentence(
+                            t.file,
+                            entry.at(),
+                            CompileCode::InvalidValue,
+                            explain::lead_days(MIN_LEAD_DAYS, MAX_LEAD_DAYS),
+                        );
+                        return None;
+                    }
+                    Some(value)
+                })?;
+            Policy::Notice {
+                lead_days: u16::try_from(lead).unwrap_or(MIN_LEAD_DAYS),
+            }
+        }
+        other => {
+            e.push_sentence(
+                raw.file,
+                raw.at,
+                CompileCode::InvalidValue,
+                explain::unknown_policy(other),
+            );
+            return None;
+        }
+    };
+    let rule = match e.opt_text(table, "rule") {
+        None => None,
+        Some(raw) => {
+            let rule = RuleId::parse(raw.text).ok();
+            if rule.is_none() {
+                e.push(raw.file, raw.at, CompileCode::InvalidRuleId, raw.text);
+                return None;
+            }
+            rule
+        }
+    };
+    Some(AppointmentPolicy { policy, rule })
 }
 
 fn build_profile(

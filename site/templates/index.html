@@ -102,7 +102,7 @@
       <header class="file-head">
         <p id="file-h" class="file-title"><span class="sr-only">Sample job: </span><span lang="de">Zählerwechsel Strom</span></p>
         <p class="file-meta"><span lang="de">Elektro Meier GmbH · Kemal Aydın</span></p>
-        <p class="file-version"><span class="sr-only">Catalogue version </span><code>9b70e7943c9c</code></p>
+        <p class="file-version"><span class="sr-only">Catalogue version </span><code>a6321b4347e2</code></p>
       </header>
 
       <section class="ask" aria-labelledby="ask-eligible-h">
@@ -425,7 +425,7 @@ expect = { eligible = false, because = ["firm/installateurverzeichnis: nachweis-
 {% set code3 %}
 ```text
 $ fieldlink catalog check catalog/example-msb
-Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23 Tests bestanden.
+Katalog ‚Beispielkatalog Messstellenbetrieb‘ a6321b4347e2: 1 Auftragstyp, 23 Tests bestanden.
 ```
 {% endset %}{{ code3 | markdown | safe }}
         </figure>
@@ -599,7 +599,8 @@ Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23
           <li>Jobs arrive over REST or as a spreadsheet, with a check that stores nothing.</li>
           <li>An asset register <a href="{{ get_url(path='@/docs/work-requests.md') | safe }}">orders exchanges and inspections</a> as <code>work-request@1</code> (TMF697) and hears what became of each device.</li>
           <li>Frameworks name the firm for a postcode. A package is offered by e-mail and taken from a link.</li>
-          <li>The firm assigns jobs to its <span lang="de">Monteure</span> from a workspace and states the day, half day or window agreed with the household; a <span lang="de">Monteur</span> does the visit in his phone's browser, and finishes it in a cellar without signal: it is sent once the connection returns.</li>
+          <li><a href="{{ get_url(path='@/docs/appointments.md') | safe }}">Appointments</a> by the job type: agreed by the firm, announced in writing two weeks ahead with an <span lang="de">Ersatztermin</span>, or booked by the client itself under its own revisions. The household sees its day on a page and can wish for another.</li>
+          <li>The firm assigns jobs to its <span lang="de">Monteure</span> from a workspace; a <span lang="de">Monteur</span> does the visit in his phone's browser, and finishes it in a cellar without signal: it is sent once the connection returns.</li>
           <li>Photos are measured for sharpness on the phone and again by the service. A visit that cannot be done ends with a reason and the party responsible; a customer's dispute holds the <span lang="de">Fehlfahrt</span> until it is resolved.</li>
           <li>A result document for every finished job, and an event for every change, read or sent as a signed webhook; visit facts in the stack's <code>appointment@1</code>.</li>
           <li>Acceptance by silence or by act, the sealed weekly statement and the record of each job, a signed bundle anyone can verify offline.</li>
@@ -644,7 +645,7 @@ cargo install --path crates/fieldlink
 {% set code5 %}
 ```text
 $ fieldlink catalog check catalog/example-msb
-Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23 Tests bestanden.
+Katalog ‚Beispielkatalog Messstellenbetrieb‘ a6321b4347e2: 1 Auftragstyp, 23 Tests bestanden.
 
 $ fieldlink eligible catalog/example-msb --job zaehlerwechsel \
     --parties catalog/example-msb/parties.json --on 2028-01-12 --person  # exit 1

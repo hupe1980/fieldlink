@@ -64,7 +64,7 @@ passed.
 
 ```text
 $ fieldlink catalog check catalog/example-msb
-Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23 Tests bestanden.
+Katalog ‚Beispielkatalog Messstellenbetrieb‘ a6321b4347e2: 1 Auftragstyp, 23 Tests bestanden.
 ```
 
 With errors it prints each as `file:line:column: sentence [code]`
@@ -115,7 +115,7 @@ Der Nachweis ‚Eintrag im Installateurverzeichnis‘ ist am 31.12.2027 abgelauf
 ```text
 $ fieldlink eligible catalog/example-msb --job zaehlerwechsel \
     --parties catalog/example-msb/parties.json --on 2028-01-12 --json  # exit 1
-{"catalog":"sha256:9b70e7943c9c6e217cd12458c45a4b1e88452f83cb42b03bc17079b773aefafc","job":"zaehlerwechsel","on":"2028-01-12","eligible":false,"reasons":[{"code":"nachweis-expired","subject":"firm","nachweis":"installateurverzeichnis","scope":null,"until":"2027-12-31","from":null,"sentence":"Der Nachweis ‚Eintrag im Installateurverzeichnis‘ ist am 31.12.2027 abgelaufen."}],"from":null}
+{"catalog":"sha256:a6321b4347e21e3647a2c9384fd6cd9598794a58f2c82a33110ee0193c487f91","job":"zaehlerwechsel","on":"2028-01-12","eligible":false,"reasons":[{"code":"nachweis-expired","subject":"firm","nachweis":"installateurverzeichnis","scope":null,"until":"2027-12-31","from":null,"sentence":"Der Nachweis ‚Eintrag im Installateurverzeichnis‘ ist am 31.12.2027 abgelaufen."}],"from":null}
 ```
 
 ## complete
@@ -138,7 +138,7 @@ Neuen Zähler einbauen: ‚Foto des neuen Zählers‘ ist unscharf.
 ```text
 $ fieldlink complete catalog/example-msb --job zaehlerwechsel \
     --facts catalog/example-msb/facts.json --evidence catalog/example-msb/evidence.json --json
-{"catalog":"sha256:9b70e7943c9c6e217cd12458c45a4b1e88452f83cb42b03bc17079b773aefafc","job":"zaehlerwechsel","complete":true,"items":[],"marks":[]}
+{"catalog":"sha256:a6321b4347e21e3647a2c9384fd6cd9598794a58f2c82a33110ee0193c487f91","job":"zaehlerwechsel","complete":true,"items":[],"marks":[]}
 ```
 
 ## job import

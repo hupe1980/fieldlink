@@ -28,7 +28,7 @@
       "de.fieldlink": {
         "job_id": "00004000-0000-4000-8000-0000000002bc",
         "result": {
-          "digest": "sha256:97a4f51db0a975c04ea765df581faf56f1f0799623a84ffd4dc30b3df6e0d928",
+          "digest": "sha256:2acd3ea5da52c30a0ccf0c01c5ff0977917119b8e6428e1061924f9f5c2a71cc",
           "shape": "repair.v1",
           "href": "https://fieldlink.example/api/v1/jobs/00004000-0000-4000-8000-0000000002bc/results/00004000-0000-4000-8000-0000000002bd"
         },

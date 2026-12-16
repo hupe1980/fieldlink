@@ -102,7 +102,7 @@ and broken into lines:
 
 ```json
 {
-  "catalog": "sha256:9b70e7943c9c6e217cd12458c45a4b1e88452f83cb42b03bc17079b773aefafc",
+  "catalog": "sha256:a6321b4347e21e3647a2c9384fd6cd9598794a58f2c82a33110ee0193c487f91",
   "job": "zaehlerwechsel",
   "complete": false,
   "items": [
@@ -147,6 +147,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             result    = "device-change.v1"
             prices    = ["done"]
             retention = "messgeraet-5"
+            appointment = { policy = "agreed" }
             price_for = { accepted = "done" }
 
             [[step]]

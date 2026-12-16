@@ -12,6 +12,35 @@ const NAMESPACE: &str = "de.fieldlink";
 /// The zone every `on` is a day in.
 const ZONE: &str = "Europe/Berlin";
 
+/// fieldlink's detail of a `confirmed` fact: the job, the firm, how the day came about,
+/// the Ersatztermin an announcement offers (never its places) and the Auftraggeber's
+/// revision of a day it stated. Never a household's wish or the stating person.
+pub fn scheduled_extension(
+    job_id: uuid::Uuid,
+    firm: Option<&str>,
+    basis: &str,
+    alternative: Option<&crate::api::AlternativeSlot>,
+    revision: Option<u32>,
+) -> Value {
+    let mut extension = json!({ "job_id": job_id, "firm": firm, "basis": basis });
+    if let Some(revision) = revision {
+        extension["revision"] = json!(revision);
+    }
+    if let Some(alternative) = alternative {
+        let mut slot = Map::new();
+        slot.insert("date".to_owned(), json!(alternative.on));
+        if let (Some(from), Some(until)) = (&alternative.from, &alternative.until) {
+            slot.insert("from".to_owned(), json!(from));
+            slot.insert("until".to_owned(), json!(until));
+        }
+        if let Some(half) = alternative.half_day {
+            slot.insert("half_day".to_owned(), json!(half.as_str()));
+        }
+        extension["alternative"] = Value::Object(slot);
+    }
+    extension
+}
+
 /// The profile's status of a visit fact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {

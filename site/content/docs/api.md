@@ -70,7 +70,7 @@ its operator's identity provider instead (below).
 | Credential | Who | May |
 |---|---|---|
 | `coordinator` | A person coordinating the work. | Everything on the Auftraggeber's side. |
-| `system` | A client system, such as the Auftraggeber's ERP. | Send, read and cancel jobs, [request work](@/docs/work-requests.md), ask why, read results, photos and events; accept or object to a submitted job; record and resolve a dispute; read statements and records and export a bundle. |
+| `system` | A client system, such as the Auftraggeber's ERP. | Send, read and cancel jobs, state [its own appointment](@/docs/appointments.md#the-client-s-appointment), [request work](@/docs/work-requests.md), ask why, read results, photos and events; accept or object to a submitted job; record and resolve a dispute; read statements and records and export a bundle. |
 | `subscriber` | A system that only follows what happens. | Read events, and nothing else. |
 | `flf_…` | A firm's office, by its [workspace link](@/docs/field-app.md#the-two-links). | The routes under `/api/v1/firm`, for that firm: its jobs with their money, its statements and their objections, its records without marks. |
 | `flm_…` | A Monteur, by his link. | The routes under `/api/v1/field`, for his jobs. |
@@ -359,7 +359,7 @@ published with this site and kept in the repository under `schemas/events/v1/`.
 | [`de.fieldlink.job.created`](../../schemas/events/v1/de.fieldlink.job.created.json) | A job document passed every rule and was stored. |
 | [`de.fieldlink.job.placed`](../../schemas/events/v1/de.fieldlink.job.placed.json) | A firm took the job's package. |
 | [`de.fieldlink.job.unplaced`](../../schemas/events/v1/de.fieldlink.job.unplaced.json) | The firm declined the job's package, or the answer deadline passed. |
-| [`de.fieldlink.visit.scheduled`](../../schemas/events/v1/de.fieldlink.visit.scheduled.json) | The firm agreed the day, and perhaps a half day or a window, with the customer. `appointment@1` `confirmed`. |
+| [`de.fieldlink.visit.scheduled`](../../schemas/events/v1/de.fieldlink.visit.scheduled.json) | The firm agreed the day, and perhaps a half day or a window, with the customer, or [announced it in writing](@/docs/appointments.md); the household took the Ersatztermin; the Auftraggeber [stated its own appointment](@/docs/appointments.md#the-client-s-appointment). `appointment@1` `confirmed`; the extension says the `basis` and, for an announcement, the `alternative`, for the client's appointment its `revision`. |
 | [`de.fieldlink.visit.failed`](../../schemas/events/v1/de.fieldlink.visit.failed.json) | A visit ended with an [outcome](@/docs/visit.md#a-visit-that-cannot-be-done). `appointment@1` `failed`; `final` in the extension says whether it ended the job. Recorded again when the customer [disputes](@/docs/visit.md#disputes) it and when the dispute is resolved. |
 | [`de.fieldlink.job.submitted`](../../schemas/events/v1/de.fieldlink.job.submitted.json) | A visit was submitted and is complete. `appointment@1` `completed`; the extension names the [result](@/docs/result-document.md) by shape, address and digest. |
 | [`de.fieldlink.job.cancelled`](../../schemas/events/v1/de.fieldlink.job.cancelled.json) | The client cancelled the job: the cause's label, `cancelled_at`, `cancelled_by` and `appointment_called_off`. |
@@ -395,7 +395,7 @@ field-service system the same way. fieldlink's own detail is under
 
 | Type | `status` | `on` | Other fields |
 |---|---|---|---|
-| `visit.scheduled` | `confirmed` | the agreed day | `half_day` (`morning`, `afternoon`) or `from` and `until` when one was agreed, `performer` |
+| `visit.scheduled` | `confirmed` | the agreed day | `half_day` (`morning`, `afternoon`) or `from` and `until` when one was agreed; `performer` once a firm has the job |
 | `job.submitted` | `completed` | the Berlin day the visit was finished: the phone's `finished_at` when it sent one, else its receipt | `performer` |
 | `visit.failed` | `failed` | the Berlin day the visit was finished, as for `job.submitted` | `performer`; `reason`, the outcome's German label; `responsible`: `customer`, `firm`, `client` or `nobody`; `disputed: true` while a dispute is open |
 | `visit.cancelled` | `cancelled` | the agreed day | `half_day` or `from` and `until` as agreed; `reason`, the cause's German label; `cancelled_at`; `cancelled_by` `client`; `performer` |

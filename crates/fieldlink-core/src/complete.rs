@@ -375,6 +375,7 @@ result    = "device-change.v1"
 prices    = ["done"]
 retention = "werk-2"
 price_for = { accepted = "done" }
+appointment = { policy = "agreed" }
 
 [[step]]
 id    = "meter"

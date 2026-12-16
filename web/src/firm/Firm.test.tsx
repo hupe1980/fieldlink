@@ -163,11 +163,13 @@ describe("Aufträge", () => {
     const sheet = await screen.findByRole("dialog", { name: "8 Aufträge zuteilen" });
     await user.click(within(sheet).getByRole("button", { name: /Wer\?/ }));
     await user.click(await screen.findByRole("option", { name: "Jonas Keller · darf" }));
-    // Tab to the box and tick it with the space bar: no pointer needed.
+    // Tab to the choice and move to the agreement with the arrow keys: no pointer needed.
     within(sheet).getByLabelText("Wann?").focus();
     await user.tab();
-    expect(within(sheet).getByRole("checkbox", { name: "Mit dem Kunden vereinbart" })).toHaveFocus();
-    await user.keyboard(" ");
+    const bases = within(sheet).getByRole("radiogroup", { name: "Termin" });
+    expect(within(bases).getByRole("radio", { name: "Noch offen" })).toHaveFocus();
+    await user.keyboard("{ArrowRight} ");
+    expect(within(bases).getByRole("radio", { name: "Mit dem Kunden vereinbart" })).toBeChecked();
     expect(within(sheet).getByText(/^Der Auftraggeber erfährt den Termin/)).toBeInTheDocument();
     const slots = within(sheet).getByRole("radiogroup", { name: "Wann am Tag?" });
     expect(within(slots).getByRole("radio", { name: "Ganzer Tag" })).toBeChecked();
@@ -188,7 +190,7 @@ describe("Aufträge", () => {
     expect(await screen.findByText("8 Aufträge für Jonas Keller, Fr, 20.11.2026. Der Auftraggeber kennt die Termine.", { selector: "#firm-result span" })).toBeInTheDocument();
     const agreed = db.world.db.jobs.filter((job) => job.agreed);
     expect(agreed).toHaveLength(8);
-    expect(agreed[0]?.agreed).toEqual({ on: "2026-11-20", from: "07:00", until: "08:00", half_day: null });
+    expect(agreed[0]?.agreed).toEqual({ on: "2026-11-20", from: "07:00", until: "08:00", half_day: null, basis: "agreed", alternative: null, revision: null });
     expect(db.world.db.events.filter((event) => event.type === "de.fieldlink.visit.scheduled")).toHaveLength(8);
     const table = await screen.findByRole("table", { name: "Aufträge in Hauptstraße" });
     await waitFor(() => expect(within(table).getAllByText(/vereinbart: Fr, 20\.11\.2026, 07:00–08:00$/)).toHaveLength(8));
@@ -202,7 +204,7 @@ describe("Aufträge", () => {
     const sheet = await screen.findByRole("dialog", { name: "8 Aufträge zuteilen" });
     await user.click(within(sheet).getByRole("button", { name: /Wer\?/ }));
     await user.click(await screen.findByRole("option", { name: "Jonas Keller · darf" }));
-    await user.click(within(sheet).getByRole("checkbox", { name: "Mit dem Kunden vereinbart" }));
+    await user.click(within(sheet).getByRole("radio", { name: "Mit dem Kunden vereinbart" }));
     await user.click(within(sheet).getByRole("radio", { name: "Uhrzeit" }));
     await user.type(within(sheet).getByLabelText("von"), "10:00");
     // The half day replaces the window: its half-typed times are not sent.
@@ -210,12 +212,45 @@ describe("Aufträge", () => {
     expect(within(sheet).queryByLabelText("von")).not.toBeInTheDocument();
     await user.click(within(sheet).getByRole("button", { name: "Zuteilen" }));
     expect(await screen.findByText("8 Aufträge für Jonas Keller, Fr, 20.11.2026. Der Auftraggeber kennt die Termine.", { selector: "#firm-result span" })).toBeInTheDocument();
-    expect(db.world.db.jobs.find((job) => job.agreed)?.agreed).toEqual({ on: "2026-11-20", from: null, until: null, half_day: "afternoon" });
+    expect(db.world.db.jobs.find((job) => job.agreed)?.agreed).toEqual({ on: "2026-11-20", from: null, until: null, half_day: "afternoon", basis: "agreed", alternative: null, revision: null });
     const scheduled = db.world.db.events.filter((event) => event.type === "de.fieldlink.visit.scheduled");
     expect(scheduled[0]?.data).toMatchObject({ half_day: "afternoon" });
     expect(scheduled[0]?.data).not.toHaveProperty("from");
     const table = await screen.findByRole("table", { name: "Aufträge in Hauptstraße" });
     await waitFor(() => expect(within(table).getAllByText(/vereinbart: Fr, 20\.11\.2026, nachmittags$/)).toHaveLength(8));
+  });
+
+  it("announces a street in writing two weeks ahead, with an Ersatztermin of a few places", async () => {
+    const { firmKey } = seedTaken();
+    visit.createMonteurLink("jonas-keller", location.origin);
+    enter(firmKey);
+    const { user } = renderAt(`${STREET}?zuteilen=strasse`);
+    const sheet = await screen.findByRole("dialog", { name: "8 Aufträge zuteilen" });
+    await user.click(within(sheet).getByRole("button", { name: /Wer\?/ }));
+    await user.click(await screen.findByRole("option", { name: "Jonas Keller · darf" }));
+    await user.click(within(sheet).getByRole("radio", { name: "Schriftlich angekündigt" }));
+    // The day moves to the first one an announcement of today may name.
+    expect(within(sheet).getByLabelText("Wann?")).toHaveValue("2026-12-03");
+    expect(within(sheet).getByText(/frühestens für den 03\.12\.2026/)).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Zuteilen" }));
+    expect(await within(sheet).findByText("Bitte einen Ersatztag angeben.")).toBeInTheDocument();
+
+    await user.type(within(sheet).getByLabelText("Ersatztag"), "2026-12-03");
+    await user.clear(within(sheet).getByLabelText("Plätze am Ersatztermin"));
+    await user.type(within(sheet).getByLabelText("Plätze am Ersatztermin"), "2");
+    await user.click(within(sheet).getByRole("button", { name: "Zuteilen" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Der Ersatztermin muss ein anderer Tag sein als der angekündigte.");
+    expect(Object.values(db.world.db.assignments)).toHaveLength(0);
+
+    await user.clear(within(sheet).getByLabelText("Ersatztag"));
+    await user.type(within(sheet).getByLabelText("Ersatztag"), "2026-12-07");
+    await user.click(within(sheet).getByRole("button", { name: "Zuteilen" }));
+    expect(await screen.findByText("8 Aufträge für Jonas Keller, Do, 03.12.2026, schriftlich angekündigt.", { selector: "#firm-result span" })).toBeInTheDocument();
+    const announced = db.world.db.jobs.filter((job) => job.agreed?.basis === "notice");
+    expect(announced).toHaveLength(8);
+    expect(announced[0]?.agreed?.alternative).toEqual({ on: "2026-12-07", from: null, until: null, half_day: null });
+    const scheduled = db.world.db.events.filter((event) => event.type === "de.fieldlink.visit.scheduled");
+    expect(scheduled[0]?.data).toMatchObject({ extensions: { "de.fieldlink": { basis: "notice", alternative: { date: "2026-12-07" } } } });
   });
 
   it("shows the reason of a refused assignment and assigns nothing", async () => {

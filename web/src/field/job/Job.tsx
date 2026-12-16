@@ -107,7 +107,7 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
         if (error instanceof WaitRefused) return;
         throw error;
       }
-      navigate(donePath(job.id), { replace: true });
+      navigate(donePath(job.id), { replace: true, within: jobPath(job.id) });
     });
   const discard = () =>
     abandon.run(async () => {

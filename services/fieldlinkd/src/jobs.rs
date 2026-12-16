@@ -895,13 +895,18 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
         "SELECT id, reference, job_type, catalog_version, state, street, house_number, postcode, town, location_label,
                 customer_name, serial, due, firm, package_id, document, erased_at,
                 not_before, created_at, failed_visits, returns, agreed_on, agreed_from, agreed_until, agreed_half,
+                agreed_basis, agreed_revision, took_alternative, alt_day, alt_from, alt_until, alt_half,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = job.id AND v.state = 'open')
                     AS visit_open,
                 (SELECT n.accept_by FROM notice n WHERE n.job_id = job.id AND job.state = 'submitted'
                  ORDER BY n.created_at DESC, n.id DESC LIMIT 1) AS accept_by,
                 EXISTS (SELECT 1 FROM job_flag f WHERE f.job_id = job.id AND f.seen_at IS NULL
                         AND f.kind IN ('photo-kept', 'sample')) AS marked
-         FROM job WHERE id = $1",
+         FROM job
+         LEFT JOIN LATERAL (SELECT a.day AS alt_day, a.from_time AS alt_from,
+                                   a.until_time AS alt_until, a.half AS alt_half
+                            FROM alternative a WHERE a.id = job.alternative_id) alt ON true
+         WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
@@ -937,10 +942,12 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
     let catalog_version: String = row.try_get("catalog_version")?;
     // The attempts are those of the version the job was created under.
     let catalog = state.catalog_at(&catalog_version).await?;
-    let attempts_allowed = Id::parse(&item.job_type)
+    let job_type = Id::parse(&item.job_type)
         .ok()
-        .and_then(|id| catalog.job(&id).map(|job| u32::from(job.attempts)))
+        .and_then(|id| catalog.job(&id))
         .ok_or_else(Problem::internal)?;
+    let attempts_allowed = u32::from(job_type.attempts);
+    let policy = crate::firm::policy_view(state, job_type.appointment.policy);
     let notices = crate::acceptance::notices(state, conn, id).await?;
     let working_days_left = match (&item.accept_by, item.state.as_str()) {
         (Some(day), "submitted") => fieldlink_core::Date::parse(day)
@@ -953,6 +960,7 @@ pub async fn load(state: &AppState, conn: &mut PgConnection, id: Uuid) -> ApiRes
         document: row.try_get("document")?,
         catalog_version,
         not_before: row.try_get("not_before")?,
+        policy,
         agreed: crate::firm::agreed_of(&row)?,
         day_request: crate::household::open_request(conn, id).await?,
         work_order: crate::work_orders::of_job(conn, id).await?,
@@ -1210,7 +1218,10 @@ pub async fn cancel_locked(
     let firm_name = firm.map(|firm| state.firm_name(firm));
     // Read under the caller's lock: the day that is called off is the one agreed now.
     let row = sqlx::query(
-        "SELECT agreed_on, agreed_from, agreed_until, agreed_half FROM job WHERE id = $1",
+        "SELECT agreed_on, agreed_from, agreed_until, agreed_half, agreed_basis, agreed_revision, took_alternative,
+                NULL::date AS alt_day, NULL::time AS alt_from, NULL::time AS alt_until,
+                NULL::text AS alt_half
+         FROM job WHERE id = $1",
     )
     .bind(job.id)
     .fetch_one(&mut *tx)

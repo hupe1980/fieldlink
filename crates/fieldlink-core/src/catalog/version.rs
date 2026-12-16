@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use sha2::{Digest, Sha256};
 
 use super::model::{CaptureKind, Fact, JobType, NachweisKind, Requirement, ResultField, Version};
-use crate::ids::Id;
+use crate::ids::{Id, RuleId};
 
 /// Length-prefixed fields, so no two models share an encoding.
 #[derive(Default)]
@@ -99,7 +99,7 @@ pub(crate) fn of(
         c.text(kind.subject.as_str());
         c.text(&kind.label);
         c.ids(&kind.scopes);
-        c.optional(kind.rule.as_ref().map(crate::ids::RuleId::as_str));
+        c.optional(kind.rule.as_ref().map(RuleId::as_str));
     }
     c.count(jobs.len());
     for job in jobs.values() {
@@ -178,6 +178,10 @@ pub(crate) fn of(
             c.text(&register.code);
             c.text(register.unit.as_str());
         }
+        c.text(job.appointment.policy.as_str());
+        c.count(usize::from(job.appointment.policy.window()));
+        c.count(usize::from(job.appointment.policy.lead_days().unwrap_or(0)));
+        c.optional(job.appointment.rule.as_ref().map(RuleId::as_str));
     }
     c.finish()
 }

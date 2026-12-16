@@ -72,7 +72,7 @@ its schema is not stored: that is a fault of the service, answered as
     "reference": "PM-4714",
     "assets": [],
     "type": "zaehlerwechsel",
-    "catalog_version": "sha256:9b70e7943c9c6e217cd12458c45a4b1e88452f83cb42b03bc17079b773aefafc"
+    "catalog_version": "sha256:a6321b4347e21e3647a2c9384fd6cd9598794a58f2c82a33110ee0193c487f91"
   },
   "visit": {
     "id": "01a1f720-a7ea-71e2-9b13-8f9ee207beeb",

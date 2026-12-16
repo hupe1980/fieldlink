@@ -135,7 +135,7 @@ for (const scheme of ["light", "dark"] as const) {
     const sheet = page.getByRole("dialog", { name: /zuteilen$/ });
     await sheet.getByRole("button", { name: /Wer\?/ }).click();
     await page.getByRole("option", { name: /^Jonas Keller/ }).click();
-    await sheet.getByRole("checkbox", { name: "Mit dem Kunden vereinbart" }).check({ force: true });
+    await sheet.getByRole("radio", { name: "Mit dem Kunden vereinbart" }).check({ force: true });
     await sheet.getByRole("radio", { name: "Uhrzeit" }).check({ force: true });
     await sheet.getByLabel("von").fill("08:00");
     await sheet.getByLabel("bis").fill("10:00");

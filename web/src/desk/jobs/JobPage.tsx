@@ -14,6 +14,7 @@ import { Answer } from "../Answer";
 import { JOB_SHAPE, packageLine } from "../packages/package";
 import { placeOf } from "./address";
 import { AcceptDialog } from "./AcceptDialog";
+import { ClientAppointment } from "./ClientAppointment";
 import { Acceptance } from "./Acceptance";
 import { Flags } from "./Flags";
 import { HouseholdLink } from "./HouseholdLink";
@@ -63,7 +64,9 @@ export function JobPage() {
     [t("jobs.registers"), job.document.registers?.map((register) => `${register.code} (${register.unit})`).join(", ")],
     [t("jobs.assets"), job.document.assets?.join(", "), true],
     [t("jobs.notBefore"), job.not_before ? formatDate(job.not_before) : null],
-    [t("jobs.agreed"), job.agreed ? formatAgreed(job.agreed) : null],
+    [t(job.agreed?.basis === "notice" ? "jobs.announced" : job.agreed?.basis === "client" ? "jobs.byClient" : "jobs.agreed"), job.agreed ? formatAgreed(job.agreed) : null],
+    [t("jobs.alternative"), job.agreed?.alternative ? formatAgreed(job.agreed.alternative) : null],
+    [t("jobs.appointment"), job.policy.policy === "none" ? t("jobs.noAppointment") : null],
     [t("jobs.due"), formatDate(job.due)],
     [t("jobs.created"), formatDateTime(job.created_at)],
     [t("jobs.catalog"), job.catalog_version],
@@ -137,7 +140,8 @@ export function JobPage() {
             eligibility={why.data?.eligibility}
             fallback={why.isPending ? t("app.loading") : why.error ? t("jobs.whyUnknown") : t("eligibility.noFirm")}
           />
-          <HouseholdLink job={job} />
+          {job.policy.policy === "client" ? <ClientAppointment job={job} /> : null}
+          {job.policy.policy === "none" ? null : <HouseholdLink job={job} />}
           <section className="card pad" aria-labelledby="job-where">
             <h2 id="job-where" className="mt-0 mb-2">
               {t("jobs.where")}

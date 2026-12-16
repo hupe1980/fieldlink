@@ -126,7 +126,7 @@ async fn an_agreed_day_is_confirmed_once_and_holds_until_a_new_agreement() {
     let job = ctx.get(&format!("/api/v1/jobs/{}", road.job)).await;
     assert_eq!(
         job["agreed"],
-        json!({ "on": next, "from": null, "until": null, "half_day": null })
+        json!({ "on": next, "from": null, "until": null, "half_day": null, "basis": "agreed", "alternative": null, "revision": null })
     );
 
     // Each agreement is in the history, with the firm link that stated it.

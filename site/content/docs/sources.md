@@ -20,3 +20,5 @@ published.
 | `DE-BGB-640-2` | BGB § 640 Abs. 2 S. 1 | A work counts as accepted when the Unternehmer set a reasonable deadline after completion and the Besteller did not refuse acceptance within it naming at least one defect. | <https://www.gesetze-im-internet.de/bgb/__640.html> |
 | `DE-BGB-271a-3` | BGB § 271a Abs. 3 | An agreed time for inspection or acceptance of more than 30 days after receipt is effective only if expressly agreed and not grossly unfair to the creditor. | <https://www.gesetze-im-internet.de/bgb/__271a.html> |
 | `DE-UStG-14-1` | UStG § 14 Abs. 1 S. 1 | Every document by which a supply or service is settled is an invoice, whatever it is called. | <https://www.gesetze-im-internet.de/ustg_1980/__14.html> |
+| `DE-MsbG-38` | MsbG § 38 S. 3 | A written notice of access reaches the household at least two weeks before the day, and offers at least one Ersatztermin. | <https://www.gesetze-im-internet.de/messbg/__38.html> |
+| `DE-TKG-58-2` | TKG § 58 Abs. 2 S. 1 | The provider documents to the consumer, without delay, every customer-service and installation appointment agreed. | <https://www.gesetze-im-internet.de/tkg_2021/__58.html> |

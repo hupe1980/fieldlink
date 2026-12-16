@@ -5,6 +5,13 @@ attempts = 1
 prices = ["done"]
 retention = "werk-2"
 
+# The provider agrees the appointment with its customer and documents it; a missed one
+# is compensated, and only a clock window measures it. The firm staffs the day.
+[appointment]
+policy = "client"
+window = true
+rule   = "DE-TKG-58-2"
+
 [price_for]
 accepted = "done"
 

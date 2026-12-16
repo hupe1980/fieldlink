@@ -142,6 +142,8 @@ pub struct JobType {
     pub retention: Retention,
     /// The registers of a job that names none.
     pub registers: Vec<Register>,
+    /// How its appointment comes about.
+    pub appointment: crate::appointment::AppointmentPolicy,
 }
 
 /// One required Nachweis, optionally with a scope.

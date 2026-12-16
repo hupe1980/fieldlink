@@ -6,10 +6,11 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use fieldlink_core::appointment::{self, Policy};
 use fieldlink_core::limits::{Limit, MAX_DAY_REQUESTS, MAX_REQUESTED_DAYS};
 use fieldlink_core::{Date, HistoryCause, JobState, explain};
 use fieldlink_service::auth::{Actor, CoordinatorOrSystem};
-use fieldlink_service::events::Command;
+use fieldlink_service::events::{self, Command, NewEvent};
 use fieldlink_service::{Fault, Problem, ProblemCode, tx};
 use serde_json::json;
 use sqlx::postgres::PgRow;
@@ -18,6 +19,8 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::api::{self, ApiId, ApiJson};
+use crate::appointment::{Appointment, Slot, Status};
+use crate::kinds;
 use crate::offers::{SameOrigin, key_digest, new_key};
 use crate::state::{ApiResult, AppState, domain_day, rfc3339, sql_date};
 
@@ -65,11 +68,13 @@ pub async fn household_link(
     _body: ApiJson<api::Empty>,
 ) -> ApiResult<(StatusCode, Json<api::HouseholdLink>)> {
     let mut tx = tx::begin(&state.pool).await?;
-    let row = sqlx::query("SELECT state, erased_at FROM job WHERE id = $1 FOR UPDATE")
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(Problem::not_found)?;
+    let row = sqlx::query(
+        "SELECT state, erased_at, job_type, catalog_version FROM job WHERE id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(Problem::not_found)?;
     let open =
         JobState::parse(&row.try_get::<String, _>("state")?).is_some_and(|job| OPEN.contains(&job));
     if !open
@@ -80,6 +85,18 @@ pub async fn household_link(
         return Err(Problem::new(
             ProblemCode::WrongState,
             explain::household_link_ended(),
+        ));
+    }
+    let (_, job_type) = crate::visits::job_type_at(
+        &state,
+        row.try_get("catalog_version")?,
+        row.try_get("job_type")?,
+    )
+    .await?;
+    if job_type.appointment.policy == Policy::None {
+        return Err(Problem::new(
+            ProblemCode::WrongState,
+            explain::household_link_none(),
         ));
     }
     let now = state.clock.now();
@@ -125,8 +142,11 @@ async fn find(
         sqlx::query(
             "SELECT l.id AS link_id, j.id, j.state, j.job_type, j.catalog_version, j.firm, j.not_before,
                     j.due_day, j.ended_at, j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half,
+                    j.agreed_basis, j.agreed_revision, j.alternative_id, j.took_alternative, alt.day AS alt_day,
+                    alt.from_time AS alt_from, alt.until_time AS alt_until, alt.half AS alt_half,
                     EXISTS (SELECT 1 FROM visit v WHERE v.job_id = j.id AND v.state = 'open') AS under_way
              FROM household_link l JOIN job j ON j.id = l.job_id
+             LEFT JOIN alternative alt ON alt.id = j.alternative_id
              WHERE l.key_digest = $1 AND l.ended_at IS NULL AND j.erased_at IS NULL
                AND (j.ended_at IS NULL OR j.ended_at > $2)
              FOR UPDATE OF j",
@@ -135,8 +155,11 @@ async fn find(
         sqlx::query(
             "SELECT l.id AS link_id, j.id, j.state, j.job_type, j.catalog_version, j.firm, j.not_before,
                     j.due_day, j.ended_at, j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half,
+                    j.agreed_basis, j.agreed_revision, j.alternative_id, j.took_alternative, alt.day AS alt_day,
+                    alt.from_time AS alt_from, alt.until_time AS alt_until, alt.half AS alt_half,
                     EXISTS (SELECT 1 FROM visit v WHERE v.job_id = j.id AND v.state = 'open') AS under_way
              FROM household_link l JOIN job j ON j.id = l.job_id
+             LEFT JOIN alternative alt ON alt.id = j.alternative_id
              WHERE l.key_digest = $1 AND l.ended_at IS NULL AND j.erased_at IS NULL
                AND (j.ended_at IS NULL OR j.ended_at > $2)",
         )
@@ -239,6 +262,12 @@ async fn view(state: &AppState, conn: &mut PgConnection, row: &PgRow) -> ApiResu
     };
     let firm: Option<String> = row.try_get("firm")?;
     let auftraggeber = &state.directory.auftraggeber;
+    let (_, job_type) = crate::visits::job_type_at(
+        state,
+        &row.try_get::<String, _>("catalog_version")?,
+        &row.try_get::<String, _>("job_type")?,
+    )
+    .await?;
     Ok(api::Household {
         anrede: auftraggeber.anrede.as_str().to_owned(),
         auftraggeber: api::HouseholdContact {
@@ -246,9 +275,8 @@ async fn view(state: &AppState, conn: &mut PgConnection, row: &PgRow) -> ApiResu
             phone: auftraggeber.phone.clone(),
             email: auftraggeber.sender_email.clone(),
         },
-        job_type_name: state
-            .job_type_name_at(row.try_get("catalog_version")?, row.try_get("job_type")?)
-            .await?,
+        job_type_name: job_type.name.clone(),
+        client_owned: matches!(job_type.appointment.policy, Policy::Client { .. }),
         firm_name: firm
             .filter(|_| {
                 job != JobState::Created && job != JobState::Offered && job != JobState::Unplaced
@@ -257,6 +285,11 @@ async fn view(state: &AppState, conn: &mut PgConnection, row: &PgRow) -> ApiResu
         state: household_state,
         agreed: if open {
             crate::firm::agreed_of(row)?
+        } else {
+            None
+        },
+        alternative: if open {
+            alternative(state, conn, row).await?
         } else {
             None
         },
@@ -272,6 +305,56 @@ async fn view(state: &AppState, conn: &mut PgConnection, row: &PgRow) -> ApiResu
         requestable: open && !row.try_get::<bool, _>("under_way")? && !days.is_empty(),
         choosable: days.iter().map(|day| day.iso()).collect(),
     })
+}
+
+/// The Ersatztermin of an announced job, and whether its household can take it.
+async fn alternative(
+    state: &AppState,
+    conn: &mut PgConnection,
+    row: &PgRow,
+) -> ApiResult<Option<api::HouseholdAlternative>> {
+    let (Some(id), Some(slot), Some(day)) = (
+        row.try_get::<Option<Uuid>, _>("alternative_id")?,
+        crate::firm::alternative_of(row)?,
+        row.try_get::<Option<time::Date>, _>("agreed_on")?,
+    ) else {
+        return Ok(None);
+    };
+    let took: bool = row.try_get("took_alternative")?;
+    let announced = domain_day(day);
+    let state_now = if took {
+        api::AlternativeState::Taken
+    } else if !appointment::takeable(state.today(), announced)
+        || row.try_get::<bool, _>("under_way")?
+        || !has_place(conn, id).await?
+    {
+        api::AlternativeState::Gone
+    } else {
+        api::AlternativeState::Free
+    };
+    Ok(Some(api::HouseholdAlternative {
+        slot,
+        // Once taken, the agreed day is the Ersatztermin and nothing is left to take.
+        take_until: (!took)
+            .then(|| appointment::take_until(announced))
+            .flatten()
+            .map(Date::iso),
+        state: state_now,
+    }))
+}
+
+/// Whether the Ersatztermin has a place left: its live takers are fewer than its places.
+async fn has_place(conn: &mut PgConnection, alternative: Uuid) -> ApiResult<bool> {
+    let free: bool = sqlx::query_scalar(
+        "SELECT a.places > (SELECT count(*) FROM job t WHERE t.alternative_id = a.id
+                              AND t.took_alternative AND t.state <> 'cancelled'
+                              AND t.erased_at IS NULL)
+         FROM alternative a WHERE a.id = $1",
+    )
+    .bind(alternative)
+    .fetch_one(conn)
+    .await?;
+    Ok(free)
 }
 
 /// Shows one job's appointment. Reading it any number of times, by any program,
@@ -381,6 +464,160 @@ pub async fn day_request(
     let answer = view(&state, &mut tx, &row).await?;
     tx.commit().await?;
     tracing::info!(job_id = %id, days = days.len(), "day requested");
+    Ok(Json(answer))
+}
+
+/// Takes the Ersatztermin of the announced day for this household: its day becomes the
+/// agreed one and the firm's plan moves with it.
+#[utoipa::path(
+    post, path = "/api/v1/household/{key}/alternative", operation_id = "household_take_alternative", tag = "household",
+    params(("key" = String, Path, description = "The key of the household link.")),
+    request_body = api::Empty,
+    responses(
+        (status = 200, description = "The page's view with the Ersatztermin as the agreed day. A repeat after a take answers the same and changes nothing.", body = api::Household),
+        (status = 403, description = "The request did not come from the page: it needs `Sec-Fetch-Site: same-origin` or an `Origin` equal to the service's public address.", body = api::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`conflict`: every place is taken. The announced day stands.", body = api::Problem, content_type = "application/problem+json"),
+        (status = "default", description = "A refusal: `wrong-state` for a job without an Ersatztermin, whose visit is under way, that is no longer open, or once the announced day has begun.", body = api::Problem, content_type = "application/problem+json"),
+    )
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one transaction: lock, count, move, tell"
+)]
+pub async fn take_alternative(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    _origin: SameOrigin,
+    _body: ApiJson<api::Empty>,
+) -> ApiResult<Json<api::Household>> {
+    let mut tx = tx::begin(&state.pool).await?;
+    let row = find(&state, &mut tx, &key, true).await?;
+    let id: Uuid = row.try_get("id")?;
+    let job = JobState::parse(&row.try_get::<String, _>("state")?).ok_or_else(Problem::internal)?;
+    if !OPEN.contains(&job) {
+        return Err(Problem::new(
+            ProblemCode::WrongState,
+            explain::day_request_closed(),
+        ));
+    }
+    let wrong = |sentence: String| Problem::new(ProblemCode::WrongState, sentence);
+    let alternative: Uuid = row
+        .try_get::<Option<Uuid>, _>("alternative_id")?
+        .ok_or_else(|| wrong(explain::alternative_none()))?;
+    if row.try_get::<bool, _>("took_alternative")? {
+        let answer = view(&state, &mut tx, &row).await?;
+        tx.commit().await?;
+        return Ok(Json(answer));
+    }
+    if row.try_get::<bool, _>("under_way")? {
+        return Err(wrong(explain::day_request_under_way()));
+    }
+    let announced = domain_day(
+        row.try_get::<Option<time::Date>, _>("agreed_on")?
+            .ok_or_else(Problem::internal)?,
+    );
+    if !appointment::takeable(state.today(), announced) {
+        let until = appointment::take_until(announced).unwrap_or(announced);
+        return Err(wrong(explain::alternative_too_late(until)));
+    }
+    // The Ersatztermin's row serialises its takers: the count below sees every commit
+    // before this lock.
+    let offered = sqlx::query(
+        "SELECT day, from_time, until_time, half FROM alternative WHERE id = $1 FOR UPDATE",
+    )
+    .bind(alternative)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !has_place(&mut tx, alternative).await? {
+        return Err(Problem::new(
+            ProblemCode::Conflict,
+            explain::alternative_gone(),
+        ));
+    }
+    let now = state.clock.now();
+    let day: time::Date = offered.try_get("day")?;
+    let from: Option<time::Time> = offered.try_get("from_time")?;
+    let until: Option<time::Time> = offered.try_get("until_time")?;
+    let half: Option<String> = offered.try_get("half")?;
+    let link: Uuid = row.try_get("link_id")?;
+    sqlx::query(
+        "UPDATE job SET agreed_on = $2, agreed_from = $3, agreed_until = $4, agreed_half = $5,
+                        agreed_at = $6, agreed_by = $7, agreed_basis = 'agreed', took_alternative = true
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(day)
+    .bind(from)
+    .bind(until)
+    .bind(half.as_deref())
+    .bind(now)
+    .bind(link.to_string())
+    .execute(&mut *tx)
+    .await?;
+    // The person announced for the day serves the Ersatztermin: the firm checked both.
+    sqlx::query("UPDATE assignment SET day = $2 WHERE job_id = $1")
+        .bind(id)
+        .bind(day)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM day_request WHERE job_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    let slot = crate::firm::alternative_of(&row)?.ok_or_else(Problem::internal)?;
+    let by = Command::new(Actor::Household {
+        link: link.to_string(),
+    });
+    let detail = json!({
+        "on": slot.on,
+        "from": slot.from,
+        "until": slot.until,
+        "half_day": slot.half_day.map(api::HalfDay::as_str),
+    });
+    crate::visits::history(
+        &mut tx,
+        id,
+        now,
+        job,
+        HistoryCause::AlternativeTaken,
+        &detail,
+        &by,
+    )
+    .await?;
+    let firm: Option<String> = row.try_get("firm")?;
+    let firm = firm.ok_or_else(Problem::internal)?;
+    let firm_name = state.firm_name(&firm);
+    let reference: String = sqlx::query_scalar("SELECT reference FROM job WHERE id = $1")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let data = Appointment {
+        reference: &reference,
+        id: id.to_string(),
+        status: Status::Confirmed,
+        on: domain_day(day),
+        slot: match (&slot.from, &slot.until, slot.half_day) {
+            (Some(from), Some(until), _) => Some(Slot::Window(from.clone(), until.clone())),
+            (_, _, Some(half)) => Some(Slot::Half(half.as_str())),
+            _ => None,
+        },
+        performer: Some(&firm_name),
+        reason: None,
+        responsible: None,
+        extension: crate::appointment::scheduled_extension(id, Some(&firm), "agreed", None, None),
+    }
+    .document();
+    let event = NewEvent {
+        job_id: Some(id),
+        kind: kinds::VISIT_SCHEDULED,
+        subject: reference,
+        data,
+    };
+    events::append(&mut tx, &state.source(), now, &by, &[event]).await?;
+    let row = find(&state, &mut tx, &key, false).await?;
+    let answer = view(&state, &mut tx, &row).await?;
+    tx.commit().await?;
+    tracing::info!(job_id = %id, "ersatztermin taken");
     Ok(Json(answer))
 }
 

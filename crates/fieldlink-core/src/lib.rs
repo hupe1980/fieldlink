@@ -22,6 +22,8 @@
 //!   [`jpeg::strip_metadata`] removes what a photo file says beyond its picture, and
 //!   [`scan::serial_of`] finds the serial in a meter's label.
 //! - [`result::device_change`] builds the document a client's system books from.
+//! - [`appointment`] says whether an agreement or a written announcement fits a job
+//!   type's policy, and names the first permitted day.
 //! - [`workdays::add`] counts working days.
 //!
 //! The crate reads no clock, file, environment or network, contains no `unsafe` and no
@@ -31,6 +33,7 @@
 #![deny(missing_docs)]
 
 pub mod accept;
+pub mod appointment;
 pub mod bundle;
 pub mod canonical;
 pub mod catalog;

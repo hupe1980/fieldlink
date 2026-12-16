@@ -30,7 +30,7 @@ export const shortDay = (day: string, language: Language) => {
 const plainDay = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}`;
 
 /** The agreed part of the day in words, exactly as agreed. */
-export function slotOf(t: T, agreed: NonNullable<Household["agreed"]>): string {
+export function slotOf(t: T, agreed: Pick<NonNullable<Household["agreed"]>, "from" | "until" | "half_day">): string {
   if (agreed.from && agreed.until) return t("termin.window", { from: agreed.from, until: agreed.until });
   if (agreed.half_day) return t(`termin.${agreed.half_day}`);
   return t("termin.whole");
@@ -64,19 +64,31 @@ export function Termin({ linkKey, household, onChange }: { linkKey: string; hous
       {open && agreed ? (
         <>
           <p className="slot">{slotOf(t, agreed)}</p>
+          {agreed.basis === "notice" ? <p>{t("termin.announced")}</p> : null}
+          {agreed.basis === "client" ? <p>{t("termin.byClient", { name: household.auftraggeber.name })}</p> : null}
+          {household.alternative?.state === "taken" ? <p>{t("termin.altTaken")}</p> : null}
           {household.firm_name ? <p>{t("termin.firm", { firm: household.firm_name })}</p> : null}
           <p>{t("termin.home")}</p>
           <CalendarButton t={t} linkKey={linkKey} household={household} agreed={agreed} />
         </>
       ) : open ? (
         <>
-          <p>{household.firm_name ? t("termin.noneFirm", { firm: household.firm_name }) : t("termin.noneNoFirm")}</p>
+          <p>
+            {household.client_owned
+              ? t("termin.noneClient", { name: household.auftraggeber.name })
+              : household.firm_name
+                ? t("termin.noneFirm", { firm: household.firm_name })
+                : t("termin.noneNoFirm")}
+          </p>
           <p className="period">
             {household.period.first
               ? t("termin.period", { first: plainDay(household.period.first), last: plainDay(household.period.last) })
               : t("termin.periodUntil", { last: plainDay(household.period.last) })}
           </p>
         </>
+      ) : null}
+      {open && household.alternative && household.alternative.state !== "taken" ? (
+        <Alternative t={t} linkKey={linkKey} alternative={household.alternative} onChange={onChange} />
       ) : null}
       {open ? <Wish t={t} linkKey={linkKey} household={household} onChange={onChange} /> : null}
       <Contact t={t} household={household} />
@@ -117,6 +129,65 @@ function CalendarButton({ t, linkKey, household, agreed }: { t: T; linkKey: stri
   );
 }
 
+/** The Ersatztermin of a written announcement: one action takes it, while a place is free and until the day before. */
+function Alternative({ t, linkKey, alternative, onChange }: { t: T; linkKey: string; alternative: NonNullable<Household["alternative"]>; onChange: (next: Household) => void }) {
+  const language = useLanguage();
+  const heading = useId();
+  const [pending, setPending] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const day = longDay(alternative.on, language);
+  const gone = alternative.state === "gone" || refused !== null;
+
+  const take = async () => {
+    setPending(true);
+    setFailure(null);
+    try {
+      const next = await call(api.POST("/api/v1/household/{key}/alternative", { params: { path: { key: linkKey } }, body: {} }));
+      onChange(next);
+      announce(t("termin.altMoved", { date: day }));
+      focusOn("termin-day");
+    } catch (error) {
+      // A refusal says the place is gone or the time is over, in a sentence neutral to either Anrede.
+      if (error instanceof ApiProblem && error.status === 409) {
+        setRefused(error.detail ?? t("termin.altGone", { date: day }));
+        focusOn("alternative-state");
+      } else {
+        setFailure(problemSentence(error, { offline: t("termin.offline"), unknown: t("termin.failure") }));
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <section className="alternative" aria-labelledby={heading}>
+      <h2 id={heading}>{t("termin.altTitle")}</h2>
+      <div id="alternative-state" tabIndex={-1}>
+        {gone ? (
+          <p role={refused ? "alert" : undefined}>{refused ?? t("termin.altGone", { date: day })}</p>
+        ) : (
+          <>
+            <p>{t("termin.altLead")}</p>
+            <p className="slot">{`${day}, ${slotOf(t, alternative)}`}</p>
+            {alternative.take_until ? <p className="hint">{t("termin.altUntil", { date: plainDay(alternative.take_until) })}</p> : null}
+          </>
+        )}
+      </div>
+      {failure ? (
+        <p className="field-error" role="alert">
+          {failure}
+        </p>
+      ) : null}
+      {gone ? null : (
+        <Button variant="primary" large pending={pending} onClick={() => void take()}>
+          {t("termin.altTake")}
+        </Button>
+      )}
+    </section>
+  );
+}
+
 function Wish({ t, linkKey, household, onChange }: { t: T; linkKey: string; household: Household; onChange: (next: Household) => void }) {
   const language = useLanguage();
   const heading = useId();
@@ -148,7 +219,7 @@ function Wish({ t, linkKey, household, onChange }: { t: T; linkKey: string; hous
       );
       onChange(next);
       setErrors({});
-      announce(t("termin.sent"));
+      announce(household.client_owned ? t("termin.sentClient", { name: household.auftraggeber.name }) : t("termin.sent"));
       focusOn("wish-sent");
     } catch (error) {
       const faults = error instanceof ApiProblem ? error.faults : [];
@@ -189,7 +260,7 @@ function Wish({ t, linkKey, household, onChange }: { t: T; linkKey: string; hous
           }}
         >
           <p>
-            {t("termin.wishLead")} {household.agreed ? t("termin.wishStands") : null}
+            {household.client_owned ? t("termin.wishLeadClient", { name: household.auftraggeber.name }) : t("termin.wishLead")} {household.agreed ? t("termin.wishStands") : null}
           </p>
           <fieldset id="wish-days" className="days" tabIndex={-1} aria-describedby="wish-days-hint" aria-invalid={errors.days ? true : undefined}>
             <legend>{t("termin.days")}</legend>

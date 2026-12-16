@@ -58,6 +58,18 @@ impl Date {
         self.0.next_day().filter(|day| day.year() <= 9999).map(Self)
     }
 
+    /// The day before this one; none before the first day the calendar has.
+    pub fn previous(self) -> Option<Self> {
+        self.0.previous_day().and_then(Self::from_inner)
+    }
+
+    /// The day `days` calendar days later, if the calendar has it.
+    pub fn plus_days(self, days: u16) -> Option<Self> {
+        self.0
+            .checked_add(time::Duration::days(i64::from(days)))
+            .and_then(Self::from_inner)
+    }
+
     /// Whether the day is a Saturday or a Sunday.
     pub fn is_weekend(self) -> bool {
         matches!(

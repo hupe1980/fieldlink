@@ -5,6 +5,10 @@ attempts  = 2
 prices    = ["done", "wasted-trip"]
 retention = "messgeraet-5"
 
+[appointment]
+policy    = "notice"
+lead_days = 14
+
 [price_for]
 accepted     = "done"
 failed-visit = "wasted-trip"

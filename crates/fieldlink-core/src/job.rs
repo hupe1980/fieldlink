@@ -583,8 +583,14 @@ pub enum HistoryCause {
     LineObjected,
     /// The firm agreed the day of a visit with the customer.
     Agreed,
+    /// The firm announced the day of a visit in writing, with an Ersatztermin.
+    Announced,
     /// The household asked for another day on its appointment page.
     DayRequested,
+    /// The household took the Ersatztermin on its appointment page.
+    AlternativeTaken,
+    /// The Auftraggeber stated a revision of the appointment it owns.
+    ClientStated,
     /// A failed visit was disputed.
     Disputed,
     /// A dispute was resolved.
@@ -595,7 +601,7 @@ pub enum HistoryCause {
 
 impl HistoryCause {
     /// Every cause.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 24] = [
         Self::Arrived,
         Self::CalledOff,
         Self::Taken,
@@ -613,7 +619,10 @@ impl HistoryCause {
         Self::Settled,
         Self::LineObjected,
         Self::Agreed,
+        Self::Announced,
         Self::DayRequested,
+        Self::AlternativeTaken,
+        Self::ClientStated,
         Self::Disputed,
         Self::Resolved,
         Self::Erased,
@@ -639,7 +648,10 @@ impl HistoryCause {
             Self::Settled => "settled",
             Self::LineObjected => "line-objected",
             Self::Agreed => "agreed",
+            Self::Announced => "announced",
             Self::DayRequested => "day-requested",
+            Self::AlternativeTaken => "alternative-taken",
+            Self::ClientStated => "client-stated",
             Self::Disputed => "disputed",
             Self::Resolved => "resolved",
             Self::Erased => "erased",

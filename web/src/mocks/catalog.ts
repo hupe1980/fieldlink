@@ -111,6 +111,10 @@ label = "Neuen Zähler einbauen"
     { id = "damaged", label = "beschädigt" },
   ]
 
+[appointment]
+policy    = "notice"                    # none | agreed | notice
+lead_days = 14                          # notice only, 14–90: two weeks at least (MsbG § 38)
+
 [[register]]
 code = "1.8.0"
 unit = "kWh"

@@ -13,6 +13,7 @@ pub mod api;
 pub mod appointment;
 pub mod arrivals;
 pub mod assets;
+pub mod client_appointments;
 pub mod delivery;
 pub mod dev;
 pub mod disputes;
@@ -427,6 +428,7 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(jobs::read))
         .routes(routes!(jobs::why))
         .routes(routes!(jobs::cancel))
+        .routes(routes!(client_appointments::state_appointment))
         .routes(routes!(household::household_link))
         .routes(routes!(disputes::dispute))
         .routes(routes!(disputes::resolution))
@@ -520,6 +522,7 @@ fn open() -> OpenApiRouter<AppState> {
         .routes(routes!(offers::decline))
         .routes(routes!(household::read))
         .routes(routes!(household::day_request))
+        .routes(routes!(household::take_alternative))
         .routes(routes!(keys::keys))
 }
 

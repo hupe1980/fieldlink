@@ -1033,7 +1033,7 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "fieldlink"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "clap",
@@ -1058,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "fieldlink-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -1075,7 +1075,7 @@ dependencies = [
 
 [[package]]
 name = "fieldlink-events"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "cloudevents-kit",
  "serde_json",
@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "fieldlink-service"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "fieldlink-wasm"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64 0.23.1",
  "fieldlink-core",
@@ -1125,7 +1125,7 @@ dependencies = [
 
 [[package]]
 name = "fieldlinkd"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "base64 0.23.1",

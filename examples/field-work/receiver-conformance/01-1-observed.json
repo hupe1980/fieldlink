@@ -1,7 +1,7 @@
 {
   "scope": {
     "profile": "zaehlerwechsel",
-    "catalog_version": "sha256:cdab631cf1061bb894290af8b8ed22ba817efd161c2a4129062bf2714ada16bf",
+    "catalog_version": "sha256:bff8480f92b7bb8bd86d4685aba3ab933b672c27a27c9ea089a44e9ffe781bb1",
     "shape": "device-change.v1",
     "schema_digest": "sha256:17a766e7ff245586c6de6111c1ca454b3c4569a18c2facae083132e3599c09d8",
     "receiver": "meter-register",
@@ -12,7 +12,7 @@
   "source": "urn:fieldlink:reference",
   "job_id": "00004000-0000-4000-8000-000000000064",
   "visit_id": "00004000-0000-4000-8000-000000000065",
-  "digest": "sha256:6d9d8ec6bd19d2346807ab54d8720e59a7d80a812adde9dc1f38f52b07631b86",
+  "digest": "sha256:be25849b7071f3f946147927773ae0681b24d70b2827d490dd98bd3fff850004",
   "record": "ROW-1-1",
   "status": "applied",
   "fields": {

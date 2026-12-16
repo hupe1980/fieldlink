@@ -865,6 +865,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/household/{key}/alternative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Takes the Ersatztermin of the announced day for this household: its day becomes the
+         *     agreed one and the firm's plan moves with it.
+         */
+        post: operations["household_take_alternative"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/household/{key}/day-request": {
         parameters: {
             query?: never;
@@ -952,6 +972,23 @@ export interface paths {
         put?: never;
         /** Accepts a submitted job, or objects to it naming defects. */
         post: operations["job_acceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{id}/appointment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** States the Auftraggeber's own appointment under its revision. */
+        put: operations["job_appointment_state"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1705,7 +1742,64 @@ export interface components {
         };
         /** @description The day a firm agreed with the customer. */
         AgreedAppointment: {
+            alternative: components["schemas"]["AlternativeSlot"] | null;
+            /**
+             * @description Whether the day was agreed with the household, announced in writing, or stated by
+             *     the Auftraggeber.
+             */
+            basis: components["schemas"]["AppointmentBasis"];
             /** @description The window's start, `HH:MM` in Europe/Berlin; `null` for the whole day. */
+            from: string | null;
+            half_day: components["schemas"]["HalfDay"] | null;
+            /** @description The day, `YYYY-MM-DD`. */
+            on: string;
+            /**
+             * Format: int32
+             * @description The Auftraggeber's revision of a stated appointment; `null` for any other basis.
+             */
+            revision: number | null;
+            /** @description The window's end, `HH:MM`. */
+            until: string | null;
+        };
+        /** @description The window agreed within the day, both times or neither. */
+        AgreedInput: {
+            /** @description Its start, `HH:MM` in Europe/Berlin. */
+            from?: string | null;
+            half_day?: components["schemas"]["HalfDay"] | null;
+            /** @description Its end, `HH:MM`, after the start. */
+            until?: string | null;
+        };
+        /** @description The Ersatztermin of an announcement, shared by its jobs. */
+        AlternativeInput: {
+            /** @description The day, `YYYY-MM-DD`, another than the announced one. */
+            day: string;
+            /** @description Its start, `HH:MM`. */
+            from?: string | null;
+            half_day?: components["schemas"]["HalfDay"] | null;
+            /**
+             * Format: int32
+             * @description How many households can take it: 1 to the number of jobs announced.
+             */
+            places: number;
+            /** @description Its end, `HH:MM`. */
+            until?: string | null;
+        };
+        /** @description The places of an Ersatztermin: the firm's own planning. */
+        AlternativePlaces: {
+            /**
+             * Format: int32
+             * @description How many households can take it.
+             */
+            places: number;
+            /**
+             * Format: int32
+             * @description How many have.
+             */
+            taken: number;
+        };
+        /** @description A day and its part, as an Ersatztermin states it. */
+        AlternativeSlot: {
+            /** @description The window's start, `HH:MM`; `null` for a half or the whole day. */
             from: string | null;
             half_day: components["schemas"]["HalfDay"] | null;
             /** @description The day, `YYYY-MM-DD`. */
@@ -1713,8 +1807,19 @@ export interface components {
             /** @description The window's end, `HH:MM`. */
             until: string | null;
         };
-        /** @description The window agreed within the day, both times or neither. */
-        AgreedInput: {
+        /**
+         * @description Where an Ersatztermin stands for a household. No count of places: neighbours'
+         *     choices stay theirs.
+         * @enum {string}
+         */
+        AlternativeState: "free" | "gone" | "taken";
+        /**
+         * @description A day announced in writing: its part of the day as `agreed` states it, and the
+         *     Ersatztermin.
+         */
+        AnnouncedInput: {
+            /** @description The Ersatztermin the notice offers. */
+            alternative: components["schemas"]["AlternativeInput"];
             /** @description Its start, `HH:MM` in Europe/Berlin. */
             from?: string | null;
             half_day?: components["schemas"]["HalfDay"] | null;
@@ -1740,6 +1845,25 @@ export interface components {
          * @enum {string}
          */
         AnswerState: "yes" | "no" | "open";
+        /**
+         * @description How the current appointment came about.
+         * @enum {string}
+         */
+        AppointmentBasis: "agreed" | "notice" | "client";
+        /** @description A job type's appointment policy, with what it means today. */
+        AppointmentPolicy: {
+            /** @description The first day an announcement made today may name, for `notice`. */
+            earliest_announced: string | null;
+            /**
+             * Format: int32
+             * @description The days a written announcement runs ahead, for `notice`.
+             */
+            lead_days: number | null;
+            /** @description `none`, `agreed`, `notice` or `client`. */
+            policy: components["schemas"]["PolicyKind"];
+            /** @description Whether only a clock window is an agreement. */
+            window: boolean;
+        };
         /** @description One column of an uploaded spreadsheet. */
         ArrivalHeader: {
             /** @description The header as the file has it. */
@@ -1884,6 +2008,7 @@ export interface components {
         /** @description Whom to give which jobs for which day. Exactly one of `jobs` and `street` is set. */
         AssignmentInput: {
             agreed?: components["schemas"]["AgreedInput"] | null;
+            announced?: components["schemas"]["AnnouncedInput"] | null;
             /** @description The day, `YYYY-MM-DD`. */
             day: string;
             /** @description The jobs, at most 500. */
@@ -2072,6 +2197,22 @@ export interface components {
             label: string;
             /** @description The option's id. */
             option: string;
+        };
+        /** @description The Auftraggeber's statement of a client-owned appointment. */
+        ClientAppointmentInput: {
+            /** @description The day, `YYYY-MM-DD`, not before today. */
+            day: string;
+            /** @description The window's start, `HH:MM` in Europe/Berlin; with `until`. */
+            from?: string | null;
+            half_day?: components["schemas"]["HalfDay"] | null;
+            /**
+             * Format: int32
+             * @description The Auftraggeber's own number of this statement; only a higher one replaces the
+             *     stored appointment.
+             */
+            revision: number;
+            /** @description The window's end, `HH:MM`. */
+            until?: string | null;
         };
         /** @description The service's time. */
         Clock: {
@@ -2362,11 +2503,15 @@ export interface components {
          */
         Event: {
             /**
-             * @description `operator:<id>`, `firm:<id>`, a machine's `sub` or `token:<16 hex>`; absent for `system`.
+             * @description `operator:<id>`, `firm:<id>`, a machine's `sub` or `token:<16 hex>`; absent for
+             *     `unauthenticated` and `system`.
              *     A firm's work names the firm, never the person.
              */
             authid?: string;
-            /** @description Who acted (CloudEvents Auth Context): `user`, `app_user`, `service_account` or `system`. */
+            /**
+             * @description Who acted (CloudEvents Auth Context): `user`, `app_user`, `service_account`,
+             *     `unauthenticated` (a household on its page) or `system`.
+             */
             authtype: string;
             /** @description The `id` of the received event that caused this one, such as an erasure. */
             causationid?: string;
@@ -2691,6 +2836,7 @@ export interface components {
             /** @description What follows the house number. */
             addition: string | null;
             agreed: components["schemas"]["AgreedAppointment"] | null;
+            alternative_places: components["schemas"]["AlternativePlaces"] | null;
             assignment: components["schemas"]["FirmAssignment"] | null;
             /**
              * Format: int32
@@ -2725,6 +2871,8 @@ export interface components {
             location_label: string | null;
             /** @description The earliest moment, as the job states it. */
             not_before: string | null;
+            /** @description How the job type's appointment comes about. */
+            policy: components["schemas"]["AppointmentPolicy"];
             /** @description The postcode. */
             postcode: string | null;
             /** @description The client’s reference on the placed job. */
@@ -2873,9 +3021,10 @@ export interface components {
              * @description What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,
              *     `mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,
              *     `visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,
-             *     `line-objected`, `agreed`, `day-requested`. A failed visit, an acknowledgement,
-             *     an objection to a line, an agreed day and a household's wish leave the state
-             *     as it was.
+             *     `line-objected`, `agreed`, `announced`, `day-requested`, `alternative-taken`,
+             *     `client-stated`, `disputed`, `resolved`, `erased`. A failed visit, an acknowledgement, an
+             *     objection to a line, an appointment and a household's wish leave the state as
+             *     it was.
              */
             cause: string;
             from: components["schemas"]["JobState"] | null;
@@ -2900,6 +3049,7 @@ export interface components {
          */
         Household: {
             agreed: components["schemas"]["AgreedAppointment"] | null;
+            alternative: components["schemas"]["HouseholdAlternative"] | null;
             /** @description How the household is addressed: `sie` or `du`. */
             anrede: string;
             /** @description Whom to ask. */
@@ -2909,6 +3059,11 @@ export interface components {
              *     most 20.
              */
             choosable: string[];
+            /**
+             * @description Whether the Auftraggeber agrees the appointment itself: a wish for another day
+             *     goes to it, not to the firm.
+             */
+            client_owned: boolean;
             /** @description The firm that does it, once placed. */
             firm_name: string | null;
             /** @description The work, in German. */
@@ -2920,6 +3075,13 @@ export interface components {
             requestable: boolean;
             /** @description How the job stands. */
             state: components["schemas"]["HouseholdState"];
+        };
+        /** @description An Ersatztermin as its household's page shows it. */
+        HouseholdAlternative: components["schemas"]["AlternativeSlot"] & {
+            /** @description Whether it can be taken. */
+            state: components["schemas"]["AlternativeState"];
+            /** @description The last day it can be taken, `YYYY-MM-DD`; `null` once taken. */
+            take_until: string | null;
         };
         /** @description Whom a household asks. */
         HouseholdContact: {
@@ -3050,6 +3212,8 @@ export interface components {
             notices: components["schemas"]["Notice"][];
             /** @description The objections, oldest first. */
             objections: components["schemas"]["Objection"][];
+            /** @description How the job type's appointment comes about. */
+            policy: components["schemas"]["AppointmentPolicy"];
             result: components["schemas"]["ResultRef"] | null;
             /** @description Every result, oldest first; `result` is the newest. */
             results: components["schemas"]["ResultEntry"][];
@@ -4010,6 +4174,11 @@ export interface components {
          * @enum {string}
          */
         PlayUntil: "taken" | "submitted" | "accepted" | "sealed";
+        /**
+         * @description How a job type's appointment comes about.
+         * @enum {string}
+         */
+        PolicyKind: "none" | "agreed" | "notice" | "client";
         /** @description One unit price. */
         PriceLine: {
             /** @description The amount in euros, such as `38.50`. */
@@ -6212,7 +6381,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The jobs are assigned. `not-eligible` when the person may not do one of the job types on that day; `invalid-input` with a fault per job (`/jobs/<index>`: `not-open`, `before-not-before`) or for the day (`/day`: `in-the-past`); `limit` beyond 500 jobs. */
+            /** @description The jobs are assigned. `not-eligible` when the person may not do one of the job types on that day or on the Ersatztermin; `invalid-input` with a fault per job (`/jobs/<index>`: `not-open`, `before-not-before`, `agreed-elsewhere`, `no-appointment`, `no-notice`, `window-required`), for the day (`/day`: `in-the-past`, `too-early` naming the first day an announcement made today may name), for the appointment (`/agreed`, `/announced`: `window`, `one-of`) or for the Ersatztermin (`/announced/alternative/day`: `invalid-date`, `too-early`, `same-day`; `/announced/alternative/places`: `range`); `limit` beyond 500 jobs. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6744,6 +6913,60 @@ export interface operations {
             };
         };
     };
+    household_take_alternative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The key of the household link. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Empty"];
+            };
+        };
+        responses: {
+            /** @description The page's view with the Ersatztermin as the agreed day. A repeat after a take answers the same and changes nothing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            /** @description The request did not come from the page: it needs `Sec-Fetch-Site: same-origin` or an `Origin` equal to the service's public address. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `conflict`: every place is taken. The announced day stands. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A refusal: `wrong-state` for a job without an Ersatztermin, whose visit is under way, that is no longer open, or once the announced day has begun. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     household_day_request: {
         parameters: {
             query?: never;
@@ -6966,6 +7189,51 @@ export interface operations {
                 };
             };
             /** @description A refusal. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    job_appointment_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientAppointmentInput"];
+            };
+        };
+        responses: {
+            /** @description The job with the stated appointment. A higher revision replaces the appointment, moves an assigned Monteur to its day, closes the household's open wish and publishes one `confirmed` appointment event; the stored revision again, unchanged, answers the same and writes nothing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description `conflict`: a lower revision, or the stored one with another day or slot; the detail names the revision that stands. `wrong-state`: the visit is under way, or the job ended or was cancelled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A refusal: `invalid-input` with faults `not-client-owned` (the job type's appointment is not the Auftraggeber's), `window-required`, `window`, `invalid-date` and `past` at `/day`, `range` at `/revision`. */
             default: {
                 headers: {
                     [name: string]: unknown;

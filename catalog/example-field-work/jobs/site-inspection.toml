@@ -4,6 +4,10 @@ result = "work-report.v1"
 prices = ["done"]
 retention = "werk-2"
 
+# The site is reached without the household: only the deadline counts.
+[appointment]
+policy = "none"
+
 [price_for]
 accepted = "done"
 

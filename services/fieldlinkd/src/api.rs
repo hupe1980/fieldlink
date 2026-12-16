@@ -912,9 +912,10 @@ pub struct HistoryEntry {
     /// What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,
     /// `mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,
     /// `visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,
-    /// `line-objected`, `agreed`, `day-requested`. A failed visit, an acknowledgement,
-    /// an objection to a line, an agreed day and a household's wish leave the state
-    /// as it was.
+    /// `line-objected`, `agreed`, `announced`, `day-requested`, `alternative-taken`,
+    /// `client-stated`, `disputed`, `resolved`, `erased`. A failed visit, an acknowledgement, an
+    /// objection to a line, an appointment and a household's wish leave the state as
+    /// it was.
     pub cause: String,
     /// The German label of the cause.
     pub label: String,
@@ -940,7 +941,9 @@ pub struct Job {
     /// The earliest moment, as the document states it.
     #[schema(required = true)]
     pub not_before: Option<String>,
-    /// The day the firm agreed with the customer.
+    /// How the job type's appointment comes about.
+    pub policy: AppointmentPolicy,
+    /// The day the firm agreed with the customer or announced.
     #[schema(required = true)]
     pub agreed: Option<AgreedAppointment>,
     /// The household's open wish for another day.
@@ -1573,9 +1576,11 @@ pub struct Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub causationid: Option<String>,
-    /// Who acted (CloudEvents Auth Context): `user`, `app_user`, `service_account` or `system`.
+    /// Who acted (CloudEvents Auth Context): `user`, `app_user`, `service_account`,
+    /// `unauthenticated` (a household on its page) or `system`.
     pub authtype: String,
-    /// `operator:<id>`, `firm:<id>`, a machine's `sub` or `token:<16 hex>`; absent for `system`.
+    /// `operator:<id>`, `firm:<id>`, a machine's `sub` or `token:<16 hex>`; absent for
+    /// `unauthenticated` and `system`.
     /// A firm's work names the firm, never the person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
@@ -2608,9 +2613,14 @@ pub struct FirmJob {
     /// Who does it and when.
     #[schema(required = true)]
     pub assignment: Option<FirmAssignment>,
-    /// The day agreed with the customer.
+    /// How the job type's appointment comes about.
+    pub policy: AppointmentPolicy,
+    /// The day agreed with the customer or announced.
     #[schema(required = true)]
     pub agreed: Option<AgreedAppointment>,
+    /// The places of the Ersatztermin offered with the announcement, for the firm alone.
+    #[schema(required = true)]
+    pub alternative_places: Option<AlternativePlaces>,
     /// The household's open wish for another day.
     #[schema(required = true)]
     pub day_request: Option<DayRequest>,
@@ -2796,6 +2806,113 @@ pub struct AssignmentInput {
     /// Auftraggeber is told. Without it, the day stays the firm's own plan.
     #[serde(default)]
     pub agreed: Option<AgreedInput>,
+    /// Set when the firm announces the day in writing (`MsbG` § 38) for every job of the
+    /// request, with an Ersatztermin; excludes `agreed`. The Auftraggeber is told.
+    #[serde(default)]
+    pub announced: Option<AnnouncedInput>,
+}
+
+/// A day announced in writing: its part of the day as `agreed` states it, and the
+/// Ersatztermin.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnnouncedInput {
+    /// Its start, `HH:MM` in Europe/Berlin.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// Its end, `HH:MM`, after the start.
+    #[serde(default)]
+    pub until: Option<String>,
+    /// A half of the day instead of a window.
+    #[serde(default)]
+    pub half_day: Option<HalfDay>,
+    /// The Ersatztermin the notice offers.
+    pub alternative: AlternativeInput,
+}
+
+/// The Ersatztermin of an announcement, shared by its jobs.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AlternativeInput {
+    /// The day, `YYYY-MM-DD`, another than the announced one.
+    pub day: String,
+    /// Its start, `HH:MM`.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// Its end, `HH:MM`.
+    #[serde(default)]
+    pub until: Option<String>,
+    /// A half of the day instead of a window.
+    #[serde(default)]
+    pub half_day: Option<HalfDay>,
+    /// How many households can take it: 1 to the number of jobs announced.
+    pub places: u16,
+}
+
+/// How a job type's appointment comes about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicyKind {
+    /// Deadline-only work: no appointment.
+    None,
+    /// Agreed with the household.
+    Agreed,
+    /// Agreed with the household, or announced in writing (`MsbG` § 38).
+    Notice,
+    /// Agreed by the Auftraggeber with its customer and stated to fieldlink.
+    Client,
+}
+
+/// A job type's appointment policy, with what it means today.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AppointmentPolicy {
+    /// `none`, `agreed`, `notice` or `client`.
+    pub policy: PolicyKind,
+    /// Whether only a clock window is an agreement.
+    pub window: bool,
+    /// The days a written announcement runs ahead, for `notice`.
+    #[schema(required = true)]
+    pub lead_days: Option<u16>,
+    /// The first day an announcement made today may name, for `notice`.
+    #[schema(required = true)]
+    pub earliest_announced: Option<String>,
+}
+
+/// How the current appointment came about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AppointmentBasis {
+    /// Agreed with the household, or the Ersatztermin it took.
+    Agreed,
+    /// Announced in writing by the firm.
+    Notice,
+    /// Stated by the Auftraggeber, who owns it.
+    Client,
+}
+
+/// A day and its part, as an Ersatztermin states it.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AlternativeSlot {
+    /// The day, `YYYY-MM-DD`.
+    pub on: String,
+    /// The window's start, `HH:MM`; `null` for a half or the whole day.
+    #[schema(required = true)]
+    pub from: Option<String>,
+    /// The window's end, `HH:MM`.
+    #[schema(required = true)]
+    pub until: Option<String>,
+    /// The half of the day, where no window is stated.
+    #[schema(required = true)]
+    pub half_day: Option<HalfDay>,
+}
+
+/// The places of an Ersatztermin: the firm's own planning.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AlternativePlaces {
+    /// How many households can take it.
+    pub places: u32,
+    /// How many have.
+    pub taken: u32,
 }
 
 /// The window agreed within the day, both times or neither.
@@ -2853,6 +2970,36 @@ pub struct AgreedAppointment {
     pub until: Option<String>,
     /// The half of the day, where no window was agreed.
     #[schema(required = true)]
+    pub half_day: Option<HalfDay>,
+    /// Whether the day was agreed with the household, announced in writing, or stated by
+    /// the Auftraggeber.
+    pub basis: AppointmentBasis,
+    /// The Auftraggeber's revision of a stated appointment; `null` for any other basis.
+    #[schema(required = true)]
+    pub revision: Option<u32>,
+    /// The Ersatztermin the announcement offers, while the household has not taken it.
+    #[schema(required = true)]
+    pub alternative: Option<AlternativeSlot>,
+}
+
+/// The Auftraggeber's statement of a client-owned appointment.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClientAppointmentInput {
+    /// The Auftraggeber's own number of this statement; only a higher one replaces the
+    /// stored appointment.
+    #[schema(minimum = 1)]
+    pub revision: u32,
+    /// The day, `YYYY-MM-DD`, not before today.
+    pub day: String,
+    /// The window's start, `HH:MM` in Europe/Berlin; with `until`.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// The window's end, `HH:MM`.
+    #[serde(default)]
+    pub until: Option<String>,
+    /// The half of the day, where no window is stated.
+    #[serde(default)]
     pub half_day: Option<HalfDay>,
 }
 
@@ -2923,14 +3070,20 @@ pub struct Household {
     pub auftraggeber: HouseholdContact,
     /// The work, in German.
     pub job_type_name: String,
+    /// Whether the Auftraggeber agrees the appointment itself: a wish for another day
+    /// goes to it, not to the firm.
+    pub client_owned: bool,
     /// The firm that does it, once placed.
     #[schema(required = true)]
     pub firm_name: Option<String>,
     /// How the job stands.
     pub state: HouseholdState,
-    /// The day the firm agreed, with exactly its precision.
+    /// The day the firm agreed or announced, with exactly its precision.
     #[schema(required = true)]
     pub agreed: Option<AgreedAppointment>,
+    /// The Ersatztermin of an announcement, and whether the household can take it.
+    #[schema(required = true)]
+    pub alternative: Option<HouseholdAlternative>,
     /// The days the work falls in.
     pub period: HouseholdPeriod,
     /// The open wish for another day.
@@ -2941,6 +3094,32 @@ pub struct Household {
     pub choosable: Vec<String>,
     /// Whether a request is taken now.
     pub requestable: bool,
+}
+
+/// Where an Ersatztermin stands for a household. No count of places: neighbours'
+/// choices stay theirs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AlternativeState {
+    /// A place is free, and the day before the announced day has not passed.
+    Free,
+    /// No place is left, or the time to take it is over.
+    Gone,
+    /// This household took it.
+    Taken,
+}
+
+/// An Ersatztermin as its household's page shows it.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct HouseholdAlternative {
+    /// The day and its part.
+    #[serde(flatten)]
+    pub slot: AlternativeSlot,
+    /// The last day it can be taken, `YYYY-MM-DD`; `null` once taken.
+    #[schema(required = true)]
+    pub take_until: Option<String>,
+    /// Whether it can be taken.
+    pub state: AlternativeState,
 }
 
 /// A household's wish for other days.

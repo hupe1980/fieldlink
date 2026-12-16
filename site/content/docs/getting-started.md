@@ -40,7 +40,7 @@ runs them:
 
 ```text
 $ fieldlink catalog check catalog/example-msb
-Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23 Tests bestanden.
+Katalog ‚Beispielkatalog Messstellenbetrieb‘ a6321b4347e2: 1 Auftragstyp, 23 Tests bestanden.
 ```
 
 The twelve hex digits are the catalogue's version, derived from its content.

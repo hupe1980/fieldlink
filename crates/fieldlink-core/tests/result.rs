@@ -179,7 +179,7 @@ fn a_failed_job_has_no_visit_no_devices_and_its_failed_visits_oldest_first() {
     let bytes = serde_json::to_vec(&device_change(&job_type(), &input).unwrap()).unwrap();
     assert_eq!(
         fieldlink_core::keys::hex(&<sha2::Sha256 as sha2::Digest>::digest(&bytes)),
-        "799bcc1641267df60bd2db0987a12113d9b41f41d1b92401a2773b973eecbcf0"
+        "efeaa068575c39c57391f12189060875225fc475547dad9bc7ff85556d62b621"
     );
     let value: Value = serde_json::from_slice(&bytes).unwrap();
     assert!(validator().is_valid(&value), "{value}");
@@ -1013,6 +1013,7 @@ profile   = "device-work.v1"
 result    = "work-report.v1"
 prices    = ["done"]
 retention = "messgeraet-5"
+appointment = { policy = "none" }
 [price_for]
 accepted = "done"
 [[step]]

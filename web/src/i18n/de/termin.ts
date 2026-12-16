@@ -12,9 +12,19 @@ export const terminSie = {
     firm: "Es kommt jemand von {firm}.",
     home: "Bitte seien Sie da, oder sorgen Sie dafür, dass jemand öffnet.", // anrede: sie
     calendar: "In den Kalender",
+    announced: "Der Termin wurde Ihnen schriftlich angekündigt.", // anrede: sie
+    byClient: "{name} hat diesen Termin mit Ihnen vereinbart.", // anrede: sie
+    altTitle: "Ersatztermin",
+    altLead: "Statt des angekündigten Tags können Sie diesen Termin nehmen:", // anrede: sie
+    altUntil: "Wählbar bis {date}, solange er frei ist.",
+    altTake: "Ersatztermin nehmen",
+    altTaken: "Sie haben den Ersatztermin genommen.", // anrede: sie
+    altGone: "Der Ersatztermin am {date} ist nicht mehr frei. Der angekündigte Tag bleibt.",
+    altMoved: "Ihr Termin ist jetzt am {date}.",
     noneLead: "Noch kein Termin für {work}",
     noneFirm: "{firm} meldet sich bei Ihnen und vereinbart einen Tag.", // anrede: sie
     noneNoFirm: "Eine Firma meldet sich bei Ihnen und vereinbart einen Tag.", // anrede: sie
+    noneClient: "{name} meldet sich bei Ihnen und vereinbart einen Termin.", // anrede: sie
     period: "Die Arbeit ist zwischen {first} und {last} geplant.",
     periodUntil: "Die Arbeit ist bis {last} geplant.",
     done: "Die Arbeit ist erledigt. Vielen Dank!",
@@ -23,6 +33,7 @@ export const terminSie = {
     wishTitle: "Passt Ihnen der Tag nicht?", // anrede: sie
     wishTitleNone: "Welche Tage passen Ihnen?", // anrede: sie
     wishLead: "Wählen Sie bis zu drei Tage. Die Firma ruft Sie an und bestätigt einen Termin.", // anrede: sie
+    wishLeadClient: "Wählen Sie bis zu drei Tage. {name} ruft Sie an und bestätigt einen Termin.", // anrede: sie
     wishStands: "Bis dahin gilt der vereinbarte Tag.",
     days: "Tage, die Ihnen passen", // anrede: sie
     daysHint: "Höchstens drei",
@@ -31,6 +42,7 @@ export const terminSie = {
     halfAny: "egal",
     send: "Wunsch senden",
     sent: "Ihr Wunsch ist angekommen. Die Firma meldet sich.",
+    sentClient: "Ihr Wunsch ist angekommen. {name} meldet sich.",
     wish: "Ihr Wunsch vom {date}: {days}",
     wishAgain: "Ein neuer Wunsch ersetzt diesen.",
     noDays: "Bis zum Ende des Zeitraums ist kein Tag mehr frei. Bitte rufen Sie an.", // anrede: sie
@@ -61,9 +73,19 @@ export const terminDu: typeof terminSie = {
     firm: "Es kommt jemand von {firm}.",
     home: "Bitte sei da, oder sorge dafür, dass jemand öffnet.",
     calendar: "In den Kalender",
+    announced: "Der Termin wurde dir schriftlich angekündigt.",
+    byClient: "{name} hat diesen Termin mit dir vereinbart.",
+    altTitle: "Ersatztermin",
+    altLead: "Statt des angekündigten Tags kannst du diesen Termin nehmen:",
+    altUntil: "Wählbar bis {date}, solange er frei ist.",
+    altTake: "Ersatztermin nehmen",
+    altTaken: "Du hast den Ersatztermin genommen.",
+    altGone: "Der Ersatztermin am {date} ist nicht mehr frei. Der angekündigte Tag bleibt.",
+    altMoved: "Dein Termin ist jetzt am {date}.",
     noneLead: "Noch kein Termin für {work}",
     noneFirm: "{firm} meldet sich bei dir und vereinbart einen Tag.",
     noneNoFirm: "Eine Firma meldet sich bei dir und vereinbart einen Tag.",
+    noneClient: "{name} meldet sich bei dir und vereinbart einen Termin.",
     period: "Die Arbeit ist zwischen {first} und {last} geplant.",
     periodUntil: "Die Arbeit ist bis {last} geplant.",
     done: "Die Arbeit ist erledigt. Vielen Dank!",
@@ -72,6 +94,7 @@ export const terminDu: typeof terminSie = {
     wishTitle: "Passt dir der Tag nicht?",
     wishTitleNone: "Welche Tage passen dir?",
     wishLead: "Wähle bis zu drei Tage. Die Firma ruft dich an und bestätigt einen Termin.",
+    wishLeadClient: "Wähle bis zu drei Tage. {name} ruft dich an und bestätigt einen Termin.",
     wishStands: "Bis dahin gilt der vereinbarte Tag.",
     days: "Tage, die dir passen",
     daysHint: "Höchstens drei",
@@ -80,6 +103,7 @@ export const terminDu: typeof terminSie = {
     halfAny: "egal",
     send: "Wunsch senden",
     sent: "Dein Wunsch ist angekommen. Die Firma meldet sich.",
+    sentClient: "Dein Wunsch ist angekommen. {name} meldet sich.",
     wish: "Dein Wunsch vom {date}: {days}",
     wishAgain: "Ein neuer Wunsch ersetzt diesen.",
     noDays: "Bis zum Ende des Zeitraums ist kein Tag mehr frei. Bitte ruf an.",

@@ -6,6 +6,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use fieldlink_core::appointment::{self, Policy, Precision, Unfit};
 use fieldlink_core::job::{HistoryCause, JobState};
 use fieldlink_core::limits::{Limit, MAX_ASSIGN_JOBS};
 use fieldlink_core::{Date, FirmFile, Person, explain};
@@ -255,13 +256,19 @@ pub async fn firm_link_send(
 const JOBS: &str = "
     SELECT j.id, j.reference, j.job_type, j.catalog_version, j.street, j.house_number, j.addition,
            j.postcode, j.town, j.location_label, j.customer_name, j.serial, j.document ->> 'install' AS install, j.not_before, j.due, j.state,
-           j.failed_visits, j.returns, j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half, a.day AS assigned_day, m.person AS assigned_person,
+           j.failed_visits, j.returns, j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half, j.agreed_basis, j.agreed_revision,
+           j.took_alternative, alt.day AS alt_day, alt.from_time AS alt_from, alt.until_time AS alt_until,
+           alt.half AS alt_half, alt.places AS alt_places,
+           (SELECT count(*) FROM job t WHERE t.alternative_id = alt.id AND t.took_alternative
+                AND t.state <> 'cancelled' AND t.erased_at IS NULL) AS alt_taken,
+           a.day AS assigned_day, m.person AS assigned_person,
            m.name AS assigned_name, (v.id IS NOT NULL) AS started, v.started_at AS visit_started,
            GREATEST(v.started_at, (SELECT MAX(p.created_at) FROM photo p WHERE p.visit_id = v.id))
                AS visit_contact,
            ob.rework_defects, ob.rework_note, ob.rework_at,
            dr.days AS request_days, dr.half_day AS request_half, dr.created_at AS request_at
     FROM job j
+    LEFT JOIN alternative alt ON alt.id = j.alternative_id
     LEFT JOIN day_request dr ON dr.job_id = j.id AND j.state = 'placed'
     LEFT JOIN assignment a ON a.job_id = j.id
     LEFT JOIN monteur m ON m.id = a.monteur_id
@@ -436,7 +443,9 @@ async fn job(
         failed_visits: u32::try_from(row.try_get::<i16, _>("failed_visits")?).unwrap_or(0),
         attempts_allowed: u32::from(found.attempts),
         assignment,
+        policy: policy_view(state, found.appointment.policy),
         agreed: agreed_of(row)?,
+        alternative_places: places_of(row)?,
         day_request: crate::household::request_of(row)?,
         visit: open_visit(row)?,
         line: crate::statements::accepted_line(state, conn, row.try_get("id")?).await?,
@@ -454,23 +463,87 @@ fn open_visit(row: &PgRow) -> ApiResult<Option<api::VisitUnderWay>> {
     }))
 }
 
-/// The appointment agreed with the customer, from a row with `agreed_on`,
-/// `agreed_from`, `agreed_until` and `agreed_half`.
+/// The appointment agreed with the customer or announced, from a row with `agreed_*`,
+/// `took_alternative` and the Ersatztermin as `alt_*`.
 pub fn agreed_of(row: &PgRow) -> ApiResult<Option<api::AgreedAppointment>> {
     let on: Option<time::Date> = row.try_get("agreed_on")?;
     let from: Option<time::Time> = row.try_get("agreed_from")?;
     let until: Option<time::Time> = row.try_get("agreed_until")?;
     let half: Option<String> = row.try_get("agreed_half")?;
+    let basis: Option<String> = row.try_get("agreed_basis")?;
+    let took: bool = row.try_get("took_alternative")?;
+    let revision: Option<i32> = row.try_get("agreed_revision")?;
+    // A taken Ersatztermin is the agreed day itself; none is offered any more.
+    let alternative = if took { None } else { alternative_of(row)? };
     Ok(on.map(|on| api::AgreedAppointment {
         on: domain_day(on).iso(),
+        from: from.map(clock_time),
+        until: until.map(clock_time),
+        half_day: half.as_deref().and_then(api::HalfDay::parse),
+        basis: match basis.as_deref() {
+            Some("notice") => api::AppointmentBasis::Notice,
+            Some("client") => api::AppointmentBasis::Client,
+            _ => api::AppointmentBasis::Agreed,
+        },
+        revision: revision.and_then(|revision| u32::try_from(revision).ok()),
+        alternative,
+    }))
+}
+
+/// The Ersatztermin of a row with `alt_day`, `alt_from`, `alt_until` and `alt_half`.
+pub fn alternative_of(row: &PgRow) -> ApiResult<Option<api::AlternativeSlot>> {
+    let day: Option<time::Date> = row.try_get("alt_day")?;
+    let from: Option<time::Time> = row.try_get("alt_from")?;
+    let until: Option<time::Time> = row.try_get("alt_until")?;
+    let half: Option<String> = row.try_get("alt_half")?;
+    Ok(day.map(|day| api::AlternativeSlot {
+        on: domain_day(day).iso(),
         from: from.map(clock_time),
         until: until.map(clock_time),
         half_day: half.as_deref().and_then(api::HalfDay::parse),
     }))
 }
 
+/// The places of the Ersatztermin of a row with `alt_places` and `alt_taken`.
+fn places_of(row: &PgRow) -> ApiResult<Option<api::AlternativePlaces>> {
+    let places: Option<i16> = row.try_get("alt_places")?;
+    let taken: Option<i64> = row.try_get("alt_taken")?;
+    Ok(places.map(|places| api::AlternativePlaces {
+        places: u32::try_from(places).unwrap_or(0),
+        taken: u32::try_from(taken.unwrap_or(0)).unwrap_or(0),
+    }))
+}
+
+/// A job type's policy as the API states it, with the first day an announcement made
+/// today may name.
+pub fn policy_view(state: &AppState, policy: Policy) -> api::AppointmentPolicy {
+    api::AppointmentPolicy {
+        policy: match policy {
+            Policy::None => api::PolicyKind::None,
+            Policy::Agreed { .. } => api::PolicyKind::Agreed,
+            Policy::Notice { .. } => api::PolicyKind::Notice,
+            Policy::Client { .. } => api::PolicyKind::Client,
+        },
+        window: policy.window(),
+        lead_days: policy.lead_days(),
+        earliest_announced: policy
+            .lead_days()
+            .and_then(|lead| appointment::earliest_announced(state.today(), lead))
+            .map(Date::iso),
+    }
+}
+
+/// A job's stored agreement: day, from, until, half day and basis.
+type AgreedColumns = (
+    Option<time::Date>,
+    Option<time::Time>,
+    Option<time::Time>,
+    Option<String>,
+    Option<String>,
+);
+
 /// `HH:MM`.
-fn clock_time(time: time::Time) -> String {
+pub(crate) fn clock_time(time: time::Time) -> String {
     format!("{:02}:{:02}", time.hour(), time.minute())
 }
 
@@ -485,19 +558,19 @@ fn parse_clock(text: &str) -> Option<time::Time> {
 
 /// The part of the day agreed: a window in local wall-clock times, or a half.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Slot {
+pub(crate) enum Slot {
     Window(time::Time, time::Time),
     Half(api::HalfDay),
 }
 
-/// The part of the day of an agreement: a window with both times, the end after the
-/// start, or a half day, or neither.
-fn agreed_slot(input: &api::AgreedInput) -> Result<Option<Slot>, ()> {
-    match (
-        input.from.as_deref(),
-        input.until.as_deref(),
-        input.half_day,
-    ) {
+/// The part of a day: a window with both times, the end after the start, or a half
+/// day, or neither.
+pub(crate) fn slot_of(
+    from: Option<&str>,
+    until: Option<&str>,
+    half_day: Option<api::HalfDay>,
+) -> Result<Option<Slot>, ()> {
+    match (from, until, half_day) {
         (None, None, None) => Ok(None),
         (None, None, Some(half)) => Ok(Some(Slot::Half(half))),
         (Some(from), Some(until), None) => match (parse_clock(from), parse_clock(until)) {
@@ -978,7 +1051,7 @@ fn too_many() -> Problem {
     post, path = "/api/v1/firm/assignments", operation_id = "firm_assign", tag = "firm",
     request_body = api::AssignmentInput,
     responses(
-        (status = 200, description = "The jobs are assigned. `not-eligible` when the person may not do one of the job types on that day; `invalid-input` with a fault per job (`/jobs/<index>`: `not-open`, `before-not-before`) or for the day (`/day`: `in-the-past`); `limit` beyond 500 jobs.", body = api::AssignmentResult),
+        (status = 200, description = "The jobs are assigned. `not-eligible` when the person may not do one of the job types on that day or on the Ersatztermin; `invalid-input` with a fault per job (`/jobs/<index>`: `not-open`, `before-not-before`, `agreed-elsewhere`, `no-appointment`, `no-notice`, `window-required`), for the day (`/day`: `in-the-past`, `too-early` naming the first day an announcement made today may name), for the appointment (`/agreed`, `/announced`: `window`, `one-of`) or for the Ersatztermin (`/announced/alternative/day`: `invalid-date`, `too-early`, `same-day`; `/announced/alternative/places`: `range`); `limit` beyond 500 jobs.", body = api::AssignmentResult),
         (status = "default", description = "A refusal.", body = api::Problem, content_type = "application/problem+json"),
     ),
     security(("bearer" = []))
@@ -1003,27 +1076,20 @@ pub async fn firm_assign(
     if ids.as_ref().is_some_and(|ids| ids.len() > MAX_ASSIGN_JOBS) {
         return Err(too_many());
     }
+    let today = state.today();
     let mut faults = Vec::new();
-    if day < state.today() {
+    if day < today {
         faults.push(Fault {
             field: "/day".to_owned(),
             code: "in-the-past".to_owned(),
             sentence: explain::assignment_in_the_past(),
         });
     }
-    // The window of an agreement with the customer; `None` inside when it has none.
-    let agreed = match &request.agreed {
-        None => None,
-        Some(input) => {
-            let window = agreed_slot(input);
-            if window.is_err() {
-                faults.push(Fault {
-                    field: "/agreed".to_owned(),
-                    code: "window".to_owned(),
-                    sentence: explain::agreed_window(),
-                });
-            }
-            window.ok()
+    let stated = match stated_appointment(request.agreed.as_ref(), request.announced.as_ref()) {
+        Ok(stated) => stated,
+        Err(fault) => {
+            faults.push(fault);
+            None
         }
     };
     let now = state.clock.now();
@@ -1031,7 +1097,7 @@ pub async fn firm_assign(
     // A street means its placed jobs that nobody has begun.
     let rows = sqlx::query(
         "SELECT j.id, j.reference, j.state, j.job_type, j.catalog_version, j.not_before, j.location_label,
-                j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half,
+                j.agreed_on, j.agreed_from, j.agreed_until, j.agreed_half, j.agreed_basis, j.alternative_id,
                 EXISTS (SELECT 1 FROM visit v WHERE v.job_id = j.id AND v.state = 'open') AS started
          FROM job j
          WHERE j.firm = $1
@@ -1053,6 +1119,7 @@ pub async fn firm_assign(
     // The faults name a job by its place in the request; a street has no places.
     let order = ids.unwrap_or_else(|| found.clone());
     let mut decided: Vec<(String, String)> = Vec::new();
+    let mut policies: Vec<((String, String), Policy)> = Vec::new();
     let mut assigned: Vec<Uuid> = Vec::with_capacity(order.len());
     for (index, id) in order.iter().enumerate() {
         // A job of another firm is as unknown as one that does not exist.
@@ -1070,25 +1137,30 @@ pub async fn firm_assign(
             crate::site_authority::check(&state, &mut tx, *id, &who.firm).await?;
         }
         assigned.push(*id);
-        let mut fault = |code: &str, sentence: String| {
+        let mut fault = |field: String, code: &str, sentence: String| {
             faults.push(Fault {
-                field: format!("/jobs/{index}"),
+                field,
                 code: code.to_owned(),
                 sentence,
             });
         };
+        let place = format!("/jobs/{index}");
         if row.try_get::<String, _>("state")? != "placed" || row.try_get("started")? {
-            fault("not-open", explain::assignment_not_open());
+            fault(place, "not-open", explain::assignment_not_open());
             continue;
         }
         let agreed_on: Option<time::Date> = row.try_get("agreed_on")?;
         if let Some(agreed_on) = agreed_on
             .map(domain_day)
-            .filter(|agreed_on| request.agreed.is_none() && *agreed_on != day)
+            .filter(|agreed_on| stated.is_none() && *agreed_on != day)
         {
             fault(
+                place.clone(),
                 "agreed-elsewhere",
-                explain::assignment_agreed_elsewhere(agreed_on),
+                explain::assignment_agreed_elsewhere(
+                    agreed_on,
+                    row.try_get::<Option<String>, _>("agreed_basis")?.as_deref() == Some("client"),
+                ),
             );
         }
         let not_before: Option<String> = row.try_get("not_before")?;
@@ -1097,21 +1169,72 @@ pub async fn firm_assign(
             .and_then(day_of)
             .filter(|first| day < *first)
         {
-            fault("before-not-before", explain::assignment_before(first));
+            fault(
+                place.clone(),
+                "before-not-before",
+                explain::assignment_before(first),
+            );
         }
         let kind: (String, String) = (row.try_get("job_type")?, row.try_get("catalog_version")?);
+        let policy = if let Some((_, policy)) = policies.iter().find(|(known, _)| *known == kind) {
+            *policy
+        } else {
+            let (_, job_type) = job_type_at(&state, &kind.1, &kind.0).await?;
+            policies.push((kind.clone(), job_type.appointment.policy));
+            job_type.appointment.policy
+        };
+        for unfit in stated
+            .as_ref()
+            .map_or_else(Vec::new, |stated| stated.unfit(policy, today, day))
+        {
+            // A policy's refusal is the job's; a refusal of the day is the request's.
+            let field = match unfit {
+                Unfit::TooEarly { .. } => "/day".to_owned(),
+                Unfit::AlternativeTooEarly { .. } | Unfit::AlternativeSameDay => {
+                    "/announced/alternative/day".to_owned()
+                }
+                Unfit::NoAppointment
+                | Unfit::NoNotice
+                | Unfit::WindowRequired
+                | Unfit::ClientOwned
+                | Unfit::NotClientOwned
+                | Unfit::Past => place.clone(),
+            };
+            fault(field, unfit.code(), unfit.sentence());
+        }
         if decided.contains(&kind) {
             continue;
         }
         let (catalog, job_type) = job_type_at(&state, &kind.1, &kind.0).await?;
-        let answer = decide(&catalog, &kind.0, firm, Some(person), day)?;
-        if !answer.eligible {
-            let detail = explain::person_not_eligible(&person.holder.name, &job_type.name, day);
-            return Err(not_eligible(detail, &answer));
+        // The person serves the Ersatztermin too: both days must be theirs.
+        let days = std::iter::once(day).chain(stated.as_ref().and_then(Stated::alternative_day));
+        for on in days {
+            let answer = decide(&catalog, &kind.0, firm, Some(person), on)?;
+            if !answer.eligible {
+                let detail = explain::person_not_eligible(&person.holder.name, &job_type.name, on);
+                return Err(not_eligible(detail, &answer));
+            }
         }
         decided.push(kind);
     }
+    if let Some(Stated::Announced { places, .. }) = &stated
+        && (*places == 0 || usize::from(*places) > assigned.len().max(1))
+    {
+        faults.push(Fault {
+            field: "/announced/alternative/places".to_owned(),
+            code: "range".to_owned(),
+            sentence: explain::alternative_places(assigned.len()),
+        });
+    }
     if !faults.is_empty() {
+        // The same refusal of the day comes once, however many jobs share it.
+        let mut seen: Vec<(String, String)> = Vec::new();
+        faults.retain(|fault| {
+            let key = (fault.field.clone(), fault.code.clone());
+            let fresh = !seen.contains(&key);
+            seen.push(key);
+            fresh
+        });
         return Err(Problem::invalid(explain::assignment_refused()).faults(faults));
     }
     let monteur = monteur(&mut tx, &who.firm, person, now).await?;
@@ -1127,9 +1250,9 @@ pub async fn firm_assign(
     .bind(now)
     .execute(&mut *tx)
     .await?;
-    if let Some(window) = agreed {
+    if let Some(stated) = stated {
         agree(
-            &state, &mut tx, &who, &by, &rows, &assigned, day, window, now,
+            &state, &mut tx, &who, &by, &rows, &assigned, day, stated, now,
         )
         .await?;
     }
@@ -1143,11 +1266,120 @@ pub async fn firm_assign(
     }))
 }
 
-/// Records the day, and the window, agreed with the customer for each assigned job
-/// whose agreement changes, and tells the Auftraggeber: one `visit.scheduled` each.
-/// The household's open wish for another day is closed for every assigned job.
+/// What an assignment states about the appointment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stated {
+    /// Agreed with the household: the part of the day, or none for the whole day.
+    Agreed(Option<Slot>),
+    /// Announced in writing, with an Ersatztermin and its places.
+    Announced {
+        slot: Option<Slot>,
+        alternative: Date,
+        alternative_slot: Option<Slot>,
+        places: u16,
+    },
+}
+
+impl Stated {
+    fn alternative_day(&self) -> Option<Date> {
+        match self {
+            Self::Agreed(_) => None,
+            Self::Announced { alternative, .. } => Some(*alternative),
+        }
+    }
+
+    fn unfit(&self, policy: Policy, today: Date, day: Date) -> Vec<Unfit> {
+        match self {
+            Self::Agreed(slot) => appointment::check_agreement(policy, precision(*slot))
+                .err()
+                .into_iter()
+                .collect(),
+            Self::Announced {
+                slot, alternative, ..
+            } => {
+                appointment::check_announcement(policy, precision(*slot), today, day, *alternative)
+            }
+        }
+    }
+
+    const fn basis(&self) -> &'static str {
+        match self {
+            Self::Agreed(_) => "agreed",
+            Self::Announced { .. } => "notice",
+        }
+    }
+}
+
+pub(crate) fn precision(slot: Option<Slot>) -> Precision {
+    match slot {
+        None => Precision::Day,
+        Some(Slot::Half(_)) => Precision::Half,
+        Some(Slot::Window(..)) => Precision::Window,
+    }
+}
+
+/// The appointment an assignment states, if any; a fault for a slot that cannot be
+/// read or for both an agreement and an announcement.
+fn stated_appointment(
+    agreed: Option<&api::AgreedInput>,
+    announced: Option<&api::AnnouncedInput>,
+) -> Result<Option<Stated>, Fault> {
+    let window_fault = |field: &str| Fault {
+        field: field.to_owned(),
+        code: "window".to_owned(),
+        sentence: explain::agreed_window(),
+    };
+    match (agreed, announced) {
+        (None, None) => Ok(None),
+        (Some(_), Some(_)) => Err(Fault {
+            field: "/announced".to_owned(),
+            code: "one-of".to_owned(),
+            sentence: explain::agreed_or_announced(),
+        }),
+        (Some(input), None) => {
+            let slot = slot_of(
+                input.from.as_deref(),
+                input.until.as_deref(),
+                input.half_day,
+            )
+            .map_err(|()| window_fault("/agreed"))?;
+            Ok(Some(Stated::Agreed(slot)))
+        }
+        (None, Some(input)) => {
+            let slot = slot_of(
+                input.from.as_deref(),
+                input.until.as_deref(),
+                input.half_day,
+            )
+            .map_err(|()| window_fault("/announced"))?;
+            let other = &input.alternative;
+            let alternative = Date::parse(&other.day).map_err(|_| Fault {
+                field: "/announced/alternative/day".to_owned(),
+                code: "invalid-date".to_owned(),
+                sentence: explain::not_a_day(),
+            })?;
+            let alternative_slot = slot_of(
+                other.from.as_deref(),
+                other.until.as_deref(),
+                other.half_day,
+            )
+            .map_err(|()| window_fault("/announced/alternative"))?;
+            Ok(Some(Stated::Announced {
+                slot,
+                alternative,
+                alternative_slot,
+                places: other.places,
+            }))
+        }
+    }
+}
+
+/// Records the day, its part and its basis for each assigned job whose appointment
+/// changes, and tells the Auftraggeber: one `visit.scheduled` each. An announcement
+/// writes one Ersatztermin for all its jobs. The household's open wish is closed.
 #[allow(
     clippy::too_many_arguments,
+    clippy::too_many_lines,
     reason = "the parts of the one transaction of an assignment"
 )]
 async fn agree(
@@ -1158,7 +1390,7 @@ async fn agree(
     rows: &[PgRow],
     assigned: &[Uuid],
     day: Date,
-    window: Option<Slot>,
+    stated: Stated,
     now: OffsetDateTime,
 ) -> ApiResult<()> {
     // The firm stated what it agreed with the household: any wish it answered is closed.
@@ -1167,32 +1399,60 @@ async fn agree(
         .execute(&mut *tx)
         .await?;
     let firm_name = state.firm_name(&who.firm);
-    let (from, until, half) = match window {
-        Some(Slot::Window(from, until)) => (Some(from), Some(until), None),
-        Some(Slot::Half(half)) => (None, None, Some(half.as_str())),
-        None => (None, None, None),
+    let (window, alternative) = match stated {
+        Stated::Agreed(slot) => (slot, None),
+        Stated::Announced {
+            slot,
+            alternative,
+            alternative_slot,
+            places,
+        } => {
+            let id = Uuid::now_v7();
+            let (from, until, half) = slot_columns(alternative_slot);
+            sqlx::query(
+                "INSERT INTO alternative (id, firm, day, from_time, until_time, half, places, created_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            )
+            .bind(id)
+            .bind(&who.firm)
+            .bind(sql_date(alternative))
+            .bind(from)
+            .bind(until)
+            .bind(half)
+            .bind(i16::try_from(places).unwrap_or(i16::MAX))
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+            (slot, Some((id, alternative, alternative_slot)))
+        }
     };
+    let (from, until, half) = slot_columns(window);
+    let basis = stated.basis();
     let mut events = Vec::new();
     for row in rows {
         let id: Uuid = row.try_get("id")?;
-        let before: (
-            Option<time::Date>,
-            Option<time::Time>,
-            Option<time::Time>,
-            Option<String>,
-        ) = (
+        let before: AgreedColumns = (
             row.try_get("agreed_on")?,
             row.try_get("agreed_from")?,
             row.try_get("agreed_until")?,
             row.try_get("agreed_half")?,
+            row.try_get("agreed_basis")?,
         );
-        let after = (Some(sql_date(day)), from, until, half.map(str::to_owned));
-        if !assigned.contains(&id) || before == after {
+        let after = (
+            Some(sql_date(day)),
+            from,
+            until,
+            half.map(str::to_owned),
+            Some(basis.to_owned()),
+        );
+        // An announcement is a new notice each time; an unchanged agreement is none.
+        if !assigned.contains(&id) || (alternative.is_none() && before == after) {
             continue;
         }
         sqlx::query(
             "UPDATE job SET agreed_on = $2, agreed_from = $3, agreed_until = $4, agreed_half = $7,
-                            agreed_at = $5, agreed_by = $6
+                            agreed_at = $5, agreed_by = $6, agreed_basis = $8, alternative_id = $9,
+                            took_alternative = false
              WHERE id = $1",
         )
         .bind(id)
@@ -1202,13 +1462,18 @@ async fn agree(
         .bind(now)
         .bind(who.link_id.to_string())
         .bind(half)
+        .bind(basis)
+        .bind(alternative.map(|(id, ..)| id))
         .execute(&mut *tx)
         .await?;
+        let offered = alternative.map(|(_, on, slot)| slot_view(on, slot));
         let detail = json!({
             "on": day.iso(),
             "from": from.map(clock_time),
             "until": until.map(clock_time),
             "half_day": half,
+            "basis": basis,
+            "alternative": offered,
             "credential": who.link_id,
         });
         crate::visits::history(
@@ -1216,7 +1481,11 @@ async fn agree(
             id,
             now,
             JobState::Placed,
-            HistoryCause::Agreed,
+            if alternative.is_some() {
+                HistoryCause::Announced
+            } else {
+                HistoryCause::Agreed
+            },
             &detail,
             by,
         )
@@ -1227,16 +1496,17 @@ async fn agree(
             id: id.to_string(),
             status: Status::Confirmed,
             on: day,
-            slot: window.map(|slot| match slot {
-                Slot::Window(from, until) => {
-                    AppointmentSlot::Window(clock_time(from), clock_time(until))
-                }
-                Slot::Half(half) => AppointmentSlot::Half(half.as_str()),
-            }),
+            slot: window.map(appointment_slot),
             performer: Some(&firm_name),
             reason: None,
             responsible: None,
-            extension: json!({ "job_id": id, "firm": who.firm }),
+            extension: crate::appointment::scheduled_extension(
+                id,
+                Some(&who.firm),
+                basis,
+                offered.as_ref(),
+                None,
+            ),
         }
         .document();
         events.push(NewEvent {
@@ -1248,6 +1518,36 @@ async fn agree(
     }
     events::append(tx, &state.source(), now, by, &events).await?;
     Ok(())
+}
+
+/// A slot as the `from_time`, `until_time` and `half` columns store it.
+pub(crate) fn slot_columns(
+    slot: Option<Slot>,
+) -> (Option<time::Time>, Option<time::Time>, Option<&'static str>) {
+    match slot {
+        Some(Slot::Window(from, until)) => (Some(from), Some(until), None),
+        Some(Slot::Half(half)) => (None, None, Some(half.as_str())),
+        None => (None, None, None),
+    }
+}
+
+/// A day and its part as the API and the event's extension state them.
+fn slot_view(on: Date, slot: Option<Slot>) -> api::AlternativeSlot {
+    let (from, until, half) = slot_columns(slot);
+    api::AlternativeSlot {
+        on: on.iso(),
+        from: from.map(clock_time),
+        until: until.map(clock_time),
+        half_day: half.and_then(api::HalfDay::parse),
+    }
+}
+
+/// A slot as `appointment@1` states it.
+pub(crate) fn appointment_slot(slot: Slot) -> AppointmentSlot {
+    match slot {
+        Slot::Window(from, until) => AppointmentSlot::Window(clock_time(from), clock_time(until)),
+        Slot::Half(half) => AppointmentSlot::Half(half.as_str()),
+    }
 }
 
 /// Takes jobs back from whoever they are assigned to, and ends a visit begun for one.

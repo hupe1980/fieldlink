@@ -24,6 +24,7 @@ const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
 const MAX_UPLOADS = 40;
 const DAY = 86_400_000;
 
+type AlternativeRow = { id: string; day: string; from: string | null; until: string | null; half_day: Schemas["HalfDay"] | null; places: number };
 type LinkRow = { key: string | null; state: "none" | "active" | "expired" | "revoked"; expires_at: string | null; created_at: string | null };
 type VisitRow = {
   id: string;
@@ -60,8 +61,9 @@ export type State = {
   photos: PhotoRow[];
   results: Record<string, { document: Record<string, unknown>; digest: string; created_at: string }>;
   flags: FlagRow[];
+  alternatives: Record<string, AlternativeRow>;
 };
-export const fresh = (): State => ({ sequences: {}, firmLink: null, people: {}, assignments: {}, visits: [], photos: [], results: {}, flags: [] });
+export const fresh = (): State => ({ sequences: {}, firmLink: null, people: {}, assignments: {}, visits: [], photos: [], results: {}, flags: [], alternatives: {} });
 
 /** The people the data directory holds for the firm; the third one's record has ended. */
 export const PEOPLE = [
@@ -216,6 +218,23 @@ const firmJobs = () =>
     .jobs.filter((job) => job.firm === FIRM.id && (job.state === "placed" || (job.state !== "cancelled" && job.state !== "created" && job.state !== "offered" && job.state !== "unplaced" && db().now - lastChange(job) <= 14 * DAY)))
     .sort((a, b) => byNumber.compare(`${a.postcode} ${a.street} ${a.house_number}`, `${b.postcode} ${b.street} ${b.house_number}`));
 
+/** The sample job type's policy: a meter change may be announced in writing two weeks ahead (MsbG § 38). A job marked `client_owned` stands for a repair whose window the Auftraggeber agrees itself. */
+export const LEAD_DAYS = 14;
+export const policyOf = (job?: Pick<Job, "client_owned">): Schemas["AppointmentPolicy"] =>
+  job?.client_owned
+    ? { policy: "client", window: true, lead_days: null, earliest_announced: null }
+    : { policy: "notice", window: false, lead_days: LEAD_DAYS, earliest_announced: money.addDays(money.today(), LEAD_DAYS) };
+
+export const alternativeOf = (job: Job): AlternativeRow | undefined => (job.alternative_id ? db().alternatives?.[job.alternative_id] : undefined);
+/** The live jobs that took the Ersatztermin: a cancelled or erased one gives its place back. */
+export const takenOf = (alternativeId: string) => db().jobs.filter((job) => job.alternative_id === alternativeId && job.took_alternative && job.state !== "cancelled" && !job.erased_at).length;
+function placesOf(job: Job): FirmJob["alternative_places"] {
+  const alternative = alternativeOf(job);
+  return alternative ? { places: alternative.places, taken: takenOf(alternative.id) } : null;
+}
+export const slotOf = (row: { from: string | null; until: string | null; half_day: Schemas["HalfDay"] | null }) =>
+  row.from && row.until ? { from: row.from, until: row.until } : row.half_day ? { half_day: row.half_day } : {};
+
 export const openVisit = (jobId: string) => db().visits.find((row) => row.job_id === jobId && row.state === "open");
 
 /** The open visit's start and the phone's last contact: the start or the latest photo. */
@@ -255,6 +274,8 @@ function firmJob(job: Job): FirmJob {
     attempts_allowed: job.attempts_allowed,
     assignment: assignment && job.state === "placed" ? { person: assignment.person, name: personName(assignment.person), day: assignment.day } : null,
     visit: underWay(job.id),
+    policy: policyOf(job),
+    alternative_places: placesOf(job),
     ...money.firmAdditions(job),
   };
 }
@@ -385,35 +406,64 @@ export function assign(input: Schemas["AssignmentInput"]): Schemas["AssignmentRe
   }
   const faults: Schemas["Fault"][] = [];
   if (input.day < today()) faults.push({ field: "/day", code: "in-the-past", sentence: "Der Tag liegt in der Vergangenheit." });
-  const window = input.agreed ? { from: input.agreed.from ?? null, until: input.agreed.until ?? null, half_day: input.agreed.half_day ?? null } : null;
+  const announced = input.announced ?? null;
+  const stated = input.agreed ?? announced;
+  if (input.agreed && announced) faults.push({ field: "/announced", code: "one-of", sentence: "Ein Tag ist entweder mit dem Haushalt vereinbart oder schriftlich angekündigt, nicht beides." });
+  const window = stated ? { from: stated.from ?? null, until: stated.until ?? null, half_day: stated.half_day ?? null } : null;
   const fits = (slot: NonNullable<typeof window>) =>
     slot.half_day ? !slot.from && !slot.until : (!slot.from && !slot.until) || Boolean(slot.from && slot.until && slot.from < slot.until);
-  if (window && !fits(window)) {
-    faults.push({ field: "/agreed", code: "window", sentence: "Bitte beide Uhrzeiten als SS:MM angeben, „bis“ nach „von“, oder einen halben Tag, oder nichts davon." });
+  const windowFault = "Bitte beide Uhrzeiten als SS:MM angeben, „bis“ nach „von“, oder einen halben Tag, oder nichts davon.";
+  if (window && !fits(window)) faults.push({ field: input.agreed ? "/agreed" : "/announced", code: "window", sentence: windowFault });
+  const other = announced ? { from: announced.alternative.from ?? null, until: announced.alternative.until ?? null, half_day: announced.alternative.half_day ?? null } : null;
+  if (announced && other) {
+    const earliest = money.addDays(money.today(), LEAD_DAYS);
+    if (input.day < earliest) faults.push({ field: "/day", code: "too-early", sentence: `Eine Ankündigung von heute kann frühestens den ${formatDate(earliest)} nennen: sie muss mindestens zwei Wochen vorher beim Haushalt sein (MsbG § 38).` });
+    if (announced.alternative.day < earliest) faults.push({ field: "/announced/alternative/day", code: "too-early", sentence: `Auch der Ersatztermin wird angekündigt und kann frühestens am ${formatDate(earliest)} liegen.` });
+    else if (announced.alternative.day === input.day) faults.push({ field: "/announced/alternative/day", code: "same-day", sentence: "Der Ersatztermin muss ein anderer Tag sein als der angekündigte." });
+    if (!fits(other)) faults.push({ field: "/announced/alternative", code: "window", sentence: windowFault });
+    const places = announced.alternative.places;
+    if (!Number.isInteger(places) || places < 1 || places > Math.max(1, targets.length)) {
+      faults.push({ field: "/announced/alternative/places", code: "range", sentence: `Der Ersatztermin hat mindestens einen Platz und höchstens so viele, wie Aufträge angekündigt werden: hier ${formatNumber(Math.max(1, targets.length))}.` });
+    }
   }
   targets.forEach((job, index) => {
+    const owned = db().jobs.find((row) => row.id === job.id)?.client_owned;
     if (job.state !== "placed" || openVisit(job.id)) faults.push({ field: `/jobs/${index}`, code: "not-open", sentence: "Dieser Auftrag ist schon begonnen oder nicht mehr offen." });
-    else if (!input.agreed && job.agreed && job.agreed.on !== input.day) {
-      faults.push({ field: `/jobs/${index}`, code: "agreed-elsewhere", sentence: `Mit dem Kunden ist der ${formatDate(job.agreed.on)} vereinbart. Vereinbart den neuen Tag mit ihm und hakt „Mit dem Kunden vereinbart“ an.` });
+    else if (owned && stated) {
+      faults.push({ field: `/jobs/${index}`, code: "client-owned", sentence: "Den Termin für diese Arbeit vereinbart der Auftraggeber mit seinem Kunden; ihr teilt nur jemanden für diesen Tag ein." });
+    }
+    else if (!stated && job.agreed && job.agreed.on !== input.day) {
+      const sentence = owned
+        ? `Den ${formatDate(job.agreed.on)} hat der Auftraggeber mit dem Kunden vereinbart; nur er kann den Termin verlegen. Teilt jemanden für diesen Tag ein.`
+        : `Mit dem Kunden ist der ${formatDate(job.agreed.on)} vereinbart. Vereinbart den neuen Tag mit ihm und wählt bei „Termin“ „Mit dem Kunden vereinbart“.`;
+      faults.push({ field: `/jobs/${index}`, code: "agreed-elsewhere", sentence });
     }
     else if (job.not_before && input.day < job.not_before) {
       faults.push({ field: `/jobs/${index}`, code: "before-not-before", sentence: `Der Auftrag darf erst ab ${formatDate(job.not_before)} ausgeführt werden.` });
     }
   });
   if (faults.length > 0) throw new Refusal(422, "invalid-input", "Nichts wurde zugeteilt.", faults);
+  const alternative: AlternativeRow | null = announced && other ? { id: world.id("alternative"), day: announced.alternative.day, ...other, places: announced.alternative.places } : null;
+  if (alternative) db().alternatives = { ...db().alternatives, [alternative.id]: alternative };
   for (const job of targets) {
     db().assignments[job.id] = { person: input.person, day: input.day };
     const stored = db().jobs.find((row) => row.id === job.id);
-    const next = window ? { on: input.day, from: window.from || null, until: window.until || null, half_day: window.half_day } : null;
+    const next: Job["agreed"] = window
+      ? { on: input.day, ...window, basis: alternative ? "notice" : "agreed", revision: null, alternative: alternative ? { on: alternative.day, from: alternative.from, until: alternative.until, half_day: alternative.half_day } : null }
+      : null;
     // The firm stated what it agreed with the household: the wish is answered.
     if (stored && next) stored.day_request = null;
-    if (stored && next && JSON.stringify(stored.agreed) !== JSON.stringify(next)) {
+    // An announcement always writes: it brings a new Ersatztermin. An unchanged agreement does not.
+    if (stored && next && (alternative || JSON.stringify(stored.agreed) !== JSON.stringify(next))) {
       stored.agreed = next;
-      const slot = next.from && next.until ? { from: next.from, until: next.until } : next.half_day ? { half_day: next.half_day } : {};
+      stored.alternative_id = alternative?.id ?? null;
+      stored.took_alternative = false;
+      if (alternative) record(stored, stored.state, "announced", "Termin schriftlich angekündigt, mit Ersatztermin");
+      const extension = { job_id: stored.id, firm: FIRM.id, basis: next.basis, ...(alternative ? { alternative: { date: alternative.day, ...slotOf(alternative) } } : {}) };
       world.event(
         "visit.scheduled",
         stored.reference,
-        { profile: "appointment@1", appointment: { id: stored.id }, status: "confirmed", on: { date: next.on, zone: "Europe/Berlin" }, ...slot, performer: FIRM.name, extensions: { "de.fieldlink": { job_id: stored.id, firm: FIRM.id } } },
+        { profile: "appointment@1", appointment: { id: stored.id }, status: "confirmed", on: { date: next.on, zone: "Europe/Berlin" }, ...slotOf(next), performer: FIRM.name, extensions: { "de.fieldlink": extension } },
         stored,
       );
     }

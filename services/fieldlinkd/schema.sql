@@ -92,6 +92,23 @@ CREATE TABLE package (
 CREATE INDEX package_state ON package (state, answer_due);
 CREATE INDEX package_plan  ON package (plan, plan_month) WHERE state = 'proposed' AND plan IS NOT NULL;
 
+-- An Ersatztermin a firm offered with one announcement: shared by the jobs announced
+-- together, it holds nothing about a household. Its places taken are counted from the
+-- live jobs that took it.
+CREATE TABLE alternative (
+    id          uuid PRIMARY KEY,
+    firm        text        NOT NULL,
+    day         date        NOT NULL,
+    from_time   time,
+    until_time  time,
+    half        text CHECK (half IN ('morning', 'afternoon')),
+    places      smallint    NOT NULL CHECK (places BETWEEN 1 AND 500),
+    created_at  timestamptz NOT NULL,
+    CHECK ((from_time IS NULL) = (until_time IS NULL)),
+    CHECK (from_time IS NULL OR from_time < until_time),
+    CHECK (half IS NULL OR from_time IS NULL)
+);
+
 CREATE TABLE job (
     id              uuid PRIMARY KEY,
     -- One Auftraggeber: the client's reference is the job's key.
@@ -144,10 +161,24 @@ CREATE TABLE job (
     agreed_half     text CHECK (agreed_half IN ('morning', 'afternoon')),
     agreed_at       timestamptz,
     agreed_by       text,
+    -- How the day came about: agreed with the household, announced in writing by the
+    -- gMSB (MsbG § 38), or stated by the Auftraggeber, who owns it.
+    agreed_basis    text CHECK (agreed_basis IN ('agreed', 'notice', 'client')),
+    -- The Auftraggeber's own number of its statement: only a higher one replaces it.
+    agreed_revision integer CHECK (agreed_revision >= 1),
+    -- The Ersatztermin offered with the current announcement, and whether the household
+    -- took it; taking it makes it an agreed day.
+    alternative_id   uuid REFERENCES alternative (id),
+    took_alternative boolean NOT NULL DEFAULT false,
     -- When an `erasure@1` took the household's data: name, address, notes, captures,
     -- result documents and photos are gone; the job and its money stay.
     erased_at       timestamptz,
-    CHECK ((agreed_on IS NULL) = (agreed_at IS NULL) AND (agreed_at IS NULL) = (agreed_by IS NULL)),
+    CHECK ((agreed_on IS NULL) = (agreed_at IS NULL) AND (agreed_at IS NULL) = (agreed_by IS NULL)
+        AND (agreed_at IS NULL) = (agreed_basis IS NULL)),
+    CHECK (alternative_id IS NULL OR agreed_on IS NOT NULL),
+    CHECK (NOT took_alternative OR (alternative_id IS NOT NULL AND agreed_basis = 'agreed')),
+    CHECK (agreed_basis <> 'notice' OR alternative_id IS NOT NULL),
+    CHECK ((agreed_basis = 'client') = (agreed_revision IS NOT NULL)),
     CHECK ((agreed_from IS NULL) = (agreed_until IS NULL)),
     CHECK (agreed_from IS NULL OR (agreed_on IS NOT NULL AND agreed_from < agreed_until)),
     CHECK (agreed_half IS NULL OR (agreed_on IS NOT NULL AND agreed_from IS NULL)),
@@ -164,6 +195,7 @@ CREATE INDEX job_package            ON job (package_id);
 CREATE INDEX job_uncovered        ON job (postcode) WHERE firm IS NULL;
 CREATE INDEX job_firm             ON job (firm, state, postcode, street);
 CREATE INDEX job_firm_site        ON job (firm, state, id) WHERE document ? 'site_ref';
+CREATE INDEX job_alternative      ON job (alternative_id) WHERE took_alternative;
 
 -- Work an asset register requested: one row per request, one line per job. The
 -- address stays with the jobs.
@@ -220,8 +252,9 @@ CREATE TABLE event (
     -- CloudEvents `correlationid`, `causationid`, `authtype`, `authid`.
     correlation_id uuid NOT NULL,
     causation_id   text,
-    authtype       text NOT NULL CHECK (authtype IN ('user', 'app_user', 'service_account', 'system')),
-    authid         text CHECK ((authid IS NULL) = (authtype = 'system')),
+    authtype       text NOT NULL CHECK (authtype IN ('user', 'app_user', 'service_account', 'unauthenticated', 'system')),
+    -- A household's link is a capability, not an identity: it acts without an id.
+    authid         text CHECK ((authid IS NULL) = (authtype IN ('unauthenticated', 'system'))),
     -- What the event went out with, so a replay repeats it whatever the type says later.
     dataschema     text NOT NULL,
     classification text NOT NULL CHECK (classification IN ('public', 'confidential')),
@@ -888,7 +921,7 @@ REVOKE ALL ON FUNCTION purge_deliveries(timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION purge_deliveries(timestamptz) TO fieldlink_app;
 
 GRANT SELECT ON meta TO fieldlink_app;
-GRANT SELECT, INSERT, UPDATE ON clock, mapping, package, job, mail, work_order TO fieldlink_app;
+GRANT SELECT, INSERT, UPDATE ON clock, mapping, package, job, mail, work_order, alternative TO fieldlink_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON arrival, idempotency_key TO fieldlink_app;
 GRANT SELECT, INSERT, DELETE ON offer_link TO fieldlink_app;
 GRANT SELECT, INSERT ON work_line, erasure, job_history, event, catalog_version, result_contract, result, delivery_attempt TO fieldlink_app;

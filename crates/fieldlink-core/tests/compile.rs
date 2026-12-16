@@ -7,7 +7,7 @@ use fieldlink_core::{CompileError, compile, golden};
 
 const HEADER: &str = "[catalogue]\nname = \"Test\"\n";
 
-const HEAD: &str = "name = \"J\"\nresult = \"device-change.v1\"\nprices = [\"done\"]\nretention = \"werk-2\"\n\
+const HEAD: &str = "name = \"J\"\nresult = \"device-change.v1\"\nprices = [\"done\"]\nretention = \"werk-2\"\nappointment = { policy = \"agreed\" }\n\
      [price_for]\naccepted = \"done\"\n";
 
 /// The capture that fills the `index`th field a result cannot do without; after
@@ -996,4 +996,84 @@ fn a_job_type_may_state_the_registers_of_a_job_that_names_none() {
     let errors = with_job(&many).unwrap_err();
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].code.as_str(), "limit-registers");
+}
+
+/// The job type of `job_with` under another `[appointment]`.
+fn with_appointment(table: &str) -> String {
+    job_with("id = \"x\"\nlabel = \"X\"\nkind = \"scan\"").replace(
+        "appointment = { policy = \"agreed\" }\n",
+        &format!("appointment = {table}\n"),
+    )
+}
+
+#[test]
+fn every_job_type_states_its_appointment_policy() {
+    let job = job_with("id = \"x\"\nlabel = \"X\"\nkind = \"scan\"");
+    let catalog = compile(&files(&[("catalog.toml", HEADER), ("jobs/j.toml", &job)])).unwrap();
+    let policy = &catalog.jobs()[&fieldlink_core::Id::parse("j").unwrap()].appointment;
+    assert_eq!(
+        policy.policy,
+        fieldlink_core::appointment::Policy::Agreed { window: false }
+    );
+
+    let missing = errors_of(&job.replace("appointment = { policy = \"agreed\" }\n", ""));
+    assert_eq!(missing[0].code.as_str(), "missing-key");
+    assert!(missing[0].sentence.contains("appointment"));
+}
+
+#[test]
+fn a_notice_runs_two_weeks_ahead_at_least() {
+    use fieldlink_core::appointment::Policy;
+    let ok = with_appointment("{ policy = \"notice\" }");
+    let catalog = compile(&files(&[("catalog.toml", HEADER), ("jobs/j.toml", &ok)])).unwrap();
+    assert_eq!(
+        catalog.jobs()[&fieldlink_core::Id::parse("j").unwrap()]
+            .appointment
+            .policy,
+        Policy::Notice { lead_days: 14 }
+    );
+
+    let short = errors_of(&with_appointment("{ policy = \"notice\", lead_days = 10 }"));
+    assert_eq!(short[0].code.as_str(), "invalid-value");
+    assert!(
+        short[0].sentence.contains("MsbG § 38"),
+        "{}",
+        short[0].sentence
+    );
+}
+
+#[test]
+fn a_policy_takes_only_its_own_keys_and_known_words() {
+    let window = errors_of(&with_appointment("{ policy = \"notice\", window = true }"));
+    assert_eq!(window[0].code.as_str(), "unknown-key");
+    let lead = errors_of(&with_appointment("{ policy = \"agreed\", lead_days = 14 }"));
+    assert_eq!(lead[0].code.as_str(), "unknown-key");
+    let unknown = errors_of(&with_appointment("{ policy = \"sometimes\" }"));
+    assert!(
+        unknown[0]
+            .sentence
+            .contains("none, agreed, notice oder client")
+    );
+    let rule = errors_of(&with_appointment("{ policy = \"agreed\", rule = \"TKG\" }"));
+    assert_eq!(rule[0].code.as_str(), "invalid-rule-id");
+}
+
+#[test]
+fn the_policy_is_part_of_the_catalogue_version() {
+    let version = |table: &str| {
+        let job = with_appointment(table);
+        compile(&files(&[("catalog.toml", HEADER), ("jobs/j.toml", &job)]))
+            .unwrap()
+            .version()
+            .as_str()
+            .to_owned()
+    };
+    assert_ne!(
+        version("{ policy = \"agreed\" }"),
+        version("{ policy = \"agreed\", window = true }")
+    );
+    assert_ne!(
+        version("{ policy = \"notice\" }"),
+        version("{ policy = \"notice\", lead_days = 21 }")
+    );
 }

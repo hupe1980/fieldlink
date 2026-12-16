@@ -41,9 +41,15 @@ for a receiving system and exports its record for verification.
   link and assigns jobs by street and day; a day agreed with the household goes
   to the client as a confirmed appointment, for the whole day, a half day or a
   window. „Darf er?“ is decided for the person and the day.
+- Appointments by the job type's policy: deadline-only work has none, a meter
+  change may be announced in writing two weeks ahead with an Ersatztermin
+  (MsbG § 38) that households take on their page, one place at a time, and a
+  telecom provider books its repair window itself, under revisions of its own,
+  while the firm only staffs it.
 - The household's appointment page: a link the Auftraggeber sends in its own
   letter shows the agreed day at its precision, puts it into the calendar, names
-  whom to call, and takes a wish for other days that the firm sees and answers.
+  whom to call, offers the Ersatztermin of a written announcement, and takes a
+  wish for other days that whoever books the day sees and answers.
   It shows no name, no address and no meter.
 - The visit in a phone's browser, without an install: the Monteur opens an assigned
   job by its reference or scans a meter, with one capture per screen, and „Fertig“ only when the evidence is
@@ -107,7 +113,7 @@ for a receiving system and exports its record for verification.
   service at the door; what follows the start works offline.
 - **Letters to the customer.** fieldlink writes to no household: the
   Auftraggeber sends the appointment page's link, and a firm records the day it
-  agreed by its own means.
+  agreed or announced by its own means.
 - **Invoices.** A statement is no Gutschrift and no invoice: no VAT, no number
   range, no correction of a sealed statement. Payment is recorded by hand.
 - **A trusted timestamp.** A bundle is signed by the deployment's key; nothing
@@ -157,7 +163,7 @@ Check the sample catalogue, a meter exchange with its golden tests:
 
 ```text
 $ fieldlink catalog check catalog/example-msb
-Katalog ‚Beispielkatalog Messstellenbetrieb‘ 9b70e7943c9c: 1 Auftragstyp, 23 Tests bestanden.
+Katalog ‚Beispielkatalog Messstellenbetrieb‘ a6321b4347e2: 1 Auftragstyp, 23 Tests bestanden.
 ```
 
 Ask whether the sample firm and its Monteur may do the job once the firm's entry

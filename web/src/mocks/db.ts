@@ -17,7 +17,12 @@ import * as money from "./money";
 import * as visit from "./visit";
 
 /** A job as the mock stores it; what a visit adds is computed when it is read. */
-export type Job = Omit<C.Job, "visits" | "result" | "flags" | "visit_open" | "accept_by" | "marked" | "notice" | "notices" | "acceptance" | "objections" | "marks" | "returns" | "results" | "money" | "working_days_left"> & {
+export type Job = Omit<C.Job, "visits" | "result" | "flags" | "visit_open" | "accept_by" | "marked" | "notice" | "notices" | "acceptance" | "objections" | "marks" | "returns" | "results" | "money" | "working_days_left" | "policy"> & {
+  /** The Ersatztermin the job was announced with, and whether its household took it. */
+  alternative_id?: string | null;
+  took_alternative?: boolean;
+  /** The Auftraggeber agrees this job's window itself (policy `client`). */
+  client_owned?: boolean;
   // The mock imports the meter sample. The real-service browser lane also imports site-reference jobs.
   street: string; house_number: string; postcode: string; town: string; customer_name: string;
   document: C.Job["document"] & { site: Schemas["Site"]; customer: Schemas["Customer"] };
@@ -491,6 +496,9 @@ const ACTOR: Record<string, Schemas["ByKind"]> = {
   "visit-abandoned": "firm",
   "line-objected": "firm",
   agreed: "firm",
+  announced: "firm",
+  "alternative-taken": "household",
+  "client-stated": "coordinator",
   "no-answer": "pass",
   failed: "pass",
   settled: "pass",
@@ -745,7 +753,7 @@ const jobOf = (jobId: string): Job => {
 /** A job as the coordinator reads it: with its visits, its result and its flags, and no word about who is assigned. */
 export const job = (jobId: string): C.Job => {
   const found = jobOf(jobId);
-  return { ...found, visit_open: visit.openVisit(jobId) !== undefined, visits: visit.visitViews(jobId), result: visit.resultRef(jobId), flags: visit.flagsOf(jobId), ...money.jobAdditions(found) };
+  return { ...found, visit_open: visit.openVisit(jobId) !== undefined, visits: visit.visitViews(jobId), result: visit.resultRef(jobId), flags: visit.flagsOf(jobId), policy: visit.policyOf(found), ...money.jobAdditions(found) };
 };
 
 export function why(jobId: string): Schemas["Why"] {
@@ -760,6 +768,45 @@ export function why(jobId: string): Schemas["Why"] {
     },
     eligibility: found.covered ? { ...eligibility(), on: found.due } : null,
   };
+}
+
+/** The Auftraggeber states the window it agreed: a higher revision replaces it, the same again changes nothing, anything else is stale. */
+export function stateAppointment(jobId: string, input: Schemas["ClientAppointmentInput"]): C.Job {
+  const found = jobOf(jobId);
+  if (!found.client_owned) throw new Refusal(422, "invalid-input", "Der Termin lässt sich so nicht festhalten.", [{ field: "", code: "not-client-owned", sentence: "Den Termin für diese Arbeit vereinbart die Firma, nicht der Auftraggeber." }]);
+  const faults: Schemas["Fault"][] = [];
+  if (!input.from || !input.until || input.from >= input.until) faults.push({ field: "/from", code: "window-required", sentence: "Für diese Arbeit braucht der Termin ein Zeitfenster mit zwei Uhrzeiten, keinen halben oder ganzen Tag." });
+  if (input.day < money.today()) faults.push({ field: "/day", code: "past", sentence: "Der Tag liegt in der Vergangenheit." });
+  if (faults.length > 0) throw new Refusal(422, "invalid-input", "Der Termin lässt sich so nicht festhalten.", faults);
+  if (!["created", "offered", "placed", "unplaced"].includes(found.state)) throw new Refusal(409, "wrong-state", "Der Auftrag ist beendet oder storniert; er hat keinen Termin mehr.");
+  if (visit.openVisit(jobId)) throw new Refusal(409, "wrong-state", "Der Besuch hat begonnen; der Termin lässt sich jetzt nicht mehr ändern.");
+  const current = found.agreed?.revision ?? null;
+  const same = found.agreed?.on === input.day && found.agreed.from === input.from && found.agreed.until === input.until;
+  if (current !== null && input.revision === current && same) return job(jobId);
+  if (current !== null && input.revision <= current) throw new Refusal(409, "conflict", `Der Auftraggeber hat für diesen Auftrag schon Stand ${current} bestätigt; nur ein höherer Stand ersetzt ihn.`);
+  found.agreed = { on: input.day, from: input.from ?? null, until: input.until ?? null, half_day: null, basis: "client", revision: input.revision, alternative: null };
+  found.day_request = null;
+  const assignment = db.assignments[jobId];
+  if (assignment) assignment.day = input.day;
+  record(found, found.state, "client-stated", "Der Auftraggeber hat den Termin bestätigt");
+  const performer = found.state === "placed" ? found.firm_name : null;
+  event(
+    "visit.scheduled",
+    found.reference,
+    {
+      profile: "appointment@1",
+      appointment: { id: found.id },
+      status: "confirmed",
+      on: { date: input.day, zone: "Europe/Berlin" },
+      from: input.from,
+      until: input.until,
+      ...(performer ? { performer } : {}),
+      extensions: { "de.fieldlink": { job_id: found.id, firm: performer ? found.firm : null, basis: "client", revision: input.revision } },
+    },
+    found,
+  );
+  save();
+  return job(jobId);
 }
 
 export function cancel(jobId: string, reason: string): C.Job {

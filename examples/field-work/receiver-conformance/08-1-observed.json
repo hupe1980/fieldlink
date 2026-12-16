@@ -1,7 +1,7 @@
 {
   "scope": {
     "profile": "site-inspection",
-    "catalog_version": "sha256:cdab631cf1061bb894290af8b8ed22ba817efd161c2a4129062bf2714ada16bf",
+    "catalog_version": "sha256:bff8480f92b7bb8bd86d4685aba3ab933b672c27a27c9ea089a44e9ffe781bb1",
     "shape": "work-report.v1",
     "schema_digest": "sha256:578aa4c5633032a30fc746abc0ca7efe0d7dfc2bbbea91badf1e323c26236b14",
     "receiver": "site-inspection-reference",
@@ -12,7 +12,7 @@
   "source": "urn:fieldlink:reference",
   "job_id": "00004000-0000-4000-8000-000000000320",
   "visit_id": "00004000-0000-4000-8000-000000000321",
-  "digest": "sha256:1cff271bad2802a5089b5e8b4955e8c1611fe2a119a315ba92a9f910ca49f3c0",
+  "digest": "sha256:692d1c953207d84b43bf1c187f1ed2fbe619f6118f17afee8faf25563b4b971d",
   "record": "ROW-8-1",
   "status": "applied",
   "fields": {

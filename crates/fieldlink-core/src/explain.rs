@@ -605,7 +605,10 @@ pub const fn history_cause(cause: HistoryCause) -> &'static str {
         HistoryCause::Settled => "Abgerechnet",
         HistoryCause::LineObjected => "Widerspruch der Firma zur Abrechnung",
         HistoryCause::Agreed => "Termin mit dem Kunden vereinbart",
+        HistoryCause::Announced => "Termin schriftlich angekündigt, mit Ersatztermin",
         HistoryCause::DayRequested => "Der Haushalt wünscht einen anderen Tag",
+        HistoryCause::AlternativeTaken => "Der Haushalt hat den Ersatztermin gewählt",
+        HistoryCause::ClientStated => "Der Auftraggeber hat den Termin bestätigt",
         HistoryCause::Disputed => "Widerspruch zum erfolglosen Besuch erfasst",
         HistoryCause::Resolved => "Widerspruch geklärt",
         HistoryCause::Erased => "Daten des Haushalts auf Verlangen des Auftraggebers gelöscht",
@@ -801,6 +804,37 @@ pub fn person_gone() -> String {
     "Diese Person steht nicht mehr im Verzeichnis der Firma.".to_owned()
 }
 
+/// `invalid-value`: a notice's lead time outside its range; the floor is statutory.
+pub fn lead_days(min: u16, max: u16) -> String {
+    format!(
+        "Der Wert von „lead_days“ liegt nicht zwischen {min} und {max}: eine schriftliche \
+         Ankündigung geht mindestens zwei Wochen voraus (MsbG § 38)."
+    )
+}
+
+/// `invalid-value`: an appointment policy the catalogue does not know.
+pub fn unknown_policy(given: &str) -> String {
+    format!(
+        "Die Terminregel {} gibt es nicht: none, agreed, notice oder client.",
+        quoted(given)
+    )
+}
+
+/// `one-of`: an assignment both agrees and announces the day.
+pub fn agreed_or_announced() -> String {
+    "Ein Tag ist entweder mit dem Haushalt vereinbart oder schriftlich angekündigt, nicht beides."
+        .to_owned()
+}
+
+/// `range`: the places of an Ersatztermin are fewer than one or more than its jobs.
+pub fn alternative_places(jobs: usize) -> String {
+    format!(
+        "Der Ersatztermin hat mindestens einen Platz und höchstens so viele, wie Aufträge \
+         angekündigt werden: hier {}.",
+        thousands(jobs.max(1))
+    )
+}
+
 /// `invalid-input`: an assignment names both jobs and a street, or neither.
 pub fn assignment_one_of() -> String {
     "Eine Zuteilung nennt entweder Aufträge oder eine Straße.".to_owned()
@@ -825,11 +859,20 @@ pub fn assignment_before(not_before: Date) -> String {
 }
 
 /// `agreed-elsewhere`: the job is agreed with the customer for another day.
-pub fn assignment_agreed_elsewhere(agreed: Date) -> String {
-    format!(
-        "Mit dem Kunden ist der {} vereinbart. Vereinbart den neuen Tag mit ihm und hakt „Mit dem Kunden vereinbart“ an.",
-        agreed.german()
-    )
+pub fn assignment_agreed_elsewhere(agreed: Date, by_client: bool) -> String {
+    if by_client {
+        format!(
+            "Den {} hat der Auftraggeber mit dem Kunden vereinbart; nur er kann den Termin \
+             verlegen. Teilt jemanden für diesen Tag ein.",
+            agreed.german()
+        )
+    } else {
+        format!(
+            "Mit dem Kunden ist der {} vereinbart. Vereinbart den neuen Tag mit ihm und wählt \
+             bei „Termin“ „Mit dem Kunden vereinbart“.",
+            agreed.german()
+        )
+    }
 }
 
 /// `window`: the agreement is neither two times `HH:MM` with the end after the start,
@@ -954,6 +997,35 @@ pub fn cancel_after_end() -> String {
 pub fn cancel_after_acceptance() -> String {
     "Die Arbeit ist abgenommen und wird abgerechnet; der Auftrag lässt sich nicht mehr stornieren."
         .to_owned()
+}
+
+/// `conflict`: a statement of a client-owned appointment that is not newer than the
+/// stored one.
+pub fn revision_stale(current: u32) -> String {
+    format!(
+        "Der Auftraggeber hat für diesen Auftrag schon Stand {current} bestätigt; nur ein \
+         höherer Stand ersetzt ihn."
+    )
+}
+
+/// `range`: a revision below 1 or beyond what is stored.
+pub fn revision_range() -> String {
+    "Der Stand ist eine ganze Zahl von 1 bis 2.147.483.647.".to_owned()
+}
+
+/// `wrong-state`: a statement for a job whose visit is under way.
+pub fn statement_under_way() -> String {
+    "Der Besuch hat begonnen; der Termin lässt sich jetzt nicht mehr ändern.".to_owned()
+}
+
+/// `wrong-state`: a statement for a job that ended or was cancelled.
+pub fn statement_closed() -> String {
+    "Der Auftrag ist beendet oder storniert; er hat keinen Termin mehr.".to_owned()
+}
+
+/// The refusal of a statement of a client-owned appointment.
+pub fn statement_refused() -> String {
+    "Der Termin lässt sich so nicht festhalten.".to_owned()
 }
 
 /// The title of what a submitted visit sent.
@@ -1332,6 +1404,32 @@ pub fn household_foreign_origin() -> String {
 /// `wrong-state`: a household link for a job that ended or was erased.
 pub fn household_link_ended() -> String {
     "Für einen beendeten oder gelöschten Auftrag gibt es keinen Termin-Link.".to_owned()
+}
+
+/// `wrong-state`: a household link for work that needs no appointment.
+pub fn household_link_none() -> String {
+    "Für diese Arbeit wird kein Termin vereinbart; einen Termin-Link gibt es dafür nicht."
+        .to_owned()
+}
+
+/// `wrong-state`: a take where the announcement offers no Ersatztermin.
+pub fn alternative_none() -> String {
+    "Für diesen Termin gibt es keinen Ersatztermin.".to_owned()
+}
+
+/// `conflict`: every place of the Ersatztermin is taken. Neutral, for either Anrede.
+pub fn alternative_gone() -> String {
+    "Der Ersatztermin ist inzwischen vergeben. Der angekündigte Tag bleibt; ein anderer \
+     Tag lässt sich unten wünschen."
+        .to_owned()
+}
+
+/// `wrong-state`: the time to take the Ersatztermin is over.
+pub fn alternative_too_late(take_until: Date) -> String {
+    format!(
+        "Der Ersatztermin war bis zum {} wählbar. Der angekündigte Tag bleibt.",
+        take_until.german()
+    )
 }
 
 /// `wrong-state`: a wish for a job that no longer takes one.

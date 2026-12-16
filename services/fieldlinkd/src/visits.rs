@@ -8,7 +8,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use fieldlink_core::catalog::{CaptureKind, Check, Fact};
+use fieldlink_core::catalog::{CaptureKind, Check, Fact, ResultField};
 use fieldlink_core::job::Fault as DomainFault;
 use fieldlink_core::visit::{self, VisitEnd};
 use fieldlink_core::{
@@ -957,44 +957,18 @@ fn job_facts(locked: &Locked, job_type: &JobType) -> JobFacts {
     }
 }
 
-/// What a submitted visit sent, from its result document.
-fn done_summary(state: &AppState, document: &Value, next: Option<Uuid>) -> api::VisitSummary {
-    let mut lines = Vec::new();
-    let mut photos = 0_u32;
-    let devices = [
-        ("old_device", explain::summary::OLD),
-        ("new_device", explain::summary::NEW),
-    ];
-    for (key, name) in devices {
-        let device = &document[key];
-        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-        lines.push(api::SummaryLine {
-            label: name.to_owned(),
-            value: text(&device["serial"]),
-        });
-        for reading in device["readings"].as_array().into_iter().flatten() {
-            lines.push(api::SummaryLine {
-                label: text(&reading["register"]),
-                value: explain::reading_german(
-                    reading["value"].as_str().unwrap_or_default(),
-                    reading["unit"].as_str().unwrap_or_default(),
-                ),
-            });
-        }
-        if device["photo"].is_object() {
-            photos += 1;
-        }
-    }
-    if let Some(seals) = document["seals"]["label"].as_str() {
-        lines.push(api::SummaryLine {
-            label: explain::summary::SEALS.to_owned(),
-            value: seals.to_owned(),
-        });
-    }
-    lines.push(api::SummaryLine {
-        label: explain::summary::PHOTOS.to_owned(),
-        value: photos.to_string(),
-    });
+/// What a submitted visit sent, from its result document and the captures that filled it.
+fn done_summary(
+    state: &AppState,
+    job_type: &JobType,
+    document: &Value,
+    next: Option<Uuid>,
+) -> api::VisitSummary {
+    let lines = if document["old_device"].is_object() {
+        device_lines(document)
+    } else {
+        capture_lines(job_type, &document["data"])
+    };
     api::VisitSummary {
         title: explain::summary_done().to_owned(),
         recipient: state.directory.auftraggeber.name.clone(),
@@ -1004,6 +978,74 @@ fn done_summary(state: &AppState, document: &Value, next: Option<Uuid>) -> api::
             .is_some_and(|marks| !marks.is_empty()),
         next_job_id: next,
     }
+}
+
+/// A device exchange's lines: both serials with their readings, the seals and the photos.
+fn device_lines(document: &Value) -> Vec<api::SummaryLine> {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let line = |label: &str, value: String| api::SummaryLine {
+        label: label.to_owned(),
+        value,
+    };
+    let mut lines = Vec::new();
+    let mut photos = 0_u32;
+    for (key, name) in [
+        ("old_device", explain::summary::OLD),
+        ("new_device", explain::summary::NEW),
+    ] {
+        let device = &document[key];
+        lines.push(line(name, text(&device["serial"])));
+        for reading in device["readings"].as_array().into_iter().flatten() {
+            lines.push(line(
+                &text(&reading["register"]),
+                explain::reading_german(
+                    reading["value"].as_str().unwrap_or_default(),
+                    reading["unit"].as_str().unwrap_or_default(),
+                ),
+            ));
+        }
+        if device["photo"].is_object() {
+            photos += 1;
+        }
+    }
+    if let Some(seals) = document["seals"]["label"].as_str() {
+        lines.push(line(explain::summary::SEALS, seals.to_owned()));
+    }
+    lines.push(line(explain::summary::PHOTOS, photos.to_string()));
+    lines
+}
+
+/// Any other result's lines: each shared capture under its label, a choice by its option's
+/// label, and a signed record by its label alone, since its bytes say nothing to a person.
+fn capture_lines(job_type: &JobType, data: &Value) -> Vec<api::SummaryLine> {
+    let mut lines = Vec::new();
+    for (_, capture) in job_type.captures() {
+        let value = match capture.fills {
+            Some(ResultField::OutcomeCode) => data["outcome_code"].as_str(),
+            Some(ResultField::TestReference) => data["test_reference"].as_str(),
+            Some(ResultField::Observation) => data["observations"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|seen| seen["capture"].as_str() == Some(capture.id.as_str()))
+                .and_then(|seen| seen["value"].as_str()),
+            Some(ResultField::Record) if data["record_b64"].is_string() => Some(""),
+            _ => None,
+        };
+        let Some(value) = value else { continue };
+        let value = match &capture.kind {
+            CaptureKind::Choice { options } => options
+                .iter()
+                .find(|option| option.id.as_str() == value)
+                .map_or(value, |option| option.label.as_str()),
+            _ => value,
+        };
+        lines.push(api::SummaryLine {
+            label: capture.label.clone(),
+            value: value.to_owned(),
+        });
+    }
+    lines
 }
 
 /// The answer to a submission, from what is stored: the same for the request that
@@ -1027,6 +1069,8 @@ async fn submitted_answer(
     .fetch_one(&mut *conn)
     .await?;
     let document: Value = serde_json::from_str(&document).map_err(|_| Problem::internal())?;
+    let (_, job_type) =
+        job_type_at(state, &locked.job.catalog_version, &locked.job_type_id).await?;
     let job = job_after(state, conn, who.monteur_id, locked.job.id, locked.visit).await?;
     let next = next_in_building(state, conn, who.monteur_id, &job).await?;
     Ok(api::VisitEnded {
@@ -1038,7 +1082,7 @@ async fn submitted_answer(
             locked.started_at,
             ended,
         ),
-        summary: done_summary(state, &document, next),
+        summary: done_summary(state, &job_type, &document, next),
         job: job.job,
     })
 }

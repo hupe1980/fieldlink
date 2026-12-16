@@ -3,7 +3,7 @@
   "info": {
     "title": "fieldlink",
     "description": "The interface of fieldlinkd: jobs arrive as documents or as a spreadsheet, form packages, are called off to a firm and answered from a link.\n\n**Credentials.** `Authorization: Bearer <token>` and nothing else: never a query, a path or a cookie. A static token stands for one role: `coordinator` may do everything on the Auftraggeber's side, `system` (a client system) may send and read jobs, read results and photos and read events, `subscriber` may read events and nothing else. A link key stands for a firm's office (`flf_…`, the routes under `/api/v1/firm`) or for a Monteur (`flm_…`, the routes under `/api/v1/field`). A missing, malformed, unknown, expired or ended token of any kind is answered with one and the same `401`; a valid token on a route of another kind with `403`; an id outside a link's reach with `404`, as an unknown id is. Where the operator configures `[operator] header`, a coordinator request also carries the sign-in proxy's header naming the person, else it is refused with `401`; events name the person by that id only. The routes under `/api/v1/offers/{key}` need no token: the key of the link is the capability. Probes and metrics are on the operations listener, not on this port.\n\n**Refusals.** Every refusal is `application/problem+json` (RFC 9457) with a stable `code`, a `type` of `https://fieldlink.dev/problems/<code>`, a German `detail` a person can act on, and `faults` by field where there are any.\n\n**Idempotency.** A `POST` with an `Idempotency-Key` header is answered once: the same key and request within 24 hours get the stored answer with `Idempotent-Replayed: true`; the same key with another request is refused with `idempotency-mismatch`. Keys are kept per role; the routes of a link do not use them, and answer a visit ended twice with the same body as the first time. A work order is keyed by its `client_reference` instead, for as long as it exists.\n\n**Times** are RFC 3339 in UTC. Every time comes from the service's clock.\n\n**Development mode.** The routes under `/api/v1/dev` exist only when the service is started with `environment = \"development\"`; otherwise they answer `404`.",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "paths": {
     "/.well-known/fieldlink-keys.json": {
@@ -1814,7 +1814,7 @@
         },
         "responses": {
           "200": {
-            "description": "The jobs are assigned. `not-eligible` when the person may not do one of the job types on that day; `invalid-input` with a fault per job (`/jobs/<index>`: `not-open`, `before-not-before`) or for the day (`/day`: `in-the-past`); `limit` beyond 500 jobs.",
+            "description": "The jobs are assigned. `not-eligible` when the person may not do one of the job types on that day or on the Ersatztermin; `invalid-input` with a fault per job (`/jobs/<index>`: `not-open`, `before-not-before`, `agreed-elsewhere`, `no-appointment`, `no-notice`, `window-required`), for the day (`/day`: `in-the-past`, `too-early` naming the first day an announcement made today may name), for the appointment (`/agreed`, `/announced`: `window`, `one-of`) or for the Ersatztermin (`/announced/alternative/day`: `invalid-date`, `too-early`, `same-day`; `/announced/alternative/places`: `range`); `limit` beyond 500 jobs.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2646,6 +2646,78 @@
         }
       }
     },
+    "/api/v1/household/{key}/alternative": {
+      "post": {
+        "tags": [
+          "household"
+        ],
+        "summary": "Takes the Ersatztermin of the announced day for this household: its day becomes the\nagreed one and the firm's plan moves with it.",
+        "operationId": "household_take_alternative",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The key of the household link.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The page's view with the Ersatztermin as the agreed day. A repeat after a take answers the same and changes nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request did not come from the page: it needs `Sec-Fetch-Site: same-origin` or an `Origin` equal to the service's public address.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: every place is taken. The announced day stands.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal: `wrong-state` for a job without an Ersatztermin, whose visit is under way, that is no longer open, or once the announced day has begun.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/household/{key}/day-request": {
       "post": {
         "tags": [
@@ -3034,6 +3106,74 @@
           },
           "default": {
             "description": "A refusal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/appointment": {
+      "put": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "States the Auftraggeber's own appointment under its revision.",
+        "operationId": "job_appointment_state",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The job.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientAppointmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The job with the stated appointment. A higher revision replaces the appointment, moves an assigned Monteur to its day, closes the household's open wish and publishes one `confirmed` appointment event; the stored revision again, unchanged, answers the same and writes nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: a lower revision, or the stored one with another day or slot; the detail names the revision that stands. `wrong-state`: the visit is under way, or the job ended or was cancelled.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal: `invalid-input` with faults `not-client-owned` (the job type's appointment is not the Auftraggeber's), `window-required`, `window`, `invalid-date` and `past` at `/day`, `range` at `/revision`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5666,9 +5806,27 @@
           "on",
           "from",
           "until",
-          "half_day"
+          "half_day",
+          "basis",
+          "revision",
+          "alternative"
         ],
         "properties": {
+          "alternative": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlternativeSlot",
+                "description": "The Ersatztermin the announcement offers, while the household has not taken it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "basis": {
+            "$ref": "#/components/schemas/AppointmentBasis",
+            "description": "Whether the day was agreed with the household, announced in writing, or stated by\nthe Auftraggeber."
+          },
           "from": {
             "type": [
               "string",
@@ -5691,6 +5849,15 @@
             "type": "string",
             "description": "The day, `YYYY-MM-DD`."
           },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The Auftraggeber's revision of a stated appointment; `null` for any other basis.",
+            "minimum": 0
+          },
           "until": {
             "type": [
               "string",
@@ -5704,6 +5871,163 @@
         "type": "object",
         "description": "The window agreed within the day, both times or neither.",
         "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its start, `HH:MM` in Europe/Berlin."
+          },
+          "half_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HalfDay",
+                "description": "A half of the day instead of a window."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its end, `HH:MM`, after the start."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AlternativeInput": {
+        "type": "object",
+        "description": "The Ersatztermin of an announcement, shared by its jobs.",
+        "required": [
+          "day",
+          "places"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "The day, `YYYY-MM-DD`, another than the announced one."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its start, `HH:MM`."
+          },
+          "half_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HalfDay",
+                "description": "A half of the day instead of a window."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "places": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many households can take it: 1 to the number of jobs announced.",
+            "minimum": 0
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its end, `HH:MM`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AlternativePlaces": {
+        "type": "object",
+        "description": "The places of an Ersatztermin: the firm's own planning.",
+        "required": [
+          "places",
+          "taken"
+        ],
+        "properties": {
+          "places": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many households can take it.",
+            "minimum": 0
+          },
+          "taken": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many have.",
+            "minimum": 0
+          }
+        }
+      },
+      "AlternativeSlot": {
+        "type": "object",
+        "description": "A day and its part, as an Ersatztermin states it.",
+        "required": [
+          "on",
+          "from",
+          "until",
+          "half_day"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The window's start, `HH:MM`; `null` for a half or the whole day."
+          },
+          "half_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HalfDay",
+                "description": "The half of the day, where no window is stated."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on": {
+            "type": "string",
+            "description": "The day, `YYYY-MM-DD`."
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The window's end, `HH:MM`."
+          }
+        }
+      },
+      "AlternativeState": {
+        "type": "string",
+        "description": "Where an Ersatztermin stands for a household. No count of places: neighbours'\nchoices stay theirs.",
+        "enum": [
+          "free",
+          "gone",
+          "taken"
+        ]
+      },
+      "AnnouncedInput": {
+        "type": "object",
+        "description": "A day announced in writing: its part of the day as `agreed` states it, and the\nErsatztermin.",
+        "required": [
+          "alternative"
+        ],
+        "properties": {
+          "alternative": {
+            "$ref": "#/components/schemas/AlternativeInput",
+            "description": "The Ersatztermin the notice offers."
+          },
           "from": {
             "type": [
               "string",
@@ -5780,6 +6104,51 @@
           "no",
           "open"
         ]
+      },
+      "AppointmentBasis": {
+        "type": "string",
+        "description": "How the current appointment came about.",
+        "enum": [
+          "agreed",
+          "notice",
+          "client"
+        ]
+      },
+      "AppointmentPolicy": {
+        "type": "object",
+        "description": "A job type's appointment policy, with what it means today.",
+        "required": [
+          "policy",
+          "window",
+          "lead_days",
+          "earliest_announced"
+        ],
+        "properties": {
+          "earliest_announced": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first day an announcement made today may name, for `notice`."
+          },
+          "lead_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The days a written announcement runs ahead, for `notice`.",
+            "minimum": 0
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyKind",
+            "description": "`none`, `agreed`, `notice` or `client`."
+          },
+          "window": {
+            "type": "boolean",
+            "description": "Whether only a clock window is an agreement."
+          }
+        }
       },
       "ArrivalHeader": {
         "type": "object",
@@ -6087,6 +6456,17 @@
               {
                 "$ref": "#/components/schemas/AgreedInput",
                 "description": "Set when the day is agreed with the customer for every job of the request: the\nAuftraggeber is told. Without it, the day stays the firm's own plan."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "announced": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnnouncedInput",
+                "description": "Set when the firm announces the day in writing (`MsbG` § 38) for every job of the\nrequest, with an Ersatztermin; excludes `agreed`. The Auftraggeber is told."
               },
               {
                 "type": "null"
@@ -6646,6 +7026,52 @@
             "description": "The option's id."
           }
         }
+      },
+      "ClientAppointmentInput": {
+        "type": "object",
+        "description": "The Auftraggeber's statement of a client-owned appointment.",
+        "required": [
+          "revision",
+          "day"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "The day, `YYYY-MM-DD`, not before today."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The window's start, `HH:MM` in Europe/Berlin; with `until`."
+          },
+          "half_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HalfDay",
+                "description": "The half of the day, where no window is stated."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The Auftraggeber's own number of this statement; only a higher one replaces the\nstored appointment.",
+            "minimum": 1
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The window's end, `HH:MM`."
+          }
+        },
+        "additionalProperties": false
       },
       "Clock": {
         "type": "object",
@@ -7330,11 +7756,11 @@
         "properties": {
           "authid": {
             "type": "string",
-            "description": "`operator:<id>`, `firm:<id>`, a machine's `sub` or `token:<16 hex>`; absent for `system`.\nA firm's work names the firm, never the person."
+            "description": "`operator:<id>`, `firm:<id>`, a machine's `sub` or `token:<16 hex>`; absent for\n`unauthenticated` and `system`.\nA firm's work names the firm, never the person."
           },
           "authtype": {
             "type": "string",
-            "description": "Who acted (CloudEvents Auth Context): `user`, `app_user`, `service_account` or `system`."
+            "description": "Who acted (CloudEvents Auth Context): `user`, `app_user`, `service_account`,\n`unauthenticated` (a household on its page) or `system`."
           },
           "causationid": {
             "type": "string",
@@ -8128,7 +8554,9 @@
           "failed_visits",
           "attempts_allowed",
           "assignment",
+          "policy",
           "agreed",
+          "alternative_places",
           "day_request",
           "visit",
           "line",
@@ -8147,7 +8575,18 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AgreedAppointment",
-                "description": "The day agreed with the customer."
+                "description": "The day agreed with the customer or announced."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alternative_places": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlternativePlaces",
+                "description": "The places of the Ersatztermin offered with the announcement, for the firm alone."
               },
               {
                 "type": "null"
@@ -8250,6 +8689,10 @@
               "null"
             ],
             "description": "The earliest moment, as the job states it."
+          },
+          "policy": {
+            "$ref": "#/components/schemas/AppointmentPolicy",
+            "description": "How the job type's appointment comes about."
           },
           "postcode": {
             "type": [
@@ -8654,7 +9097,7 @@
           },
           "cause": {
             "type": "string",
-            "description": "What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,\n`mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,\n`visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,\n`line-objected`, `agreed`, `day-requested`. A failed visit, an acknowledgement,\nan objection to a line, an agreed day and a household's wish leave the state\nas it was."
+            "description": "What changed it: `arrived`, `called-off`, `taken`, `declined`, `no-answer`,\n`mail-not-sent`, `cancelled`, `submitted`, `visit-failed`, `failed`,\n`visit-abandoned`, `flag-seen`, `accepted`, `returned`, `settled`,\n`line-objected`, `agreed`, `announced`, `day-requested`, `alternative-taken`,\n`client-stated`, `disputed`, `resolved`, `erased`. A failed visit, an acknowledgement, an\nobjection to a line, an appointment and a household's wish leave the state as\nit was."
           },
           "from": {
             "oneOf": [
@@ -8696,9 +9139,11 @@
           "anrede",
           "auftraggeber",
           "job_type_name",
+          "client_owned",
           "firm_name",
           "state",
           "agreed",
+          "alternative",
           "period",
           "request",
           "choosable",
@@ -8709,7 +9154,18 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AgreedAppointment",
-                "description": "The day the firm agreed, with exactly its precision."
+                "description": "The day the firm agreed or announced, with exactly its precision."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alternative": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HouseholdAlternative",
+                "description": "The Ersatztermin of an announcement, and whether the household can take it."
               },
               {
                 "type": "null"
@@ -8730,6 +9186,10 @@
               "type": "string"
             },
             "description": "The days a request may name: working days after today within the period, at\nmost 20."
+          },
+          "client_owned": {
+            "type": "boolean",
+            "description": "Whether the Auftraggeber agrees the appointment itself: a wish for another day\ngoes to it, not to the firm."
           },
           "firm_name": {
             "type": [
@@ -8766,6 +9226,35 @@
             "description": "How the job stands."
           }
         }
+      },
+      "HouseholdAlternative": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AlternativeSlot",
+            "description": "The day and its part."
+          },
+          {
+            "type": "object",
+            "required": [
+              "take_until",
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "$ref": "#/components/schemas/AlternativeState",
+                "description": "Whether it can be taken."
+              },
+              "take_until": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The last day it can be taken, `YYYY-MM-DD`; `null` once taken."
+              }
+            }
+          }
+        ],
+        "description": "An Ersatztermin as its household's page shows it."
       },
       "HouseholdContact": {
         "type": "object",
@@ -9018,6 +9507,7 @@
               "document",
               "catalog_version",
               "not_before",
+              "policy",
               "agreed",
               "day_request",
               "work_order",
@@ -9054,7 +9544,7 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/AgreedAppointment",
-                    "description": "The day the firm agreed with the customer."
+                    "description": "The day the firm agreed with the customer or announced."
                   },
                   {
                     "type": "null"
@@ -9153,6 +9643,10 @@
                   "$ref": "#/components/schemas/Objection"
                 },
                 "description": "The objections, oldest first."
+              },
+              "policy": {
+                "$ref": "#/components/schemas/AppointmentPolicy",
+                "description": "How the job type's appointment comes about."
               },
               "result": {
                 "oneOf": [
@@ -11546,6 +12040,16 @@
           "submitted",
           "accepted",
           "sealed"
+        ]
+      },
+      "PolicyKind": {
+        "type": "string",
+        "description": "How a job type's appointment comes about.",
+        "enum": [
+          "none",
+          "agreed",
+          "notice",
+          "client"
         ]
       },
       "PriceLine": {

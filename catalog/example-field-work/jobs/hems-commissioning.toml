@@ -5,6 +5,9 @@ attempts = 1
 prices = ["done"]
 retention = "werk-2"
 
+[appointment]
+policy = "agreed"
+
 [price_for]
 accepted = "done"
 

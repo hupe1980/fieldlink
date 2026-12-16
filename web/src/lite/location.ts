@@ -23,9 +23,13 @@ let moved = false;
 /** Whether the person has gone anywhere since the page loaded: a screen that follows a move takes the focus. */
 export const hasMoved = () => moved;
 
-/** Go to an address of this entry. `replace` for a state the back button should not return to. */
-export function navigate(to: string, { replace = false }: { replace?: boolean } = {}) {
+/**
+ * Go to an address of this entry. `replace` for a state the back button should not return to;
+ * `within` for an answer that comes late: it moves only a person still at that address or below it.
+ */
+export function navigate(to: string, { replace = false, within }: { replace?: boolean; within?: string } = {}) {
   if (to === location.pathname + location.search) return;
+  if (within !== undefined && location.pathname !== within && !location.pathname.startsWith(`${within}/`)) return;
   moved = true;
   if (replace) history.replaceState(null, "", to);
   else history.pushState(null, "", to);
