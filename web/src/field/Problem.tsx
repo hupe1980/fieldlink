@@ -8,7 +8,7 @@ export function Problem({ error }: { error: unknown }) {
   if (!error || (error instanceof ApiProblem && error.code === "offline")) return null;
   const faults = error instanceof ApiProblem ? error.faults : [];
   return (
-    <Band kind="no" urgent>
+    <Band kind="critical" urgent>
       <p>{problemSentence(error, { offline: t("field.connection.lost"), unknown: t("field.failed") })}</p>
       {faults.length > 0 ? (
         <ul className="e-plain">

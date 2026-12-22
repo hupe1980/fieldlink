@@ -2,8 +2,14 @@ import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import { setLanguage, useLanguage, useT, type MessageKey } from "../i18n";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
+import { setScheme, useScheme, type Scheme } from "../ui/scheme";
+
+/** The modifier of the palette's chord: ⌘ on an Apple keyboard, Ctrl elsewhere. */
+export const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+const SCHEMES: readonly Scheme[] = ["system", "light", "dark"];
 
 const KEYS: readonly { keys: readonly string[]; chord?: boolean; label: MessageKey }[] = [
+  { keys: [MOD, "K"], label: "keys.palette" },
   { keys: ["g", "e"], chord: true, label: "keys.inbox" },
   { keys: ["g", "i"], chord: true, label: "keys.import" },
   { keys: ["g", "a"], chord: true, label: "keys.jobs" },
@@ -22,6 +28,7 @@ const KEYS: readonly { keys: readonly string[]; chord?: boolean; label: MessageK
 export function Keys({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useT();
   const language = useLanguage();
+  const scheme = useScheme();
   return (
     <Sheet title={t("keys.title")} isOpen={isOpen} onOpenChange={onOpenChange}>
       <dl className="keys">
@@ -39,6 +46,20 @@ export function Keys({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: 
           </div>
         ))}
       </dl>
+      <ToggleButtonGroup
+        aria-label={t("keys.scheme")}
+        className="chips"
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[scheme]}
+        onSelectionChange={(selected) => setScheme(SCHEMES.find((option) => selected.has(option)) ?? "system")}
+      >
+        {SCHEMES.map((option) => (
+          <ToggleButton key={option} id={option} className="chip">
+            {t(`keys.${option}`)}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
       <div className="row justify-between">
         <ToggleButtonGroup
           aria-label={t("keys.language")}

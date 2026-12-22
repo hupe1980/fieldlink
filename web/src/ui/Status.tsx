@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
-import { shapes, type Shape } from "./shapes";
+import { Icon, STATUS_ICON } from "./Icon";
 
-/** A status: a shape, a word and a colour. There are five kinds and no sixth. */
-export function Status({ kind, children }: { kind: Shape; children: ReactNode }) {
-  const Icon = shapes[kind];
+/** The stack's four statuses, and `neutral` for a state that is none of them. */
+export type StatusKind = keyof typeof STATUS_ICON | "neutral";
+
+/** A state as its word, its icon and its tint, always together; `neutral` is grey text in an outline. */
+export function Status({ kind, children }: { kind: StatusKind; children: ReactNode }) {
   return (
     <span className={`status status-${kind}`}>
-      <Icon />
+      {kind === "neutral" ? null : <Icon name={STATUS_ICON[kind]} className="icon" />}
       {children}
     </span>
   );

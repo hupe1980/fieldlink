@@ -76,6 +76,8 @@ async fn in_production_no_development_route_exists() {
     for (path, status) in [
         ("/dev", StatusCode::NOT_FOUND),
         ("/dev/mail", StatusCode::NOT_FOUND),
+        ("/dev/gallery", StatusCode::NOT_FOUND),
+        ("/dev/gallery?theme=dark", StatusCode::NOT_FOUND),
         ("/desk", StatusCode::OK),
         ("/developer", StatusCode::OK),
     ] {

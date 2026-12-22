@@ -8,11 +8,12 @@ import { useT, type MessageKey } from "../../i18n";
 import { formatDate, lastDay } from "../../i18n/format";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
-import { shapes } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, problemLine } from "../../ui/states";
 import { Status } from "../../ui/Status";
+import { useHidden } from "../../ui/undo";
 import { useCallOff } from "../packages/package";
 
 type Item = InboxItem;
@@ -128,7 +129,7 @@ function Row({ item, onDone }: { item: Item; onDone: (done: Done) => void }) {
   return (
     <li className="item">
       <div>
-        <Status kind="mark">{t(WORD[item.kind])}</Status>
+        <Status kind="info">{t(WORD[item.kind])}</Status>
         <h2>{item.title}</h2>
         <p className="soft">{item.reason}</p>
         <p className="faint">{t("inbox.since", { date: formatDate(item.since) })}</p>
@@ -147,13 +148,15 @@ function Row({ item, onDone }: { item: Item; onDone: (done: Done) => void }) {
 export function Inbox() {
   const t = useT();
   const { data } = useSuspenseQuery(inboxQuery);
+  const hidden = useHidden();
+  // A flag seen or an Abo removed is gone here too while its request is held back.
+  const items = data.items.filter((item) => !(item.flag_id && hidden.has(item.flag_id)) && !(item.subscription_id && hidden.has(item.subscription_id)));
   const [done, setDone] = useState<Done>();
-  const Yes = shapes.yes;
   return (
     <Page title={t("inbox.title")} lead={t("inbox.lead")}>
       {done ? (
         <p className="notice mb-4" id="inbox-result" tabIndex={-1}>
-          <Yes />
+          <Icon name="check" className="icon" />
           <span>
             {done.sentence}
             {done.packageId ? (
@@ -167,11 +170,11 @@ export function Inbox() {
           </span>
         </p>
       ) : null}
-      {data.items.length === 0 ? (
+      {items.length === 0 ? (
         <EmptyState calm title={t("inbox.empty")} />
       ) : (
         <ul className="list card">
-          {data.items.map((item) => (
+          {items.map((item) => (
             <Row
               key={rowKey(item)}
               item={item}

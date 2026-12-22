@@ -11,7 +11,7 @@ import { Button } from "../../ui/Button";
 import { FieldError, Label, Radio, RadioGroup } from "react-aria-components";
 import { Field } from "../../ui/Field";
 import { Sheet } from "../../ui/Sheet";
-import { shapes } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState, problemText, Skeleton } from "../../ui/states";
 import { LinesTable, ObjectionList, StatementFacts, WhyPanel } from "../../ui/statement/parts";
@@ -145,7 +145,6 @@ export function FirmStatement() {
   const statement = useQuery(firmStatementQuery(id));
   const lines = useQuery({ ...firmStatementLinesQuery(id), enabled: statement.isSuccess });
   const [done, setDone] = useState<string>();
-  const Yes = shapes.yes;
   const close = (key: "zeile" | "widerspruch") => void navigate({ search: (prev) => ({ ...prev, [key]: undefined }), replace: true });
 
   if (!statement.data) {
@@ -178,7 +177,7 @@ export function FirmStatement() {
       </p>
       {done ? (
         <p className="notice mb-4" id="firm-statement-result" tabIndex={-1}>
-          <Yes />
+          <Icon name="check" className="icon" />
           <span>{done}</span>
         </p>
       ) : null}

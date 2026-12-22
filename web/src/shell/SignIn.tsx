@@ -7,7 +7,7 @@ import { sessionQuery } from "../api/queries";
 import { useT } from "../i18n";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
-import { Brand } from "../ui/icons";
+import { Brand } from "../ui/Brand";
 import { problemText } from "../ui/states";
 
 /** One page, one question: the coordinator token. It is kept for this tab only. */

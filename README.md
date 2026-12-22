@@ -127,8 +127,11 @@ set to separate the sample pictures.
 
 ## Screens
 
-The coordinator's, the firm's and the Monteur's screens, served by `fieldlinkd`.
-Click a screenshot to see it in full size.
+The coordinator's, the firm's and the Monteur's screens, served by `fieldlinkd`. They
+use the Open Utility Stack's design, so they look and behave like the stack's other
+platforms: its tokens and icons, a status as word, icon and tint, ⌘K for every area
+and command, „Rückgängig" instead of „Bist du sicher?". Click a screenshot to see it
+in full size.
 
 | A list is checked before anything is stored | A package, and whether the firm may take it | The firm answers on a phone |
 |---|---|---|
@@ -273,8 +276,8 @@ just ci
 `just ci` is the bar for a change: formatting, clippy, the purity guard, tests and
 doctests, the service's tests against PostgreSQL, rustdoc, the WebAssembly build,
 the sample catalogue, the repository guards, native and WebAssembly parity, the
-site check with the verifier's policies, the verifier in a browser, the screens'
-checks with their script budgets, and cargo-deny. It
+site check with the verifier's policies, the verifier in a browser, the copies
+of the stack's design, the screens' checks with their script budgets, and cargo-deny. It
 needs the toolchain of `rust-toolchain.toml`, Docker, `zola`, `node` with the
 packages of `just web-install`, and `cargo-deny`.
 
@@ -291,6 +294,7 @@ packages of `just web-install`, and `cargo-deny`.
 | `just db-clean` | Drops the databases interrupted test runs left behind. |
 | `just site` | Builds the documentation site with the verifier page, its single file and the sample record. |
 | `just site-e2e` | Drives the verifier page and its single file in a headless Chromium. |
+| `just design` | Compares the copies of the stack's `stack.css` and `Icon.tsx` with the stack's checkout. |
 | `just perf` | The release-mode performance budgets of the library and the service. |
 | `just first-job` | The road from the sample list to a verified bundle, timed, against a fresh service. |
 | `just playground-e2e` | Drives the playground in a headless browser. |
@@ -304,6 +308,11 @@ stack's role contracts (`appointment@1`, `work-request@1`, `erasure@1`), so any 
 that speaks them can work beside it or take its place. See the
 [platforms](https://hupe1980.github.io/open-utility-stack/docs/platforms/) and the
 [contracts](https://hupe1980.github.io/open-utility-stack/docs/contracts/).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). By opening a pull request, you license your
+contribution under the [Platform Contributor License Agreement](CLA.md).
 
 ## Licence
 

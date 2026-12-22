@@ -6,12 +6,12 @@ import type { Schemas } from "../../api/client";
 import { useT, type T } from "../../i18n";
 import { formatAgreed, formatDate, formatDateTime, formatTime } from "../../i18n/format";
 import { announce, focusOn } from "../../ui/announce";
-import { shapes } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { Page } from "../../ui/Page";
 import { Status } from "../../ui/Status";
 import { Timeline } from "../../ui/Timeline";
 import { Answer } from "../Answer";
-import { JOB_SHAPE, packageLine } from "../packages/package";
+import { JOB_KIND, packageLine } from "../packages/package";
 import { placeOf } from "./address";
 import { AcceptDialog } from "./AcceptDialog";
 import { ClientAppointment } from "./ClientAppointment";
@@ -42,7 +42,6 @@ export function JobPage() {
   const navigate = useNavigate({ from: "/desk/auftraege/$id" });
   const { data: job } = useSuspenseQuery(jobQuery(id));
   const [done, setDone] = useState<string>();
-  const Yes = shapes.yes;
   const closeDialogs = () => void navigate({ search: (prev) => ({ ...prev, abnehmen: undefined, mangel: undefined }), replace: true });
   const decided = (sentence: string) => {
     closeDialogs();
@@ -85,14 +84,14 @@ export function JobPage() {
     >
       {done ? (
         <p className="notice mb-4" id="job-result" tabIndex={-1}>
-          <Yes />
+          <Icon name="check" className="icon" />
           <span>{done}</span>
         </p>
       ) : null}
       <Flags job={job} />
       <div className="row mb-5" id="job-state" tabIndex={-1}>
-        <Status kind={JOB_SHAPE[job.state]}>{t(`status.job.${job.state}`)}</Status>
-        {running ? <Status kind="wait">{t("visit.running", { time: `${formatDate(running.started_at)} ${formatTime(running.started_at)}` })}</Status> : null}
+        <Status kind={JOB_KIND[job.state]}>{t(`status.job.${job.state}`)}</Status>
+        {running ? <Status kind="info">{t("visit.running", { time: `${formatDate(running.started_at)} ${formatTime(running.started_at)}` })}</Status> : null}
         <Link to="/desk/auftraege" className="faint">
           {t("jobs.all")}
         </Link>

@@ -7,12 +7,12 @@ import { jobsQuery } from "../../api/queries";
 import { useT } from "../../i18n";
 import { formatDate } from "../../i18n/format";
 import { Button } from "../../ui/Button";
-import { SearchIcon } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState } from "../../ui/states";
 import { Status } from "../../ui/Status";
 import { Table, type TableColumn } from "../../ui/Table";
-import { JOB_SHAPE } from "../packages/package";
+import { JOB_KIND } from "../packages/package";
 import { placeOf } from "./address";
 
 const route = getRouteApi("/desk/auftraege/");
@@ -61,7 +61,7 @@ export function Jobs() {
       header: t("jobs.columns.state"),
       cell: (job) => (
         <>
-          <Status kind={JOB_SHAPE[job.state]}>{t(`status.job.${job.state}`)}</Status>
+          <Status kind={JOB_KIND[job.state]}>{t(`status.job.${job.state}`)}</Status>
           {job.state === "submitted" && job.accept_by ? <span className="cell-note">{t("money.acceptBy", { date: formatDate(job.accept_by) })}</span> : null}
         </>
       ),
@@ -75,7 +75,7 @@ export function Jobs() {
     <Page title={t("jobs.title")}>
       <div className="row mb-3">
         <SearchField className="search" aria-label={t("jobs.search")} value={text} onChange={setText} data-search>
-          <SearchIcon />
+          <Icon name="search" className="icon" />
           <Input className="input" placeholder={t("jobs.placeholder")} />
           <kbd aria-hidden="true">{SLASH}</kbd>
         </SearchField>

@@ -6,7 +6,7 @@ import { Answer } from "../../desk/Answer";
 import { useT } from "../../i18n";
 import { formatDate, formatDateTime } from "../../i18n/format";
 import { Copy } from "../Copy";
-import { LINE_SHAPE } from "../MoneyLines";
+import { LINE_KIND } from "../MoneyLines";
 import { Page } from "../Page";
 import { EmptyState, ErrorState, problemText, Skeleton } from "../states";
 import { grouped } from "../statement/parts";
@@ -78,7 +78,7 @@ export function RecordView({ record, isDesk, visits, download, statementLink }: 
           {record.key.development ? (
             <>
               {" "}
-              <Status kind="mark">{t("record.developmentKey")}</Status>
+              <Status kind="info">{t("record.developmentKey")}</Status>
             </>
           ) : null}
         </p>
@@ -126,7 +126,7 @@ export function RecordView({ record, isDesk, visits, download, statementLink }: 
           <>
             <h3>{t("record.acceptance")}</h3>
             <p className="m-0">
-              <Status kind="yes">{t("acceptance.accepted", { date: formatDate(done.acceptance.accepted_on), how: done.acceptance.how.label })}</Status>
+              <Status kind="done">{t("acceptance.accepted", { date: formatDate(done.acceptance.accepted_on), how: done.acceptance.how.label })}</Status>
             </p>
             {done.acceptance.reserved.length > 0 ? <p className="mt-1 mb-0">{t("acceptance.reserved", { labels: labels(done.acceptance.reserved) })}</p> : null}
           </>
@@ -137,7 +137,7 @@ export function RecordView({ record, isDesk, visits, download, statementLink }: 
             <ul className="returns">
               {done.objections.map((objection) => (
                 <li key={objection.id}>
-                  <Status kind="no">
+                  <Status kind="critical">
                     <span className="wrap">{t("acceptance.returned", { date: formatDate(objection.created_at), labels: labels(objection.defects) })}</span>
                   </Status>
                   {objection.note ? <blockquote className="quote">{objection.note}</blockquote> : null}
@@ -153,7 +153,7 @@ export function RecordView({ record, isDesk, visits, download, statementLink }: 
               {done.results.map((result) => (
                 <li key={result.visit_id}>
                   <p className="m-0">
-                    <Status kind="yes">{t("record.resultLine", { shape: result.shape, date: formatDate(result.created_at) })}</Status>
+                    <Status kind="done">{t("record.resultLine", { shape: result.shape, date: formatDate(result.created_at) })}</Status>
                   </p>
                   <p className="row gap-2 m-0">
                     <code className="digest">{result.digest}</code>
@@ -173,7 +173,7 @@ export function RecordView({ record, isDesk, visits, download, statementLink }: 
               <ul className="plain record-list">
                 {done.marks.map((mark) => (
                   <li key={mark.kind}>
-                    <Status kind="mark">{mark.detail ? `${mark.label}: ${mark.detail}` : mark.label}</Status>
+                    <Status kind="info">{mark.detail ? `${mark.label}: ${mark.detail}` : mark.label}</Status>
                   </li>
                 ))}
               </ul>
@@ -207,7 +207,7 @@ export function RecordView({ record, isDesk, visits, download, statementLink }: 
                     {line.amount.text}
                   </td>
                   <td data-label={t("record.columns.state")}>
-                    <Status kind={LINE_SHAPE[line.state]}>{line.state_label}</Status>
+                    <Status kind={LINE_KIND[line.state]}>{line.state_label}</Status>
                   </td>
                 </tr>
               ))}

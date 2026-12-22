@@ -7,7 +7,7 @@ import { useDevelopment } from "../../shell/development";
 import { focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
 import { DropArea } from "../../ui/DropArea";
-import { shapes } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { problemText } from "../../ui/states";
 
 /** Send a list to the service; nothing but the file's rows is stored. */
@@ -43,7 +43,6 @@ export function FileStep() {
   const development = useDevelopment();
   const upload = useUpload();
   const [refused, setRefused] = useState(false);
-  const No = shapes.no;
 
   const send = (file: File) => {
     setRefused(false);
@@ -58,8 +57,8 @@ export function FileStep() {
   return (
     <section aria-busy={upload.isPending}>
       {failure ? (
-        <p className="notice no mb-4" role="alert">
-          <No />
+        <p className="notice critical mb-4" role="alert">
+          <Icon name="warn" className="icon" />
           {failure}
         </p>
       ) : null}

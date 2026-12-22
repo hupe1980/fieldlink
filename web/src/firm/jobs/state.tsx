@@ -1,18 +1,18 @@
 import type { FirmJob } from "../../api/contract";
 import { useT } from "../../i18n";
 import { formatAgreed, formatDate, formatWeekday } from "../../i18n/format";
-import type { Shape } from "../../ui/icons";
+import type { StatusKind } from "../../ui/Status";
 import { Status } from "../../ui/Status";
 
 
-export const JOB_SHAPE: Record<FirmJob["state"], Shape> = { open: "open", assigned: "wait", started: "wait", done: "yes", failed: "no" };
+export const JOB_KIND: Record<FirmJob["state"], StatusKind> = { open: "neutral", assigned: "info", started: "info", done: "done", failed: "critical" };
 
 /** Where a job stands for the firm: a shape and a word, and for an assigned job who has it and when. Rework and the money's state come first. */
 export function JobState({ job }: { job: FirmJob }) {
   const t = useT();
-  if (job.rework) return <Status kind="mark">{t("firmMoney.state.rework")}</Status>;
+  if (job.rework) return <Status kind="info">{t("firmMoney.state.rework")}</Status>;
   if (job.line && (job.line.state === "owed" || job.line.state === "sealed" || job.line.state === "paid")) {
-    return <Status kind="yes">{t(job.line.state === "owed" ? "firmMoney.state.accepted" : "firmMoney.state.settled")}</Status>;
+    return <Status kind="done">{t(job.line.state === "owed" ? "firmMoney.state.accepted" : "firmMoney.state.settled")}</Status>;
   }
   const state = job.state === "assigned" && job.assignment ? t("firm.street.assignedTo", { name: job.assignment.name, day: formatWeekday(job.assignment.day) }) : t(`firm.state.${job.state}`);
   // Until the visit, the agreed day is what the office plans around.
@@ -21,7 +21,7 @@ export function JobState({ job }: { job: FirmJob }) {
   // The household asked for other days: the office calls before it plans.
   const wish = job.day_request && planning ? t("firm.street.wish") : null;
   const words = [state, agreed, wish].filter(Boolean).join(" · ");
-  return <Status kind={wish ? "mark" : JOB_SHAPE[job.state]}>{words}</Status>;
+  return <Status kind={wish ? "info" : JOB_KIND[job.state]}>{words}</Status>;
 }
 
 /** „38,50 € · Abnahme bis 03.12.2026" and so on: what the job earns and where that stands; nothing before submission. */

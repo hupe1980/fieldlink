@@ -49,6 +49,9 @@ export function DevBar() {
   return (
     <div className="dev-bar" role="region" aria-label={t("dev.mode")}>
       <Link to="/dev">{t("dev.mode")}</Link>
+      <Link to="/dev/gallery" className="only-wide">
+        {t("dev.toGallery")}
+      </Link>
       <span className="dev-role">
         <span className="only-wide" aria-hidden="true">
           {t("dev.role")}

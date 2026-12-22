@@ -6,7 +6,7 @@ import { useT } from "../../i18n";
 import { Page } from "../../ui/Page";
 import { EmptyState } from "../../ui/states";
 import { Status } from "../../ui/Status";
-import { PACKAGE_SHAPE, packageLine, packageStanding } from "./package";
+import { PACKAGE_KIND, packageLine, packageStanding } from "./package";
 
 const ORDER: readonly Schemas["PackageState"][] = ["proposed", "offered", "taken", "unplaced"];
 
@@ -29,7 +29,7 @@ export function Packages() {
           return (
             <section key={state} className="section" aria-labelledby={`packages-${state}`}>
               <h2 id={`packages-${state}`} className="row gap-2">
-                <Status kind={PACKAGE_SHAPE[state]}>{t(`status.package.${state}`)}</Status>
+                <Status kind={PACKAGE_KIND[state]}>{t(`status.package.${state}`)}</Status>
                 <span className="faint num">{group.length}</span>
               </h2>
               <ul className="list card">

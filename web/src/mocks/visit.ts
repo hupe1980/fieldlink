@@ -177,7 +177,7 @@ export function sendFirmLink(origin: string, pkg: Schemas["Package"], renew = fa
     subject: `Euer Arbeitsbereich bei ${AUFTRAGGEBER.name}`,
     created_at: world.iso(db().now),
     text,
-    html: `<!doctype html><html lang="de"><body><div style="max-width:600px;margin:0 auto;font-family:system-ui,sans-serif;line-height:1.5"><p>Hallo,</p><p>ihr habt das Paket „${pkg.count} ${pkg.job_type_name}“ angenommen. In eurem Arbeitsbereich seht ihr die Aufträge nach Straßen, gebt euren Monteuren einen Link und teilt ihnen Aufträge zu.</p><p><a href="${link}" style="display:inline-block;padding:14px 24px;background:#3d4bc7;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:600">Arbeitsbereich öffnen</a></p><p>Der Link gilt bis ${formatDate(expires)} und ist nur für euer Büro. Wer ihn hat, sieht die Adressen.</p><p>${AUFTRAGGEBER.name}</p></div></body></html>`,
+    html: `<!doctype html><html lang="de"><body><div style="max-width:600px;margin:0 auto;font-family:system-ui,sans-serif;line-height:1.5"><p>Hallo,</p><p>ihr habt das Paket „${pkg.count} ${pkg.job_type_name}“ angenommen. In eurem Arbeitsbereich seht ihr die Aufträge nach Straßen, gebt euren Monteuren einen Link und teilt ihnen Aufträge zu.</p><p><a href="${link}" style="display:inline-block;padding:14px 24px;background:#0b6e66;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:600">Arbeitsbereich öffnen</a></p><p>Der Link gilt bis ${formatDate(expires)} und ist nur für euer Büro. Wer ihn hat, sieht die Adressen.</p><p>${AUFTRAGGEBER.name}</p></div></body></html>`,
     links: [link],
   });
 }

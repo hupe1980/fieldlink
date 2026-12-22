@@ -549,7 +549,7 @@ function offerMail(target: Package, link: string): Mail {
     `<p>${prices.map(esc).join("<br>")}<br>${esc(target.payment_term)}</p>`,
     `<p><strong>Wo</strong></p><table>${target.streets.map((street) => `<tr><td>${esc(street.postcode)}</td><td>${esc(street.street)}</td><td align="right">${street.count}</td></tr>`).join("")}</table>`,
     `<p><strong>${esc(answer)}</strong></p>`,
-    `<p><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;background:#3d4bc7;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:600">Paket ansehen und antworten</a></p>`,
+    `<p><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;background:#0b6e66;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:600">Paket ansehen und antworten</a></p>`,
     `</div></body></html>`,
   ].join("");
   return {

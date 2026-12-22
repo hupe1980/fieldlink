@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef } from "react";
 import { I18nProvider, RouterProvider } from "react-aria-components";
 import { useT } from "../i18n";
 import { Announcer } from "../ui/announce";
+import { UndoRegion } from "../ui/undo";
 import { useDevelopment } from "./development";
 
 const DevBar = lazy(() => import("../dev/DevBar").then((module) => ({ default: module.DevBar })));
@@ -43,6 +44,7 @@ export function Root() {
           <Outlet />
         </div>
         <Announcer />
+        <UndoRegion />
       </RouterProvider>
     </I18nProvider>
   );

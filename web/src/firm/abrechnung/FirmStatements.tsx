@@ -4,7 +4,7 @@ import { useT } from "../../i18n";
 import { formatDate } from "../../i18n/format";
 import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState, Skeleton } from "../../ui/states";
-import { sealText, STATEMENT_SHAPE } from "../../ui/statement/parts";
+import { sealText, STATEMENT_KIND } from "../../ui/statement/parts";
 import { Status } from "../../ui/Status";
 import { firmStatementsQuery } from "../money";
 
@@ -42,7 +42,7 @@ export function FirmStatements() {
                     </Link>
                   </th>
                   <td data-label={t("statement.columns.state")}>
-                    <Status kind={STATEMENT_SHAPE[row.state]}>{row.state_label}</Status>
+                    <Status kind={STATEMENT_KIND[row.state]}>{row.state_label}</Status>
                   </td>
                   <td className="num" data-label={t("statement.columns.count")}>
                     {row.line_count}

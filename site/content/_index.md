@@ -28,6 +28,10 @@ q = "Does a craft firm need an account or an app?"
 a = "No. The firm takes a package and assigns its jobs from a link, and the fitter does the visit in the phone's browser. After the start it works without a connection."
 
 [[extra.faq]]
+q = "Is it accessible, and can it be used by keyboard alone?"
+a = "Yes. Every screen is checked against WCAG 2.2 AA in light, dark and more contrast. Every action has a key, ⌘K or Ctrl K finds any area or command, and a reversible action offers „Rückgängig“ instead of asking first. The screens are in German and English."
+
+[[extra.faq]]
 q = "How is a finished job proven?"
 a = "Each job exports as a signed bundle with its photos, its readings and the three answers. Anyone can verify it offline, with the command line or a single HTML page."
 

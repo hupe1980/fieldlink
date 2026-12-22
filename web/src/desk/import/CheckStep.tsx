@@ -6,7 +6,7 @@ import { checkQuery } from "../../api/queries";
 import { useT } from "../../i18n";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
-import { InfoIcon } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { ErrorState, problemText } from "../../ui/states";
 import { faultLine, resultSentence, totals, uncoveredSentence } from "./sentences";
 
@@ -116,7 +116,7 @@ export function CheckStep({ id }: { id: string }) {
 
       {uncovered ? (
         <p className="notice mt-4">
-          <InfoIcon />
+          <Icon name="info" className="icon" />
           {uncovered}
         </p>
       ) : null}
@@ -127,7 +127,7 @@ export function CheckStep({ id }: { id: string }) {
       {need > 0 ? <p className="soft mt-4 max-w-[66ch]">{t("import.fix")}</p> : null}
 
       {failure ? (
-        <p className="notice no mt-4" role="alert">
+        <p className="notice critical mt-4" role="alert">
           {problemText(t, failure)}
         </p>
       ) : null}

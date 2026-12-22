@@ -19,7 +19,7 @@ function DisputeLine({ visit, act }: { visit: Visit; act: ((action: DisputeActio
     return (
       <div className="visit-dispute">
         <p className="row gap-3">
-          <Status kind="mark">{t("visit.disputed")}</Status>
+          <Status kind="info">{t("visit.disputed")}</Status>
           <span className="soft">{t("visit.disputedSince", { date: formatDate(dispute.opened_at) })}</span>
         </p>
         {dispute.note ? <blockquote className="quote">{dispute.note}</blockquote> : null}
@@ -35,7 +35,7 @@ function DisputeLine({ visit, act }: { visit: Visit; act: ((action: DisputeActio
     return (
       <div className="visit-dispute">
         <p>
-          <Status kind="yes">{t("visit.resolved", { party: dispute.responsible?.label ?? "", date: formatDate(dispute.resolved_at ?? dispute.opened_at) })}</Status>
+          <Status kind="done">{t("visit.resolved", { party: dispute.responsible?.label ?? "", date: formatDate(dispute.resolved_at ?? dispute.opened_at) })}</Status>
         </p>
         {dispute.note ? <blockquote className="quote">{dispute.note}</blockquote> : null}
       </div>
@@ -68,11 +68,11 @@ function Block({ jobId, visit, allowed, act }: { jobId: string; visit: Visit; al
       {visit.person ? <p className="soft">{t("visit.by", { name: visit.person.name })}</p> : null}
       {visit.state === "submitted" ? (
         <p>
-          <Status kind="yes">{t("visit.submitted")}</Status>
+          <Status kind="done">{t("visit.submitted")}</Status>
         </p>
       ) : visit.outcome ? (
         <p>
-          <Status kind="no">
+          <Status kind="critical">
             <span className="wrap">
               {visit.reason
                 ? t("visit.ended", { outcome: visit.outcome.label, reason: visit.reason.label, party: visit.responsible?.label ?? "" })

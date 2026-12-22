@@ -9,7 +9,8 @@ import {
 } from "../i18n/format";
 import { Button } from "../lite/Button";
 import { announce, focusOn } from "../ui/announce";
-import { Brand, shapes } from "../ui/shapes";
+import { Brand } from "../ui/Brand";
+import { Icon } from "../ui/Icon";
 import { useT } from "./i18n";
 import type * as LaterModule from "./later";
 
@@ -83,8 +84,6 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
   const streets = allStreets
     ? pkg.streets
     : pkg.streets.slice(0, FIRST_STREETS);
-  const Yes = shapes.yes;
-  const Mark = shapes.mark;
 
   return (
     <>
@@ -98,13 +97,13 @@ export function Offer({ offerKey, offer, onChange, onStale }: { offerKey: string
 
         {offer.state === "taken" ? (
           <p className="outcome yes" id="offer-outcome" tabIndex={-1}>
-            <Yes />
+            <Icon name="check" className="icon" />
             {t("offer.takenAt", { date: formatWeekday(offer.answered_at ?? "") })}
           </p>
         ) : offer.state === "unplaced" ? (
           <>
-            <p className="outcome mark" id="offer-outcome" tabIndex={-1}>
-              <Mark />
+            <p className="outcome info" id="offer-outcome" tabIndex={-1}>
+              <Icon name="info" className="icon" />
               {offer.reason?.code === "no-answer" || !offer.answered_at
                 ? t("offer.expired", { date: formatDate(lastDay(offer.answer_due)) })
                 : t("offer.declinedAt", { date: formatWeekday(offer.answered_at) })}

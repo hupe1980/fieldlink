@@ -40,7 +40,7 @@ function PackageCard({ package: proposed }: { package: Package }) {
         </div>
       ) : (
         <p className="row">
-          <Status kind="wait">{t("status.package.offered")}</Status>
+          <Status kind="info">{t("status.package.offered")}</Status>
           <span className="soft">{t("packages.answerDue", { due: formatDate(lastDay(pkg.answer_due ?? "")) })}</span>
         </p>
       )}

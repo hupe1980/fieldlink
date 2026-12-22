@@ -10,7 +10,7 @@ import { STATEMENT_STATES } from "../../routes/desk/abrechnung/index";
 import { Button } from "../../ui/Button";
 import { Page } from "../../ui/Page";
 import { EmptyState, ErrorState, Skeleton } from "../../ui/states";
-import { sealText, STATEMENT_SHAPE } from "../../ui/statement/parts";
+import { sealText, STATEMENT_KIND } from "../../ui/statement/parts";
 import { Select } from "../../ui/Select";
 import { Status } from "../../ui/Status";
 import { Table, type TableColumn } from "../../ui/Table";
@@ -35,7 +35,7 @@ export function Statements() {
     () => [
       { id: "week", header: t("statement.columns.week"), cell: (row) => <span className="ref">{row.week.label}</span> },
       { id: "firm", header: t("statement.columns.firm"), cell: (row) => row.firm_name, prefix: t("statement.columns.firm") },
-      { id: "state", header: t("statement.columns.state"), cell: (row) => <Status kind={STATEMENT_SHAPE[row.state]}>{row.state_label}</Status>, prefix: t("statement.columns.state") },
+      { id: "state", header: t("statement.columns.state"), cell: (row) => <Status kind={STATEMENT_KIND[row.state]}>{row.state_label}</Status>, prefix: t("statement.columns.state") },
       { id: "count", header: t("statement.columns.count"), cell: (row) => <span className="num">{row.line_count}</span>, prefix: t("statement.columns.count") },
       { id: "total", header: t("statement.columns.total"), cell: (row) => <span className="num">{row.total.text}</span>, prefix: t("statement.columns.total") },
       { id: "seal", header: t("statement.columns.seal"), cell: (row) => sealText(t, row), prefix: t("statement.columns.seal") },
@@ -44,7 +44,7 @@ export function Statements() {
       {
         id: "objections",
         header: t("statement.columns.objections"),
-        cell: (row) => (row.objections_open > 0 ? <Status kind="mark">{t("statement.open", { count: row.objections_open })}</Status> : null),
+        cell: (row) => (row.objections_open > 0 ? <Status kind="info">{t("statement.open", { count: row.objections_open })}</Status> : null),
         prefix: t("statement.columns.objections"),
       },
     ],

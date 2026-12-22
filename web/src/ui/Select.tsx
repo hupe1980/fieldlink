@@ -1,6 +1,6 @@
 import { Button, ListBox, ListBoxItem, Popover, Select as AriaSelect, SelectValue, type Key } from "react-aria-components";
 import { cls } from "./Button";
-import { ChevronIcon } from "./icons";
+import { Icon } from "./Icon";
 
 export type Option = { id: string; label: string; divide?: boolean };
 
@@ -21,7 +21,7 @@ export function Select({ label, options, value, onChange, unset = false, isDisab
     <AriaSelect aria-label={label} selectedKey={value} onSelectionChange={(key: Key | null) => key != null && onChange(String(key))} isDisabled={isDisabled}>
       <Button className={cls("select-button", unset && "unset")}>
         <SelectValue />
-        <ChevronIcon />
+        <Icon name="chevron" className="icon" />
       </Button>
       <Popover className="popover">
         <ListBox items={options}>

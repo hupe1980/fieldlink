@@ -6,7 +6,7 @@ import { formatDate } from "../../i18n/format";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
-import type { Shape } from "../../ui/icons";
+import type { StatusKind } from "../../ui/Status";
 import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, problemLine, Skeleton } from "../../ui/states";
@@ -15,7 +15,7 @@ import { firmApi, firmHomeQuery, firmPeopleQuery } from "../queries";
 
 type Person = Schemas["FirmPerson"];
 type MonteurLink = Schemas["MonteurLink"];
-const LINK_SHAPE: Record<Person["link"]["state"], Shape> = { none: "open", active: "yes", expired: "mark", revoked: "no" };
+const LINK_KIND: Record<Person["link"]["state"], StatusKind> = { none: "neutral", active: "done", expired: "critical", revoked: "neutral" };
 
 /** A new link, shown this once. It lives in this component and nowhere else: closing the dialog forgets it. */
 function LinkDialog({ link, onClose }: { link: MonteurLink | null; onClose: () => void }) {
@@ -92,7 +92,7 @@ export function People() {
   return (
     <Page title={t("firm.people.title")}>
       {create.error ? (
-        <p className="notice no mb-4" role="alert">
+        <p className="notice critical mb-4" role="alert">
           {problemLine(t, create.error)}
         </p>
       ) : null}
@@ -121,7 +121,7 @@ export function People() {
                     </p>
                   ))}
                   <p>
-                    <Status kind={LINK_SHAPE[state]}>{t(`firm.people.link.${state}`, { date: expires_at ? formatDate(expires_at) : "" })}</Status>
+                    <Status kind={LINK_KIND[state]}>{t(`firm.people.link.${state}`, { date: expires_at ? formatDate(expires_at) : "" })}</Status>
                   </p>
                 </div>
                 <div className="row">

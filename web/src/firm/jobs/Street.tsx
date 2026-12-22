@@ -9,7 +9,7 @@ import { formatDate } from "../../i18n/format";
 import { STREET_STATES } from "../../routes/f/strasse.$postcode.$street";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
-import { shapes } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, problemLine, Skeleton } from "../../ui/states";
@@ -38,7 +38,6 @@ export function Street() {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [result, setResult] = useState<string>();
   const [confirming, setConfirming] = useState(false);
-  const Yes = shapes.yes;
 
   const all = jobs.data ?? [];
   const shown = search.state ? all.filter((job) => under(job, search.state as (typeof STREET_STATES)[number])) : all;
@@ -84,7 +83,7 @@ export function Street() {
       </p>
       {result ? (
         <p className="notice mb-4" id="firm-result" tabIndex={-1}>
-          <Yes />
+          <Icon name="check" className="icon" />
           <span>{result}</span>
         </p>
       ) : null}
@@ -247,6 +246,11 @@ export function Street() {
         }}
       >
         <p>{t("firm.street.unassignStarted", { count: started.length })}</p>
+        <ul className="goes-out">
+          {started.map((job) => (
+            <li key={job.id}>{[houseOf(job), job.customer_name ?? job.reference].filter(Boolean).join(" · ")}</li>
+          ))}
+        </ul>
         {unassign.error ? (
           <p className="field-error" role="alert">
             {problemLine(t, unassign.error)}

@@ -145,7 +145,7 @@ pub fn offer(
 
     let paragraph = |text: &str| format!("<p style=\"margin:0 0 4px\">{}</p>\n", escape(text));
     let mut html = String::from(
-        "<!doctype html>\n<html lang=\"de\"><body style=\"margin:0;padding:16px;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1c1e21\">\n<div style=\"max-width:600px;margin:0 auto\">\n",
+        "<!doctype html>\n<html lang=\"de\"><body style=\"margin:0;padding:16px;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1d1d1f\">\n<div style=\"max-width:600px;margin:0 auto\">\n",
     );
     html.push_str(&paragraph(auftraggeber));
     let _ = writeln!(
@@ -172,7 +172,7 @@ pub fn offer(
     );
     let _ = writeln!(
         html,
-        "<p style=\"margin:16px 0\"><a href=\"{}\" style=\"display:inline-block;padding:12px 20px;background:#3b4cca;color:#ffffff;text-decoration:none;border-radius:6px\">Paket ansehen und antworten</a></p>",
+        "<p style=\"margin:16px 0\"><a href=\"{}\" style=\"display:inline-block;padding:12px 20px;background:#0b6e66;color:#ffffff;text-decoration:none;border-radius:6px\">Paket ansehen und antworten</a></p>",
         escape(link)
     );
     html.push_str(&paragraph(closing));
@@ -221,13 +221,13 @@ pub fn workspace(w: &Workspace<'_>) -> ApiResult<Message> {
     );
     let paragraph = |text: &str| format!("<p style=\"margin:0 0 16px\">{}</p>\n", escape(text));
     let mut html = String::from(
-        "<!doctype html>\n<html lang=\"de\"><body style=\"margin:0;padding:16px;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1c1e21\">\n<div style=\"max-width:600px;margin:0 auto\">\n",
+        "<!doctype html>\n<html lang=\"de\"><body style=\"margin:0;padding:16px;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1d1d1f\">\n<div style=\"max-width:600px;margin:0 auto\">\n",
     );
     html.push_str(&paragraph("Hallo,"));
     html.push_str(&paragraph(&format!("{taken} {what}")));
     let _ = writeln!(
         html,
-        "<p style=\"margin:16px 0\"><a href=\"{}\" style=\"display:inline-block;padding:12px 20px;background:#3b4cca;color:#ffffff;text-decoration:none;border-radius:6px\">Arbeitsbereich öffnen</a></p>",
+        "<p style=\"margin:16px 0\"><a href=\"{}\" style=\"display:inline-block;padding:12px 20px;background:#0b6e66;color:#ffffff;text-decoration:none;border-radius:6px\">Arbeitsbereich öffnen</a></p>",
         escape(w.link)
     );
     html.push_str(&paragraph(&life));
@@ -259,7 +259,7 @@ pub fn rework(
     let text = format!("Hallo,\n\n{first}\n{named}\n\n{where_}\n\n{sender}\n");
     let paragraph = |text: &str| format!("<p style=\"margin:0 0 16px\">{}</p>\n", escape(text));
     let mut html = String::from(
-        "<!doctype html>\n<html lang=\"de\"><body style=\"margin:0;padding:16px;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1c1e21\">\n<div style=\"max-width:600px;margin:0 auto\">\n",
+        "<!doctype html>\n<html lang=\"de\"><body style=\"margin:0;padding:16px;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1d1d1f\">\n<div style=\"max-width:600px;margin:0 auto\">\n",
     );
     html.push_str(&paragraph("Hallo,"));
     html.push_str(&paragraph(&format!("{first} {named}")));

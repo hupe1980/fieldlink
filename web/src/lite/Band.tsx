@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { shapes } from "../ui/shapes";
+import { Icon, STATUS_ICON } from "../ui/Icon";
 
 type Props = {
-  /** `no` for a refusal, `warn` for something to act on, `yes` for a result. */
-  kind?: "warn" | "no" | "yes" | "plain";
+  /** A stack status: `critical` for a refusal or a failure, `info` for a wait, `done` for a result. */
+  kind?: "critical" | "info" | "done" | "plain";
   /** Read out at once (`alert`) or when the reader pauses (`status`). */
   urgent?: boolean;
   id?: string;
@@ -11,14 +11,11 @@ type Props = {
   children: ReactNode;
 };
 
-const ICON = { warn: shapes.mark, no: shapes.no, yes: shapes.yes, plain: null } as const;
-
 /** A sentence across the screen that says what is the matter, with at most one thing to do about it. */
-export function Band({ kind = "warn", urgent = false, id, action, children }: Props) {
-  const Icon = ICON[kind];
+export function Band({ kind = "info", urgent = false, id, action, children }: Props) {
   return (
     <div className={`band band-${kind}`} role={urgent ? "alert" : "status"} {...(id ? { id, tabIndex: -1 } : {})}>
-      {Icon ? <Icon /> : null}
+      {kind === "plain" ? null : <Icon name={STATUS_ICON[kind]} className="icon" />}
       <div className="band-text">{children}</div>
       {action}
     </div>

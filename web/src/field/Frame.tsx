@@ -19,7 +19,7 @@ function StaleBand() {
     void flush();
   };
   return (
-    <Band kind="warn" action={<Button onClick={again}>{t("field.connection.retry")}</Button>}>
+    <Band kind="info" action={<Button onClick={again}>{t("field.connection.retry")}</Button>}>
       {t("field.stale", { time: formatTime(new Date(since).toISOString()) })}
     </Band>
   );
@@ -65,7 +65,7 @@ export function Frame({ back, where, heading, children, actions }: Props) {
         <p className="e-where">{where}</p>
       </header>
       {lost ? (
-        <Band kind="warn" urgent action={<Button onClick={retryAll}>{t("field.connection.retry")}</Button>}>
+        <Band kind="critical" urgent action={<Button onClick={retryAll}>{t("field.connection.retry")}</Button>}>
           {t("field.connection.lost")}
         </Band>
       ) : (
@@ -98,7 +98,7 @@ export function Waiting({ back }: { back?: string | undefined }) {
         ) : null}
       </header>
       {lost ? (
-        <Band kind="warn" urgent action={<Button onClick={retryAll}>{t("field.connection.retry")}</Button>}>
+        <Band kind="critical" urgent action={<Button onClick={retryAll}>{t("field.connection.retry")}</Button>}>
           {t("field.connection.lost")}
         </Band>
       ) : null}

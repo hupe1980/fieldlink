@@ -5,7 +5,7 @@ import { setLanguage, useLanguage, type Language } from "../i18n/core";
 import { Button } from "../lite/Button";
 import { Radios } from "../lite/Radio";
 import { announce, focusOn } from "../ui/announce";
-import { Brand } from "../ui/shapes";
+import { Brand } from "../ui/Brand";
 import { calendar, uidOf } from "./ics";
 import { useT, type Anrede, type T } from "./i18n";
 

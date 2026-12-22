@@ -3,6 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { restoreLanguage } from "./i18n";
+import { restoreScheme } from "./ui/scheme";
 import { queryClient, router } from "./router";
 import "./ui/app.css";
 
@@ -13,6 +14,7 @@ async function start() {
     const { worker } = await import("./mocks/browser");
     await worker.start({ onUnhandledFrame: "bypass", quiet: true, serviceWorker: { url: "/mockServiceWorker.js" } });
   }
+  restoreScheme();
   await restoreLanguage();
   const root = document.getElementById("root");
   if (!root) throw new Error("no #root");

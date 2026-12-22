@@ -13,7 +13,7 @@ import { problemLine } from "../../ui/states";
 import { Status } from "../../ui/Status";
 import { Timeline, type TimelineEntry } from "../../ui/Timeline";
 import { Answer } from "../Answer";
-import { PACKAGE_SHAPE, packageStanding, useCallOff } from "./package";
+import { PACKAGE_KIND, packageStanding, useCallOff } from "./package";
 
 const route = getRouteApi("/desk/pakete/$id");
 
@@ -69,7 +69,7 @@ export function PackagePage() {
       lead={[formatPostcodes(pkg.postcodes), t("packages.due", { date: formatDate(pkg.last_due) }), pkg.plan ? t("packages.plan", { plan: pkg.plan }) : null].filter(Boolean).join(" · ")}
     >
       <div className="row mb-5" id="package-state" tabIndex={-1}>
-        <Status kind={PACKAGE_SHAPE[pkg.state]}>{t(`status.package.${pkg.state}`)}</Status>
+        <Status kind={PACKAGE_KIND[pkg.state]}>{t(`status.package.${pkg.state}`)}</Status>
         {standing ? <span className="soft num">{standing}</span> : null}
       </div>
       {pkg.note ? <p className="notice mb-5">{t("packages.note", { note: pkg.note })}</p> : null}

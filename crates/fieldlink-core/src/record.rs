@@ -742,13 +742,18 @@ fn esc(text: &str) -> String {
     out
 }
 
-const STYLE: &str = "body{font-family:system-ui,sans-serif;max-width:52rem;margin:1.5rem auto;\
-padding:0 1rem;color:#1a1a1a;background:#fff;line-height:1.45}\
-h1{font-size:1.5rem}h2{font-size:1.15rem;margin-top:1.8rem;border-bottom:1px solid #999}\
+// The screens' light colours and type: the Akte is a document a person keeps and
+// prints, read in any program.
+const STYLE: &str = "body{font-family:system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",sans-serif;\
+max-width:52rem;margin:1.5rem auto;padding:0 1rem;color:#1d1d1f;background:#fff;font-size:15px;line-height:1.45;\
+font-variant-numeric:tabular-nums}\
+h1{font-size:26px;line-height:32px;font-weight:600}h2{font-size:17px;line-height:22px;font-weight:600;\
+margin-top:1.8rem;padding-bottom:.25rem;border-bottom:1px solid rgb(0 0 0/.09)}\
 dl.answers{display:grid;grid-template-columns:auto 1fr;gap:.4rem 1rem}\
-dl.answers dt{font-weight:600}.yes{color:#0b6b2b}.no{color:#a40e0e}.open{color:#7a4b00}\
-table{border-collapse:collapse;width:100%;font-size:.9rem}td,th{border:1px solid #bbb;\
-padding:.25rem .4rem;text-align:left;vertical-align:top}code{font-size:.8rem;word-break:break-all}\
+dl.answers dt{font-weight:600}.yes{color:#135d26}.no{color:#a50016}.open{color:#5e5e63}\
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid rgb(0 0 0/.18);\
+padding:.25rem .4rem;text-align:left;vertical-align:top}th{color:#5e5e63;font-weight:600}\
+code{font-family:ui-monospace,\"SF Mono\",Menlo,Consolas,monospace;font-size:12px;word-break:break-all}\
 img{max-width:12rem;max-height:12rem;display:block}\
 @media print{@page{size:A4;margin:15mm}body{margin:0;max-width:none}img{max-width:5cm}}";
 

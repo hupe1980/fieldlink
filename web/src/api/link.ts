@@ -6,7 +6,7 @@ import { createLiteClient } from "./lite";
 export type LinkKind = "firm" | "monteur";
 
 const STORE: Record<LinkKind, string> = { firm: "fieldlink.firm", monteur: "fieldlink.monteur" };
-const SHAPE: Record<LinkKind, RegExp> = { firm: /^flf_[A-Za-z0-9_-]{43}$/, monteur: /^flm_[A-Za-z0-9_-]{43}$/ };
+const KIND: Record<LinkKind, RegExp> = { firm: /^flf_[A-Za-z0-9_-]{43}$/, monteur: /^flm_[A-Za-z0-9_-]{43}$/ };
 
 const storage = (): Storage | null => {
   try {
@@ -29,7 +29,7 @@ export const dropLinkKey = (kind: LinkKind) => storage()?.removeItem(STORE[kind]
  */
 export function takeLinkKey(kind: LinkKind): boolean {
   const fragment = location.hash.slice(1);
-  if (!SHAPE[kind].test(fragment)) return false;
+  if (!KIND[kind].test(fragment)) return false;
   storage()?.setItem(STORE[kind], fragment);
   history.replaceState(history.state, "", location.pathname + location.search);
   return true;

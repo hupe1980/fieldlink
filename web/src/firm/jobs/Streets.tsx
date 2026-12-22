@@ -55,7 +55,7 @@ export function Streets() {
                       {/* The office calls these households before it plans the street. */}
                       {street.wishes > 0 ? (
                         <span className="block">
-                          <Status kind="mark">{t("firm.jobs.wishes", { count: street.wishes })}</Status>
+                          <Status kind="info">{t("firm.jobs.wishes", { count: street.wishes })}</Status>
                         </span>
                       ) : null}
                     </td>

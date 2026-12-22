@@ -197,19 +197,19 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
       </ul>
 
       {job.rework ? (
-        <Band kind="warn">
+        <Band kind="info">
           <p>{t("field.job.rework", { labels: job.rework.defects.map((defect) => defect.label).join(", ") })}</p>
           {job.rework.note ? <p className="e-quote">{job.rework.note}</p> : null}
         </Band>
       ) : null}
       {wait?.state === "needs" ? <NeedsYou wait={wait} onDiscard={discarding.ask} /> : null}
       {noSignal ? (
-        <Band kind="warn" urgent action={<Button onClick={() => void begin()}>{t("field.connection.retry")}</Button>}>
+        <Band kind="critical" urgent action={<Button onClick={() => void begin()}>{t("field.connection.retry")}</Button>}>
           {t("field.job.startOffline")}
         </Band>
       ) : null}
       {refusal ? (
-        <Band kind="no" urgent>
+        <Band kind="critical" urgent>
           {refusal.map((sentence) => (
             <p key={sentence}>{sentence}</p>
           ))}
@@ -223,7 +223,7 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
       {job.state === "done" || job.state === "failed" ? (
         <>
           <p className="e-ended">
-            <Status kind={job.state === "done" ? "yes" : "no"}>{job.state_label}</Status>
+            <Status kind={job.state === "done" ? "done" : "critical"}>{job.state_label}</Status>
           </p>
           {ended ? <Summary summary={ended.summary} sent /> : <p className="soft">{t(job.state === "done" ? "field.job.done" : "field.job.over")}</p>}
         </>
@@ -244,7 +244,7 @@ function JobOf({ job, home }: { job: JobDetail; home: Home }) {
                     const row = (
                       <>
                         <span className="e-capture">{capture.label}</span>
-                        <Status kind={state === "done" ? "yes" : state === "missing" ? "mark" : "open"}>{t(`field.job.state.${state}`)}</Status>
+                        <Status kind={state === "done" ? "done" : state === "missing" ? "info" : "neutral"}>{t(`field.job.state.${state}`)}</Status>
                       </>
                     );
                     return (

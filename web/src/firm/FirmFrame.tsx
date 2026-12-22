@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { ApiProblem } from "../api/problem";
 import { useT } from "../i18n";
 import { formatDate } from "../i18n/format";
-import { Brand } from "../ui/icons";
+import { Brand } from "../ui/Brand";
 import { ErrorState, Skeleton } from "../ui/states";
 import { firmHomeQuery, useLinkRefused } from "./queries";
 

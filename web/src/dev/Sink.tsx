@@ -46,7 +46,7 @@ export function Sink() {
             <li key={`${message.webhook_id}-${message.received_at}`}>
               <div className="row justify-between">
                 <strong className="mono">{message.type}</strong>
-                <Status kind={message.signature_valid ? "yes" : "no"}>{t(message.signature_valid ? "dev.signatureValid" : "dev.signatureInvalid")}</Status>
+                <Status kind={message.signature_valid ? "done" : "critical"}>{t(message.signature_valid ? "dev.signatureValid" : "dev.signatureInvalid")}</Status>
               </div>
               <p className="faint num">{`${formatDateTime(message.received_at)} · ${message.subject ?? t("dev.sinkNoSubject")}`}</p>
               <pre tabIndex={0}>{JSON.stringify(message.body, null, 2)}</pre>

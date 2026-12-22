@@ -18,7 +18,7 @@ export function KeptVisit({ wait }: { wait: WaitingVisit }) {
   return (
     <>
       <p className="e-ended">
-        <Status kind="wait">{t(wait.state === "sending" ? "field.waiting.sending" : "field.waiting.stored")}</Status>
+        <Status kind="info">{t(wait.state === "sending" ? "field.waiting.sending" : "field.waiting.stored")}</Status>
       </p>
       <p className="e-lead">{t("field.waiting.text")}</p>
       <p className="soft num">{t("field.waiting.finished", { time: formatTime(wait.finished_at) })}</p>
@@ -33,7 +33,7 @@ export function NeedsYou({ wait, onDiscard }: { wait: WaitingVisit; onDiscard: (
   const incomplete = refusal?.code === "not-complete";
   return (
     <Band
-      kind="no"
+      kind="critical"
       urgent
       action={
         <Button variant="quiet" onClick={onDiscard}>

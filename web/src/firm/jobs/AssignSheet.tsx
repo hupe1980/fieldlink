@@ -322,7 +322,7 @@ function AssignForm({ targets, street, onClose, onDone }: Omit<Props, "isOpen">)
         </fieldset>
       ) : null}
       {assign.error ? (
-        <div className="notice no" role="alert">
+        <div className="notice critical" role="alert">
           <div>
             {refusal(t, assign.error, name, type, day).map((sentence) => (
               <p key={sentence}>{sentence}</p>

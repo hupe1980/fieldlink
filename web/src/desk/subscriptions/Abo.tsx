@@ -8,11 +8,12 @@ import { useT } from "../../i18n";
 import { formatDate, formatDateTime } from "../../i18n/format";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
-import type { Shape } from "../../ui/icons";
+import type { StatusKind } from "../../ui/Status";
 import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, problemLine } from "../../ui/states";
 import { Status } from "../../ui/Status";
+import { offerUndo } from "../../ui/undo";
 import { SubscriptionState } from "./Abos";
 import { areasOf, filtersLabel } from "./filters";
 import { Rows, type RowColumn } from "./Rows";
@@ -22,7 +23,7 @@ const route = getRouteApi("/desk/abos/$id");
 type Delivery = Schemas["Delivery"];
 type State = Schemas["DeliveryState"];
 const STATES: readonly State[] = ["delivered", "pending", "failed"];
-const SHAPE: Record<State, Shape> = { delivered: "yes", pending: "wait", failed: "no" };
+const KIND: Record<State, StatusKind> = { delivered: "done", pending: "info", failed: "critical" };
 
 /** What a receiver last said: its status, or why there was none. */
 const answerOf = (status: number | null, error: Schemas["Label"] | null): string => error?.label ?? (status === null ? "" : String(status));
@@ -140,7 +141,7 @@ export function Abo() {
   const { data: subscription } = useSuspenseQuery(subscriptionQuery(id));
   const log = useInfiniteQuery(deliveriesQuery(id, search.state));
   const [result, setResult] = useState<string>();
-  const [confirm, setConfirm] = useState<"renew" | "remove" | null>(null);
+  const [confirm, setConfirm] = useState<"renew" | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [renewing, setRenewing] = useState(false);
   const [renewError, setRenewError] = useState<unknown>();
@@ -160,24 +161,37 @@ export function Abo() {
       return refresh();
     },
   });
-  const toggle = useMutation({
-    mutationFn: () => call(subscription.state === "active" ? api.POST("/api/v1/subscriptions/{id}/pause", path) : api.POST("/api/v1/subscriptions/{id}/resume", path)),
-    onSuccess: (next) => {
+  const setState = (state: "paused" | "active") =>
+    call(state === "paused" ? api.POST("/api/v1/subscriptions/{id}/pause", path) : api.POST("/api/v1/subscriptions/{id}/resume", path)).then((next) => {
       queryClient.setQueryData(subscriptionQuery(id).queryKey, next);
-      say(t(next.state === "paused" ? "abos.paused" : "abos.resumed"));
-      return refresh();
+      return refresh().then(() => next);
+    });
+  // Pausing and resuming undo each other: „Rückgängig" calls the other at once.
+  const toggle = useMutation({
+    mutationFn: () => setState(subscription.state === "active" ? "paused" : "active"),
+    onSuccess: (next) => {
+      setResult(undefined);
+      offerUndo({ text: t(next.state === "paused" ? "abos.paused" : "abos.resumed"), undo: () => void setState(next.state === "paused" ? "active" : "paused") });
     },
   });
-  const remove = useMutation({
-    mutationFn: () => call(api.DELETE("/api/v1/subscriptions/{id}", { params: { path: { id } } })),
-    onSuccess: async () => {
-      announce(t("abos.removed", { name: subscription.name }));
-      await navigate({ to: "/desk/abos" });
-      queryClient.removeQueries({ queryKey: ["subscriptions", id] });
-      void queryClient.invalidateQueries({ queryKey: subscriptionsQuery.queryKey });
-      void queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
-    },
-  });
+  // Removing has no inverse: the subscription leaves the screen at once and the request waits for the undo window.
+  const remove = async () => {
+    const name = subscription.name;
+    offerUndo({
+      text: t("abos.removed", { name }),
+      hides: id,
+      undo: () => undefined,
+      commit: (keepalive) =>
+        call(api.DELETE("/api/v1/subscriptions/{id}", { params: { path: { id } }, keepalive })).then(() => {
+          queryClient.removeQueries({ queryKey: ["subscriptions", id] });
+          void queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
+          // Hidden until the list no longer holds it, so it does not flash back.
+          return queryClient.invalidateQueries({ queryKey: subscriptionsQuery.queryKey });
+        }),
+      failed: (error) => t("undo.failed", { sentence: problemLine(t, error) }),
+    });
+    await navigate({ to: "/desk/abos" });
+  };
 
   // Plain state, no mutation: the answer holds the secret and must not rest in any cache.
   async function renew() {
@@ -204,7 +218,7 @@ export function Abo() {
     { id: "time", header: t("abos.logColumns.time"), cell: (row) => formatDateTime(row.created_at) },
     { id: "type", header: t("abos.logColumns.type"), names: true, cell: (row) => <span className="mono">{row.kind === "ping" ? t("abos.test") : row.type.replace("de.fieldlink.", "")}</span> },
     { id: "subject", header: t("abos.logColumns.subject"), cell: (row) => row.subject ?? "" },
-    { id: "state", header: t("abos.logColumns.state"), names: true, cell: (row) => <Status kind={SHAPE[row.state]}>{t(`abos.delivery.${row.state}`)}</Status> },
+    { id: "state", header: t("abos.logColumns.state"), names: true, cell: (row) => <Status kind={KIND[row.state]}>{t(`abos.delivery.${row.state}`)}</Status> },
     { id: "attempts", header: t("abos.logColumns.attempts"), cell: (row) => row.attempts },
     { id: "next", header: t("abos.logColumns.next"), cell: (row) => (row.next_attempt_at && row.state === "pending" ? formatDateTime(row.next_attempt_at) : "") },
     { id: "last", header: t("abos.logColumns.last"), cell: (row) => answerOf(row.last_status, row.last_error) },
@@ -232,7 +246,7 @@ export function Abo() {
               <dt>{t("abos.filters")}</dt>
               <dd>
                 {filtersLabel(t, subscription.filters)}
-                {areasOf(subscription.filters) ? null : <pre className="font-mono text-sm mt-2 mb-0 whitespace-pre-wrap break-all">{JSON.stringify(subscription.filters, null, 2)}</pre>}
+                {areasOf(subscription.filters) ? null : <pre className="font-mono text-callout mt-2 mb-0 whitespace-pre-wrap break-all">{JSON.stringify(subscription.filters, null, 2)}</pre>}
               </dd>
             </div>
             {subscription.previous_secret_until ? (
@@ -252,7 +266,7 @@ export function Abo() {
               {t(subscription.state === "active" ? "abos.pause" : "abos.resume")}
             </Button>
             <Button onPress={() => setConfirm("renew")}>{t("abos.renew")}</Button>
-            <Button variant="quiet" onPress={() => setConfirm("remove")}>
+            <Button variant="quiet" onPress={() => void remove()}>
               {t("abos.remove")}
             </Button>
           </div>
@@ -331,21 +345,6 @@ export function Abo() {
         <div className="sheet-actions">
           <Button variant="primary" isPending={renewing} onPress={() => void renew()}>
             {t("abos.renewConfirm")}
-          </Button>
-          <Button variant="quiet" onPress={() => setConfirm(null)}>
-            {t("app.back")}
-          </Button>
-        </div>
-      </Sheet>
-      <Sheet title={t("abos.removeTitle")} role="alertdialog" isOpen={confirm === "remove"} onOpenChange={(open) => !open && setConfirm(null)}>
-        {remove.error ? (
-          <p className="field-error" role="alert">
-            {problemLine(t, remove.error)}
-          </p>
-        ) : null}
-        <div className="sheet-actions">
-          <Button variant="primary" isPending={remove.isPending} onPress={() => remove.mutate()}>
-            {t("abos.remove")}
           </Button>
           <Button variant="quiet" onPress={() => setConfirm(null)}>
             {t("app.back")}

@@ -45,9 +45,14 @@ describe("Abnahme", () => {
     await user.click(within(screen.getByRole("group", { name: "Auswahl" })).getByRole("button", { name: "Abnehmen" }));
     const confirm = await screen.findByRole("alertdialog", { name: "2 Aufträge abnehmen?" });
     expect(within(confirm).getByText("Die Aufträge gelten dann ab heute als abgenommen. Das lässt sich nicht zurücknehmen.")).toBeInTheDocument();
+    // The question names what goes out: each firm's jobs by reference.
+    expect(within(confirm).getByText("In die Gutschrift von")).toBeInTheDocument();
+    expect(within(confirm).getByText(new RegExp(`${plain.reference}.*${kept.reference}|${kept.reference}.*${plain.reference}`))).toBeInTheDocument();
     expect(db.job(plain.id).state).toBe("submitted");
     await user.click(within(confirm).getByRole("button", { name: "Abnehmen" }));
     expect(await screen.findByText("2 Aufträge abgenommen.", { selector: "p" })).toBeInTheDocument();
+    // Released money has no undo.
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).not.toBeInTheDocument();
     expect(db.job(plain.id).acceptance).toMatchObject({ how: { code: "person" }, accepted_on: "2026-11-19" });
     expect(db.job(kept.id).state).toBe("accepted");
   });

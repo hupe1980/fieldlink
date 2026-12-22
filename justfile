@@ -59,7 +59,7 @@ demo-down:
     docker compose --profile app down --volumes
 
 # ✅ Everything CI runs, in CI order
-ci: fmt-check lint purity test test-db doc wasm catalog guards receiver-check contracts parity site-check site-e2e web-check deny
+ci: fmt-check lint purity test test-db doc wasm catalog guards receiver-check contracts design parity site-check site-e2e web-check deny
     @echo "✅ all checks passed"
 
 # 🎨 Format the workspace
@@ -182,6 +182,17 @@ catalog:
 # Rehearse the receiving systems against the bundled field-work cases
 receiver-check:
     cargo run -q -p fieldlink -- posting check examples/field-work/receiver-conformance --expect
+
+# 🎨 The copies of the stack's design are its generated files, byte for byte;
+#    skipped without a sibling checkout
+design umbrella="../open-utility-stack":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -f "{{umbrella}}/design/stack.css" ]; then echo "🎨 design: no {{umbrella}}, skipped"; exit 0; fi
+    for file in stack.css Icon.tsx; do
+        cmp -s "web/src/ui/$file" "{{umbrella}}/design/$file" \
+            || { echo "🎨 web/src/ui/$file differs from the stack's design/$file: copy it again"; exit 1; }
+    done
 
 # 📜 The appointment@1, erasure@1 and work-request@1 samples pass the stack's
 #    checker, and the vendored profiles are the stack's; skipped without a sibling checkout

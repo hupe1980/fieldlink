@@ -8,6 +8,11 @@ export const common: typeof source = {
     back: "Back",
     close: "Close",
   },
+  undo: {
+    action: "Undo",
+    region: "Notifications",
+    failed: "{sentence} It is back.",
+  },
   error: {
     title: "That did not work",
     offline: "fieldlink is not answering right now. Check the connection and try again.",

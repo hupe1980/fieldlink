@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { announce } from "../ui/announce";
-import { shapes } from "../ui/shapes";
+import { Icon } from "../ui/Icon";
 import type { Measure } from "./domain";
 import { useT } from "./i18n";
 
@@ -46,12 +46,11 @@ export function SharpnessBar({ measure, threshold, darkBelow }: Props) {
 
   if (!measure || !verdict) return <div className="e-sharp" data-verdict="none" aria-hidden="true" />;
   const most = threshold * 10 ** (SPAN - BELOW);
-  const Icon = verdict === "sharp" ? shapes.yes : shapes.mark;
   return (
     <div className="e-sharp" data-verdict={verdict}>
       <div className="e-sharp-head">
         <p className="e-hint">
-          <Icon />
+          <Icon name={verdict === "sharp" ? "check" : "info"} className="icon" />
           {t(`field.capture.photo.${verdict}`)}
         </p>
         <span className="num" aria-hidden="true">

@@ -4,7 +4,7 @@ import { api, call, idempotencyKey, type Schemas } from "../../api/client";
 import type { JobState } from "../../api/contract";
 import type { T } from "../../i18n";
 import { formatDate, formatPostcodes, lastDay } from "../../i18n/format";
-import type { Shape } from "../../ui/icons";
+import type { StatusKind } from "../../ui/Status";
 
 type Package = Schemas["Package"];
 
@@ -12,8 +12,8 @@ type Package = Schemas["Package"];
 export const packageLine = (t: T, pkg: Pick<Package, "count" | "job_type_name" | "postcodes" | "last_due" | "plan">): string =>
   [`${pkg.count} ${pkg.job_type_name}`, formatPostcodes(pkg.postcodes), t("packages.due", { date: formatDate(pkg.last_due) }), pkg.plan ? t("packages.plan", { plan: pkg.plan }) : null].filter(Boolean).join(" · ");
 
-export const PACKAGE_SHAPE: Record<Package["state"], Shape> = { proposed: "open", offered: "wait", taken: "yes", unplaced: "mark" };
-export const JOB_SHAPE: Record<JobState, Shape> = { created: "open", offered: "wait", placed: "yes", unplaced: "mark", cancelled: "no", submitted: "yes", accepted: "yes", settled: "yes", failed: "no" };
+export const PACKAGE_KIND: Record<Package["state"], StatusKind> = { proposed: "neutral", offered: "info", taken: "done", unplaced: "critical" };
+export const JOB_KIND: Record<JobState, StatusKind> = { created: "neutral", offered: "info", placed: "info", unplaced: "critical", cancelled: "neutral", submitted: "info", accepted: "done", settled: "done", failed: "critical" };
 
 /** Where a Paket stands, as the sentence under its name. */
 export function packageStanding(t: T, pkg: Package, offeredAt?: string): string | null {

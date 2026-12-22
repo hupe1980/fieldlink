@@ -113,8 +113,15 @@ describe("a kept photo", () => {
     expect(within(flags).getByText("Ein Foto wurde mit Begründung behalten: Zu dunkel im Raum. Ohne Einwand gilt der Auftrag am 03.12.2026 als abgenommen.")).toBeInTheDocument();
     await user.click(within(flags).getByRole("button", { name: "Gesehen" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Hinweise" })).not.toBeInTheDocument());
-    expect(screen.getByText("Als gesehen vermerkt.")).toBeInTheDocument();
-    expect(db.job(job.id).flags[0]?.seen_at).not.toBeNull();
+    const notes = screen.getByRole("region", { name: "Meldungen" });
+    expect(within(notes).getByText("Als gesehen vermerkt.")).toBeInTheDocument();
+    // Nothing reaches the service while „Rückgängig" is offered.
+    expect(db.job(job.id).flags[0]?.seen_at).toBeNull();
+    await user.click(within(notes).getByRole("button", { name: "Rückgängig" }));
+    expect(await within(await screen.findByRole("region", { name: "Hinweise" })).findByRole("button", { name: "Gesehen" })).toBeInTheDocument();
+    await user.click(within(screen.getByRole("region", { name: "Hinweise" })).getByRole("button", { name: "Gesehen" }));
+    await user.click(within(screen.getByRole("region", { name: "Meldungen" })).getByRole("button", { name: "Schließen" }));
+    await waitFor(() => expect(db.job(job.id).flags[0]?.seen_at).not.toBeNull());
     expect(within(screen.getByRole("region", { name: "Verlauf" })).getByText(/^Hinweis gesehen/, { selector: "li" })).toHaveTextContent(/· von Maria Hoffmann$/);
 
     await user.click(screen.getAllByRole("link", { name: /^Eingang/ })[0] as HTMLElement);

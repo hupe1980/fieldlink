@@ -120,12 +120,12 @@ export function PhotoCapture(props: CaptureProps) {
     <Frame back={props.back} where={props.where} heading={place.capture.label} actions={actions}>
       <Problem error={shutter.error} />
       {shutter.unreadable ? (
-        <Band kind="no" urgent>
+        <Band kind="critical" urgent>
           {t("field.capture.photo.unreadable")}
         </Band>
       ) : null}
       {shutter.noRoom ? (
-        <Band kind="no" urgent>
+        <Band kind="critical" urgent>
           {t("field.capture.photo.noRoom")}
         </Band>
       ) : null}
@@ -162,9 +162,9 @@ export function PhotoCapture(props: CaptureProps) {
           )}
           <p className="e-verdict">
             {photo.sharp || !checked ? (
-              <Status kind="yes">{t("field.capture.photo.isSharp", { measure: photo.sharpness })}</Status>
+              <Status kind="done">{t("field.capture.photo.isSharp", { measure: photo.sharpness })}</Status>
             ) : (
-              <Status kind="mark">{t("field.capture.photo.isBlurred", { measure: photo.sharpness, threshold: photo.threshold })}</Status>
+              <Status kind="info">{t("field.capture.photo.isBlurred", { measure: photo.sharpness, threshold: photo.threshold })}</Status>
             )}
           </p>
           {isLocal(photo.digest) ? <p className="soft">{t("field.capture.photo.onPhone")}</p> : null}

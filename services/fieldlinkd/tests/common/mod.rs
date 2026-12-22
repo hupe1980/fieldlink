@@ -49,6 +49,42 @@ pub fn sample_dir() -> PathBuf {
     repo().join("examples/musterstadt")
 }
 
+/// The sample list with every due date before `today` (ISO) moved to two weeks after it:
+/// production runs on the real clock, and the import refuses a deadline in the past.
+pub fn due_from(list: &[u8], today: &str) -> Vec<u8> {
+    // `dd.mm.yyyy` as `yyyy-mm-dd`, which orders as text.
+    let iso = |field: &[u8]| match field {
+        [d1, d2, b'.', m1, m2, b'.', y1, y2, y3, y4] => {
+            let iso = [*y1, *y2, *y3, *y4, b'-', *m1, *m2, b'-', *d1, *d2];
+            iso.iter()
+                .all(|byte| byte.is_ascii_digit() || *byte == b'-')
+                .then(|| String::from_utf8(iso.to_vec()).unwrap())
+        }
+        _ => None,
+    };
+    let later = time::Date::parse(today, &time::format_description::well_known::Iso8601::DATE)
+        .unwrap()
+        + time::Duration::days(14);
+    let later = format!(
+        "{:02}.{:02}.{}",
+        later.day(),
+        u8::from(later.month()),
+        later.year()
+    );
+    let mut out = Vec::with_capacity(list.len());
+    for field in list.split_inclusive(|byte| matches!(byte, b';' | b'\r' | b'\n')) {
+        let (value, end) = field.split_at(
+            field.len() - usize::from(matches!(field.last(), Some(b';' | b'\r' | b'\n'))),
+        );
+        match iso(value) {
+            Some(due) if due.as_str() < today => out.extend_from_slice(later.as_bytes()),
+            _ => out.extend_from_slice(value),
+        }
+        out.extend_from_slice(end);
+    }
+    out
+}
+
 pub fn sample(name: &str) -> Vec<u8> {
     std::fs::read(sample_dir().join(name)).unwrap()
 }
@@ -472,7 +508,8 @@ impl Ctx {
     /// Imports the sample list and has its firm take the package: 40 placed jobs of
     /// `elektro-meier`. The package's id.
     pub async fn taken_sample(&self) -> String {
-        let result = self.import("liste.csv", &sample("liste.csv")).await;
+        let list = due_from(&sample("liste.csv"), &self.state.today().iso());
+        let result = self.import("liste.csv", &list).await;
         let package = result["packages"][0]["id"].as_str().unwrap().to_owned();
         self.take(&package).await;
         package

@@ -15,7 +15,7 @@ import { DOCS_SITE } from "../ui/record/RecordPage";
 import { formatDate, lastDay } from "../i18n/format";
 import { announce, focusOn } from "../ui/announce";
 import { Button } from "../ui/Button";
-import { CheckIcon } from "../ui/icons";
+import { Icon } from "../ui/Icon";
 import { Page } from "../ui/Page";
 import { problemLine } from "../ui/states";
 import { Status } from "../ui/Status";
@@ -188,7 +188,7 @@ export function Road() {
       }
     >
       {run.error ? (
-        <p className="notice no mb-4" role="alert">
+        <p className="notice critical mb-4" role="alert">
           {problemLine(t, run.error)}
         </p>
       ) : null}
@@ -201,7 +201,7 @@ export function Road() {
           return (
             <li key={step} {...(result ? { "data-done": "" } : {})}>
               <span className="n" aria-hidden="true">
-                {result ? <CheckIcon /> : null}
+                {result ? <Icon name="check" className="icon" /> : null}
               </span>
               <div className="body">
                 <div className="head">
@@ -262,7 +262,7 @@ export function Road() {
                     {step === "result" ? (
                       <>
                         <p className="row">
-                          <Status kind={received.data?.signature_valid === false ? "no" : "yes"}>{t(received.data?.signature_valid === false ? "dev.signatureInvalid" : "dev.signatureValid")}</Status>
+                          <Status kind={received.data?.signature_valid === false ? "critical" : "done"}>{t(received.data?.signature_valid === false ? "dev.signatureInvalid" : "dev.signatureValid")}</Status>
                           <Link to="/dev/empfaenger">{t("dev.toSink")}</Link>
                         </p>
                         {resultDocument.data ? (

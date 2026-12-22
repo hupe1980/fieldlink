@@ -1,5 +1,5 @@
 // Shared end-to-end helpers: fail on script errors and policy violations, run
-// axe with the WCAG 2.2 AA tags in both colour schemes, and walk the road by
+// axe with the WCAG 2.2 AA tags in light, dark and more contrast, and walk the road by
 // its screens. Nothing here knows whether the service is real or the mock.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -10,7 +10,11 @@ export const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 /** Collect what must never happen on a page. */
 export function watch(page: Page) {
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(`script error: ${error.message}`));
+  page.on("pageerror", (error) => {
+    // stack.css opts into cross-document view transitions; a navigation that interrupts one only skips the animation.
+    if (/^Transition was aborted because of invalid state/.test(error.message)) return;
+    problems.push(`script error: ${error.message}`);
+  });
   page.on("console", (message) => {
     if (message.type() === "error" && /Content.Security.Policy|Refused to (load|execute|apply|connect|frame)/i.test(message.text())) {
       // An e-mail's inline styles are refused by design: the message is read with its styles removed.
@@ -30,19 +34,27 @@ export async function settle(page: Page) {
 export async function violations(page: Page): Promise<string[]> {
   // The outbox shows an e-mail in a sandboxed frame no script may enter; the message is the service's document.
   const results = await new AxeBuilder({ page }).withTags(WCAG).exclude(".mail-frame").analyze();
-  return results.violations.map((v) => `${v.id} (${v.impact}) — ${v.help} — ${v.nodes.length}× ${v.nodes[0]?.target.join(" ")}`);
+  return results.violations.map((v) => {
+    const node = v.nodes[0];
+    const covered = node?.any[0]?.relatedNodes?.map((related) => related.html.slice(0, 80)).join(", ");
+    return `${v.id} (${v.impact}) — ${v.help} — ${v.nodes.length}× ${node?.html.slice(0, 120)}${node?.any[0]?.message ? ` — ${node.any[0].message}` : ""}${covered ? ` — near ${covered}` : ""}`;
+  });
 }
 
-/** No violation in the light scheme and none in the dark one. */
+/** No violation in the light scheme, the dark one, and under more contrast. */
 export async function expectAccessible(page: Page, screen: string) {
   await settle(page);
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
+  for (const [colorScheme, contrast] of [
+    ["light", "no-preference"],
+    ["dark", "no-preference"],
+    ["light", "more"],
+  ] as const) {
+    await page.emulateMedia({ colorScheme, contrast });
     // Colours ease into the other scheme; axe must read the settled ones.
     await page.waitForTimeout(250);
-    expect(await violations(page), `${screen} (${colorScheme})`).toEqual([]);
+    expect(await violations(page), `${screen} (${colorScheme}${contrast === "more" ? ", more contrast" : ""})`).toEqual([]);
   }
-  await page.emulateMedia({ colorScheme: "light" });
+  await page.emulateMedia({ colorScheme: "light", contrast: "no-preference" });
 }
 
 /** Nothing is wider than the screen. */

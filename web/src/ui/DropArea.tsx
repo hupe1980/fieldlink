@@ -1,5 +1,5 @@
 import { Button, DropZone, FileTrigger } from "react-aria-components";
-import { SheetIcon } from "./icons";
+import { Icon } from "./Icon";
 
 type Props = {
   label: string;
@@ -30,7 +30,7 @@ export function DropArea({ label, hint, onFile, onRefuse, isDisabled = false }: 
         }}
       >
         <Button className="drop-button" isDisabled={isDisabled}>
-          <SheetIcon />
+          <Icon name="doc" className="icon" />
           {label}
           <small>{hint}</small>
         </Button>

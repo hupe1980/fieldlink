@@ -82,12 +82,12 @@ function Taking({ job, home, visit }: { job: JobDetail; home: Home; visit: strin
     >
       <Problem error={shutter.error} />
       {shutter.unreadable ? (
-        <Band kind="no" urgent>
+        <Band kind="critical" urgent>
           {t("field.capture.photo.unreadable")}
         </Band>
       ) : null}
       {shutter.noRoom ? (
-        <Band kind="no" urgent>
+        <Band kind="critical" urgent>
           {t("field.capture.photo.noRoom")}
         </Band>
       ) : null}

@@ -6,6 +6,39 @@ All notable changes to fieldlink. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-22
+
+### Changed
+
+- The screens use the Open Utility Stack's design: its `stack.css` and `Icon.tsx`,
+  copied whole and compared by `just design`; the stack's colours, type ramp, radii,
+  motion and layout (a 232 px rail, a 52 px top bar). fieldlink's `tokens.css` keeps
+  only what the stack has no token for. The phone pages read at page sizes.
+- A status is its word, the stack's icon and its tint: `critical`, `soon`, `done`,
+  `info`, or grey text in a hairline outline. The five shapes are gone, on the docs site
+  too.
+- The Desk's top bar stays in place: search, ⌘K and the keys sheet are always in reach.
+- Pausing and resuming a subscription, removing it and marking a flag seen happen at
+  once and offer „Rückgängig" for ten seconds; removing and marking seen send their
+  request only when the window closes or the page hides; a reload that overtakes the
+  request keeps the item hidden, in the Eingang too. Revoking a Monteur's link and
+  discarding a kept visit still ask first. The acceptance question lists the jobs by
+  firm; unassigning started jobs lists them.
+- A loading view shows nothing for 300 ms before its skeleton.
+- The Akte's HTML, the mails and the docs site take the stack's colours.
+
+### Added
+
+- ⌘K or Ctrl K: a palette of every area and command, loaded when first opened. The keys
+  sheet holds the scheme (system, light, dark) beside the language.
+- `/dev/gallery`: every component in every state, the scheme by `?theme`; axe reads it
+  in light, dark and more contrast, and every end-to-end screen under more contrast too.
+- Guards: no raw colour, duration or font size outside the tokens files, weights 400
+  and 600 only, no letter-spacing, every `aria-label` from the catalogue, no stack
+  token redefined, matching stamps; the household page is guarded as a light entry.
+- `CLA.md`, `CONTRIBUTING.md` and the pull request template: contributions come under
+  the Platform Contributor License Agreement.
+
 ## [0.7.0] — 2026-12-16
 
 ### Added
@@ -303,7 +336,8 @@ statement and an Akte anyone can verify offline.
   Einsatz, German first with an English translation.
 - The docs site with the playground and the offline Akte verifier.
 
-[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/hupe1980/fieldlink/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.8.0
 [0.7.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.7.0
 [0.6.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.6.0
 [0.5.0]: https://github.com/hupe1980/fieldlink/releases/tag/v0.5.0

@@ -112,9 +112,9 @@ export function ScanCapture(props: CaptureProps) {
           </>
         )}
         <div role="status">
-          {matches ? <Band kind="yes">{t("field.capture.scan.match")}</Band> : null}
+          {matches ? <Band kind="done">{t("field.capture.scan.match")}</Band> : null}
           {mismatch ? (
-            <Band kind="no">
+            <Band kind="critical">
               <p>{t("field.capture.scan.mismatch", { expected: expected ?? "", actual: serial })}</p>
               <p className="soft">{t("field.capture.scan.wrongMeter")}</p>
             </Band>

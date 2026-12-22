@@ -19,6 +19,7 @@ import { Route as DeskImportRouteImport } from './routes/desk/import'
 import { Route as DevIndexRouteImport } from './routes/dev/index'
 import { Route as DevEinsatzRouteImport } from './routes/dev/einsatz'
 import { Route as DevEmpfaengerRouteImport } from './routes/dev/empfaenger'
+import { Route as DevGalleryRouteImport } from './routes/dev/gallery'
 import { Route as DevMailRouteImport } from './routes/dev/mail'
 import { Route as FIndexRouteImport } from './routes/f/index'
 import { Route as FMonteureRouteImport } from './routes/f/monteure'
@@ -84,6 +85,11 @@ const DevEinsatzRoute = DevEinsatzRouteImport.update({
 const DevEmpfaengerRoute = DevEmpfaengerRouteImport.update({
   id: '/empfaenger',
   path: '/empfaenger',
+  getParentRoute: () => DevRoute,
+} as any)
+const DevGalleryRoute = DevGalleryRouteImport.update({
+  id: '/gallery',
+  path: '/gallery',
   getParentRoute: () => DevRoute,
 } as any)
 const DevMailRoute = DevMailRouteImport.update({
@@ -176,6 +182,7 @@ export interface FileRoutesByFullPath {
   '/desk/import': typeof DeskImportRoute
   '/dev/einsatz': typeof DevEinsatzRoute
   '/dev/empfaenger': typeof DevEmpfaengerRoute
+  '/dev/gallery': typeof DevGalleryRoute
   '/dev/mail': typeof DevMailRoute
   '/f/monteure': typeof FMonteureRoute
   '/desk/': typeof DeskIndexRoute
@@ -201,6 +208,7 @@ export interface FileRoutesByTo {
   '/desk/import': typeof DeskImportRoute
   '/dev/einsatz': typeof DevEinsatzRoute
   '/dev/empfaenger': typeof DevEmpfaengerRoute
+  '/dev/gallery': typeof DevGalleryRoute
   '/dev/mail': typeof DevMailRoute
   '/f/monteure': typeof FMonteureRoute
   '/desk': typeof DeskIndexRoute
@@ -230,6 +238,7 @@ export interface FileRoutesById {
   '/desk/import': typeof DeskImportRoute
   '/dev/einsatz': typeof DevEinsatzRoute
   '/dev/empfaenger': typeof DevEmpfaengerRoute
+  '/dev/gallery': typeof DevGalleryRoute
   '/dev/mail': typeof DevMailRoute
   '/f/monteure': typeof FMonteureRoute
   '/desk/': typeof DeskIndexRoute
@@ -260,6 +269,7 @@ export interface FileRouteTypes {
     | '/desk/import'
     | '/dev/einsatz'
     | '/dev/empfaenger'
+    | '/dev/gallery'
     | '/dev/mail'
     | '/f/monteure'
     | '/desk/'
@@ -285,6 +295,7 @@ export interface FileRouteTypes {
     | '/desk/import'
     | '/dev/einsatz'
     | '/dev/empfaenger'
+    | '/dev/gallery'
     | '/dev/mail'
     | '/f/monteure'
     | '/desk'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/desk/import'
     | '/dev/einsatz'
     | '/dev/empfaenger'
+    | '/dev/gallery'
     | '/dev/mail'
     | '/f/monteure'
     | '/desk/'
@@ -410,6 +422,13 @@ declare module '@tanstack/react-router' {
       path: '/empfaenger'
       fullPath: '/dev/empfaenger'
       preLoaderRoute: typeof DevEmpfaengerRouteImport
+      parentRoute: typeof DevRoute
+    }
+    '/dev/gallery': {
+      id: '/dev/gallery'
+      path: '/gallery'
+      fullPath: '/dev/gallery'
+      preLoaderRoute: typeof DevGalleryRouteImport
       parentRoute: typeof DevRoute
     }
     '/dev/mail': {
@@ -562,6 +581,7 @@ const DeskRouteWithChildren = DeskRoute._addFileChildren(DeskRouteChildren)
 interface DevRouteChildren {
   DevEinsatzRoute: typeof DevEinsatzRoute
   DevEmpfaengerRoute: typeof DevEmpfaengerRoute
+  DevGalleryRoute: typeof DevGalleryRoute
   DevMailRoute: typeof DevMailRoute
   DevIndexRoute: typeof DevIndexRoute
 }
@@ -569,6 +589,7 @@ interface DevRouteChildren {
 const DevRouteChildren: DevRouteChildren = {
   DevEinsatzRoute: DevEinsatzRoute,
   DevEmpfaengerRoute: DevEmpfaengerRoute,
+  DevGalleryRoute: DevGalleryRoute,
   DevMailRoute: DevMailRoute,
   DevIndexRoute: DevIndexRoute,
 }

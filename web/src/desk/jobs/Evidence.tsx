@@ -30,7 +30,7 @@ export function EvidencePhoto({ jobId, photo, label, measured = true }: { jobId:
       {measured ? (
         <div className="stack gap-1">
           <span className="num">{t("visit.sharpness", { measure: photo.sharpness, threshold: photo.threshold })}</span>
-          {photo.kept ? <Status kind="mark">{keptText(t, photo.kept)}</Status> : null}
+          {photo.kept ? <Status kind="info">{keptText(t, photo.kept)}</Status> : null}
         </div>
       ) : null}
       <Sheet title={label} isOpen={large} onOpenChange={setLarge}>
@@ -50,7 +50,7 @@ function Value({ jobId, capture }: { jobId: string; capture: Capture }) {
     return (
       <div className="stack gap-1">
         <span>
-          <span className="font-mono text-ink">{scan.serial}</span>
+          <span className="font-mono text-text">{scan.serial}</span>
           <span className="soft">{` · ${t(scan.entered === "scanned" ? "visit.scanned" : "visit.typed")}`}</span>
         </span>
         {scan.raw !== scan.serial ? (

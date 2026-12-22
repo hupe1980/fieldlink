@@ -14,6 +14,7 @@ import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, problemText } from "../../ui/states";
 import { Status } from "../../ui/Status";
+import { useHidden } from "../../ui/undo";
 import { hostOf } from "../format";
 import { AREAS, areaLabel, filtersLabel, filtersOf, type Area, type Filter } from "./filters";
 import { Rows, type RowColumn } from "./Rows";
@@ -24,7 +25,7 @@ type Subscription = Schemas["Subscription"];
 
 export function SubscriptionState({ subscription }: { subscription: Pick<Subscription, "state"> }) {
   const t = useT();
-  return <Status kind={subscription.state === "active" ? "yes" : "mark"}>{t(`abos.state.${subscription.state}`)}</Status>;
+  return <Status kind={subscription.state === "active" ? "done" : "info"}>{t(`abos.state.${subscription.state}`)}</Status>;
 }
 
 type Faults = { name?: string | undefined; url?: string | undefined; filters?: string | undefined; other?: string | undefined };
@@ -136,6 +137,8 @@ export function Abos() {
   const navigate = useNavigate({ from: "/desk/abos/" });
   const queryClient = useQueryClient();
   const { data } = useSuspenseQuery(subscriptionsQuery);
+  const hidden = useHidden();
+  const rows = data.items.filter((item) => !hidden.has(item.id));
   const [secret, setSecret] = useState<string | null>(null);
   const [made, setMade] = useState<string>();
   const open = (on: boolean) => void navigate({ search: on ? { neu: 1 as const } : {}, replace: !on });
@@ -165,11 +168,11 @@ export function Abos() {
           {made}
         </p>
       ) : null}
-      {data.items.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState title={t("abos.empty")} />
       ) : (
         <div className="card table-wrap">
-          <Rows label={t("abos.table")} columns={columns} rows={data.items} rowId={(row) => row.id} href={(row) => `/desk/abos/${row.id}`} />
+          <Rows label={t("abos.table")} columns={columns} rows={rows} rowId={(row) => row.id} href={(row) => `/desk/abos/${row.id}`} />
         </div>
       )}
       <Create

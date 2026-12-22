@@ -22,7 +22,7 @@ export function Summary({ summary, sent = false }: { summary: Ended["summary"]; 
       </ul>
       {summary.held ? (
         <p className="e-held">
-          <Status kind="mark">{t("field.done.held")}</Status>
+          <Status kind="info">{t("field.done.held")}</Status>
         </p>
       ) : null}
     </>

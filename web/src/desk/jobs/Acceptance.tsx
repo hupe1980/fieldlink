@@ -19,7 +19,7 @@ export function Acceptance({ job }: { job: Job }) {
       {job.notice ? <p className="soft m-0">{job.notice.sentence}</p> : null}
       {waiting && job.notice ? (
         <p className="m-0">
-          <Status kind="wait">
+          <Status kind="info">
             {job.working_days_left === null
               ? t("acceptance.waiting", { date: formatDate(job.notice.accept_by) })
               : job.working_days_left <= 1
@@ -31,7 +31,7 @@ export function Acceptance({ job }: { job: Job }) {
       {job.acceptance ? (
         <div>
           <p className="m-0">
-            <Status kind="yes">{t("acceptance.accepted", { date: formatDate(job.acceptance.accepted_on), how: job.acceptance.how.label })}</Status>
+            <Status kind="done">{t("acceptance.accepted", { date: formatDate(job.acceptance.accepted_on), how: job.acceptance.how.label })}</Status>
           </p>
           {job.acceptance.reserved.length > 0 ? <p className="mt-1 mb-0">{t("acceptance.reserved", { labels: labels(job.acceptance.reserved) })}</p> : null}
         </div>
@@ -40,7 +40,7 @@ export function Acceptance({ job }: { job: Job }) {
         <ul className="returns">
           {job.objections.map((objection) => (
             <li key={objection.id}>
-              <Status kind="no">
+              <Status kind="critical">
                 <span className="wrap">{t("acceptance.returned", { date: formatDate(objection.created_at), labels: labels(objection.defects) })}</span>
               </Status>
               {objection.note ? <blockquote className="quote">{objection.note}</blockquote> : null}

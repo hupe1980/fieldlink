@@ -5,7 +5,7 @@ import { arrivalQuery } from "../../api/queries";
 import { useT } from "../../i18n";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
-import { InfoIcon, shapes } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { Select, type Option } from "../../ui/Select";
 import { problemText } from "../../ui/states";
 import { DoneStep } from "./DoneStep";
@@ -31,7 +31,6 @@ export function ColumnsStep({ id }: { id: string }) {
   const options: Option[] = [{ id: UNUSED, label: t("import.unused"), divide: true }, ...FIELDS.map((field) => ({ id: field, label: t(`import.fields.${field}`) }))];
   const notices = mappingNotices(t, view);
   const typeMapped = Object.values(view.mapping).includes("type");
-  const Mark = shapes.mark;
 
   const choose = (index: number, value: string) => {
     const field = value === UNUSED ? null : (value as Field);
@@ -59,13 +58,13 @@ export function ColumnsStep({ id }: { id: string }) {
       <ul className="notices" id="mapping-notices" tabIndex={-1}>
         {notices.length === 0 ? <li className="soft">{t("import.recognised")}</li> : null}
         {notices.map((notice) => (
-          <li key={notice.text} className={notice.kind === "missing" ? "notice warn" : notice.kind === "unmapped" ? "notice" : "soft"}>
-            {notice.kind === "missing" ? <Mark /> : notice.kind === "unmapped" ? <InfoIcon /> : null}
+          <li key={notice.text} className={notice.kind === "missing" ? "notice critical" : notice.kind === "unmapped" ? "notice" : "soft"}>
+            {notice.kind === "missing" ? <Icon name="info" className="icon" /> : notice.kind === "unmapped" ? <Icon name="info" className="icon" /> : null}
             {notice.text}
           </li>
         ))}
         {save.error ? (
-          <li className="notice no" role="alert">
+          <li className="notice critical" role="alert">
             {problemText(t, save.error)}
           </li>
         ) : null}

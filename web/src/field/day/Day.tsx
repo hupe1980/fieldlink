@@ -14,7 +14,7 @@ import { useT } from "../i18n";
 import { dayPath, jobPath } from "../paths";
 import { Problem } from "../Problem";
 import { useDay, useHome, type Home } from "../queries";
-import { addressLine, JOB_SHAPE, mapLink, serialTail, shortDay } from "../words";
+import { addressLine, JOB_KIND, mapLink, serialTail, shortDay } from "../words";
 import { Scanner } from "./Scanner";
 
 /** The day by building: what is his today, the meters of a cellar together, and the scan that opens any of them. */
@@ -51,12 +51,12 @@ function DayOf({ home }: { home: Home }) {
   const waitOf = (job: string): WaitingVisit | undefined => waiting.find((wait) => wait.job === job);
   const needs = waiting.filter((wait) => wait.state === "needs").length;
   const stored = waiting.length - needs;
-  const stateOf = (job: { id: string; state: keyof typeof JOB_SHAPE; state_label: string }) => {
+  const stateOf = (job: { id: string; state: keyof typeof JOB_KIND; state_label: string }) => {
     const wait = waitOf(job.id);
-    if (wait) return wait.state === "needs" ? { kind: "no" as const, label: t("field.waiting.needs") } : { kind: "wait" as const, label: t(wait.state === "sending" ? "field.waiting.sending" : "field.waiting.stored") };
+    if (wait) return wait.state === "needs" ? { kind: "critical" as const, label: t("field.waiting.needs") } : { kind: "info" as const, label: t(wait.state === "sending" ? "field.waiting.sending" : "field.waiting.stored") };
     // Until the day is read again its row still says open or begun; the service's own word wins once it has one.
-    if (hasArrived(job.id) && (job.state === "open" || job.state === "started")) return { kind: "yes" as const, label: t("field.waiting.arrived") };
-    return { kind: JOB_SHAPE[job.state], label: job.state_label };
+    if (hasArrived(job.id) && (job.state === "open" || job.state === "started")) return { kind: "done" as const, label: t("field.waiting.arrived") };
+    return { kind: JOB_KIND[job.state], label: job.state_label };
   };
   const others = home.days.filter((other) => other.day !== shown);
 
@@ -81,7 +81,7 @@ function DayOf({ home }: { home: Home }) {
     >
       <p className="e-lead">{t("field.day.hello", { name: first })}</p>
       {waiting.length > 0 ? (
-        <Band kind={needs > 0 ? "no" : "warn"}>
+        <Band kind={needs > 0 ? "critical" : "info"}>
           {stored > 0 ? <p>{t("field.waiting.count", { count: stored })}</p> : null}
           {needs > 0 ? <p>{t("field.waiting.needsCount", { count: needs })}</p> : null}
         </Band>

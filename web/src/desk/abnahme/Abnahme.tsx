@@ -11,7 +11,7 @@ import { formatDate } from "../../i18n/format";
 import { placeOf } from "../jobs/address";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
-import { shapes } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, problemText, Skeleton } from "../../ui/states";
@@ -22,6 +22,13 @@ const route = getRouteApi("/desk/abnahme");
 type Result = { sentence: string; refused: string[] };
 
 /** Every job that waits for acceptance, the marked ones first: accept several at once, or one, or report a defect. */
+/** The selected jobs by firm, in the order they appear. */
+const byFirm = (jobs: readonly AcceptanceItem[]) => {
+  const groups = new Map<string, AcceptanceItem[]>();
+  for (const job of jobs) groups.set(job.firm_name, [...(groups.get(job.firm_name) ?? []), job]);
+  return [...groups];
+};
+
 export function Abnahme() {
   const t = useT();
   const search = route.useSearch();
@@ -32,8 +39,6 @@ export function Abnahme() {
   const counts = useQuery(waitingCountQuery);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<Result>();
-  const Yes = shapes.yes;
-  const No = shapes.no;
 
   const items = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
   const picked = useMemo(() => new Set(search.auswahl?.split(",") ?? []), [search.auswahl]);
@@ -106,7 +111,7 @@ export function Abnahme() {
 
       {result ? (
         <div className={`notice ${result.refused.length > 0 ? "no" : ""} mb-4`} id="abnahme-result" tabIndex={-1}>
-          {result.refused.length > 0 ? <No /> : <Yes />}
+          {result.refused.length > 0 ? <Icon name="warn" className="icon" /> : <Icon name="check" className="icon" />}
           <div>
             {result.sentence ? <p className="m-0">{result.sentence}</p> : null}
             {result.refused.length > 0 ? (
@@ -190,11 +195,11 @@ export function Abnahme() {
                     </td>
                     <td className="c-date num" data-label={t("abnahme.columns.acceptBy")}>
                       {formatDate(item.accept_by)}
-                      <span className="cell-note">{item.working_days_left > 1 ? t("abnahme.daysLeft", { count: item.working_days_left }) : t("abnahme.today")}</span>
+                      {item.working_days_left > 1 ? <span className="cell-note">{t("abnahme.daysLeft", { count: item.working_days_left })}</span> : <Status kind="soon">{t("abnahme.today")}</Status>}
                     </td>
                     <td className="c-marks">
                       {item.marks.map((mark) => (
-                        <Status key={mark.kind} kind="mark">
+                        <Status key={mark.kind} kind="info">
                           {t(`abnahme.mark.${mark.kind}`)}
                         </Status>
                       ))}
@@ -233,6 +238,15 @@ export function Abnahme() {
 
       <Sheet title={t("abnahme.confirmTitle", { count: selected.length })} role="alertdialog" isOpen={confirming} onOpenChange={setConfirming}>
         <p>{t("abnahme.confirmText", { count: selected.length })}</p>
+        <p className="label">{t("abnahme.goesOut")}</p>
+        <ul className="goes-out">
+          {byFirm(selected).map(([firm, jobs]) => (
+            <li key={firm}>
+              <strong>{t("abnahme.firmJobs", { firm, count: jobs.length })}</strong>
+              <span className="soft num">{jobs.map((job) => job.reference).join(", ")}</span>
+            </li>
+          ))}
+        </ul>
         <div className="sheet-actions">
           <Button variant="primary" large isPending={accept.isPending} onPress={() => accept.mutate(selected)}>
             {t("abnahme.accept")}

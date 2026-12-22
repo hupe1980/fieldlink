@@ -168,7 +168,7 @@ describe("a subscription's page", () => {
     expect(router.state.location.search).toEqual({});
   });
 
-  it("renews the secret behind a confirmation, pauses, resumes and deletes", async () => {
+  it("renews the secret behind a confirmation, pauses with undo, and deletes with undo", async () => {
     const { subscription, secret } = seedSubscription();
     const { user, router } = renderAt(`/desk/abos/${subscription.id}`);
     await user.click(await screen.findByRole("button", { name: "Geheimnis erneuern" }));
@@ -184,16 +184,25 @@ describe("a subscription's page", () => {
     expect(everywhere()).not.toContain("whsec_");
 
     await user.click(screen.getByRole("button", { name: "Anhalten" }));
-    expect(await screen.findByText("Das Abo ist angehalten.", { selector: "p" })).toBeInTheDocument();
+    const notes = screen.getByRole("region", { name: "Meldungen" });
+    expect(await within(notes).findByText("Das Abo ist angehalten.")).toBeInTheDocument();
     expect(screen.getByText(/^seit 19\.11\.2026: /)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Fortsetzen" }));
-    expect(await screen.findByText("Das Abo läuft wieder.", { selector: "p" })).toBeInTheDocument();
+    await user.click(within(notes).getByRole("button", { name: "Rückgängig" }));
+    expect(await screen.findByRole("button", { name: "Anhalten" })).toBeInTheDocument();
+    expect(db.world.db.subscriptions.find((item) => item.id === subscription.id)?.state).toBe("active");
 
+    // Removing shows at once; the service hears of it only when the undo window closes.
     await user.click(screen.getByRole("button", { name: "Löschen" }));
-    const remove = await screen.findByRole("alertdialog", { name: "Abo und Zustellprotokoll löschen?" });
-    await user.click(within(remove).getByRole("button", { name: "Löschen" }));
     expect(await screen.findByRole("heading", { name: "Noch kein Abo." })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/desk/abos");
+    expect(db.world.db.subscriptions).toHaveLength(1);
+    await user.click(within(screen.getByRole("region", { name: "Meldungen" })).getByRole("button", { name: "Rückgängig" }));
+    expect(await screen.findByRole("row", { name: new RegExp(subscription.name) })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("row", { name: new RegExp(subscription.name) }));
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(within(await screen.findByRole("region", { name: "Meldungen" })).getAllByRole("button", { name: "Schließen" })[0] as HTMLElement);
+    await waitFor(() => expect(db.world.db.subscriptions).toHaveLength(0));
   });
 });
 

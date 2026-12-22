@@ -4,7 +4,7 @@ import type { FirmJob } from "../../api/contract";
 import { useT } from "../../i18n";
 import { formatAgreed, formatDate, formatDateTime, formatWish } from "../../i18n/format";
 import { Button } from "../../ui/Button";
-import { shapes } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { MoneyLines } from "../../ui/MoneyLines";
 import { Sheet } from "../../ui/Sheet";
 import { Status } from "../../ui/Status";
@@ -26,7 +26,6 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
   // Newest first: what happened last is what the office asks about.
   const visits = read ? [...read.visits].reverse() : [];
   const rework = read?.rework ?? known?.rework ?? null;
-  const Mark = shapes.mark;
 
   return (
     <Sheet title={title} isOpen={Boolean(id)} onOpenChange={(open) => !open && onClose()}>
@@ -34,8 +33,8 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
         <>
           <p className="soft">{[[job.postcode, job.town].filter(Boolean).join(" "), job.job_type_name].filter(Boolean).join(" · ")}</p>
           {rework ? (
-            <div className="notice warn rework">
-              <Mark />
+            <div className="notice info rework">
+              <Icon name="info" className="icon" />
               <div className="stack gap-2">
                 <p className="m-0 strong">{t("firmMoney.reworkBand", { returns: rework.returns, labels: labels(rework.defects) })}</p>
                 {rework.note ? <blockquote className="quote">{rework.note}</blockquote> : null}
@@ -119,14 +118,14 @@ export function JobPanel({ id, known, onClose, onAssign }: Props) {
               {read.notice ? <p className="soft m-0">{read.notice.sentence}</p> : null}
               {read.acceptance ? (
                 <p className="m-0">
-                  <Status kind="yes">{t("firmMoney.accepted", { date: formatDate(read.acceptance.accepted_on), how: read.acceptance.how.label })}</Status>
+                  <Status kind="done">{t("firmMoney.accepted", { date: formatDate(read.acceptance.accepted_on), how: read.acceptance.how.label })}</Status>
                 </p>
               ) : null}
               {read.objections.length > 0 ? (
                 <ul className="returns">
                   {read.objections.map((objection) => (
                     <li key={objection.id}>
-                      <Status kind="no">
+                      <Status kind="critical">
                         <span className="wrap">{t("firmMoney.returned", { date: formatDate(objection.created_at), labels: labels(objection.defects) })}</span>
                       </Status>
                       {objection.note ? <blockquote className="quote">{objection.note}</blockquote> : null}

@@ -6,14 +6,14 @@ import { formatDate } from "../../i18n/format";
 import { Button } from "../Button";
 import { Sheet } from "../Sheet";
 import { Copy } from "../Copy";
-import { InfoIcon } from "../icons";
-import type { Shape } from "../shapes";
+import { Icon } from "../Icon";
+import type { StatusKind } from "../Status";
 import { Status } from "../Status";
 
 /** `3f2a 9c11 b7e0 …`: a fingerprint in groups a person can compare. */
 export const grouped = (fingerprint: string) => fingerprint.replace(/\s+/g, "").replace(/(.{4})(?=.)/g, "$1 ");
 
-export const STATEMENT_SHAPE: Record<StatementState, Shape> = { open: "open", review: "wait", sealed: "yes", paid: "yes" };
+export const STATEMENT_KIND: Record<StatementState, StatusKind> = { open: "neutral", review: "info", sealed: "done", paid: "done" };
 
 /** „am 18.12.2026" before sealing, the day it was sealed after. */
 export const sealText = (t: ReturnType<typeof useT>, statement: Pick<Statement, "seal_on" | "sealed_at">) =>
@@ -22,18 +22,17 @@ export const sealText = (t: ReturnType<typeof useT>, statement: Pick<Statement, 
 /** The statement's sentence, its notice, and its facts; the digest and key once sealed. */
 export function StatementFacts({ statement, firm = false }: { statement: Statement; firm?: boolean }) {
   const t = useT();
-  const Info = InfoIcon;
   return (
     <>
       <div className="notice statement-notice mb-4">
-        <Info />
+        <Icon name="info" className="icon" />
         <p className="m-0">{statement.notice}</p>
       </div>
       <dl className="statement-facts">
         <div>
           <dt>{t("statement.state")}</dt>
           <dd>
-            <Status kind={STATEMENT_SHAPE[statement.state]}>{statement.state_label}</Status>
+            <Status kind={STATEMENT_KIND[statement.state]}>{statement.state_label}</Status>
           </dd>
         </div>
         <div>
@@ -70,7 +69,7 @@ export function StatementFacts({ statement, firm = false }: { statement: Stateme
             <dt>{t("statement.key")}</dt>
             <dd className="row gap-2">
               <code className="digest">{statement.key_fingerprint ? grouped(statement.key_fingerprint) : statement.kid}</code>
-              {statement.development ? <Status kind="mark">{t("statement.developmentKey")}</Status> : null}
+              {statement.development ? <Status kind="info">{t("statement.developmentKey")}</Status> : null}
             </dd>
           </div>
         ) : null}
@@ -120,7 +119,7 @@ export function LinesTable({ lines, jobLink, actions }: LinesProps) {
               {line.amount.text}
             </td>
             <td>
-              {line.objected_on ? <Status kind="mark">{t("statement.objectedOn", { date: formatDate(line.objected_on) })}</Status> : null}
+              {line.objected_on ? <Status kind="info">{t("statement.objectedOn", { date: formatDate(line.objected_on) })}</Status> : null}
               {line.carried_from ? <span className="cell-note">{t("statement.carried", { week: line.carried_from.label })}</span> : null}
             </td>
             <td className="c-actions">{actions(line)}</td>

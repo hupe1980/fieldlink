@@ -4,7 +4,7 @@ import { ApiProblem } from "../../api/problem";
 import { useT } from "../../i18n";
 import { announce } from "../announce";
 import { Button } from "../Button";
-import { DownloadIcon } from "../icons";
+import { Icon } from "../Icon";
 import { problemText } from "../states";
 
 /** The server's file name from `Content-Disposition`, or the fallback. */
@@ -43,7 +43,7 @@ export function Download({ jobId, reference }: { jobId: string; reference: strin
   return (
     <div className="record-download">
       <Button variant="primary" isPending={fetchBundle.isPending} onPress={() => fetchBundle.mutate()}>
-        <DownloadIcon />
+        <Icon name="download" className="icon" />
         {fetchBundle.isPending ? t("record.downloading") : t("record.download")}
       </Button>
       {fetchBundle.isSuccess ? (

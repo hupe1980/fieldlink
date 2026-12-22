@@ -1,0 +1,9 @@
+/* Tailwind's own palette, type scale, radii and shadows go before stack.css adds
+   the stack's: a utility can only name a token. */
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --font-*: initial;
+}

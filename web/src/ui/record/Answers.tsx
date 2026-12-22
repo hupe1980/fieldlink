@@ -1,11 +1,11 @@
 import type { JobRecord, Answer } from "../../api/contract";
 import { useT } from "../../i18n";
 import { formatDate } from "../../i18n/format";
-import { shapes, type Shape } from "../shapes";
+import { Status, type StatusKind } from "../Status";
 
-const SHAPE: Record<Answer["state"], Shape> = { yes: "yes", no: "no", open: "open" };
+const KIND: Record<Answer["state"], StatusKind> = { yes: "done", no: "critical", open: "neutral" };
 
-/** The three answers of the Akte, each as its question, a mark of shape, word and colour, and the service's sentence. */
+/** The three answers of the Akte, each as its question, its status, and the service's sentence. */
 export function Answers({ answers }: { answers: JobRecord["answers"] }) {
   const t = useT();
   const rows = [
@@ -17,13 +17,11 @@ export function Answers({ answers }: { answers: JobRecord["answers"] }) {
     <section className="card record-answers" aria-label={t("record.answers")}>
       <dl>
         {rows.map(([key, answer]) => {
-          const Icon = shapes[SHAPE[answer.state]];
           return (
             <div key={key} className="record-answer" data-state={answer.state}>
               <dt>{t(`record.${key}`)}</dt>
               <dd className="record-mark">
-                <Icon />
-                {t(`record.state.${answer.state}`)}
+                <Status kind={KIND[answer.state]}>{t(`record.state.${answer.state}`)}</Status>
               </dd>
               <dd className="record-sentence">
                 {answer.sentence}

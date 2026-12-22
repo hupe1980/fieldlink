@@ -16,9 +16,9 @@ by its content and cached for a year; everything else, the documents and
 `fieldlink.wasm` among them, is revalidated by its digest and costs a `304` when
 unchanged. react-aria's own strings are kept in German and English only.
 
-## Three entries
+## Four entries
 
-One build, three documents. The two light entries are opened on phones over
+One build, four documents. The three light entries are opened on phones over
 mobile networks: they use React, the generated client and plain elements
 (`src/lite`), and import neither the router nor the component library.
 
@@ -27,10 +27,11 @@ mobile networks: they use React, the generated client and plain elements
 | main | `index.html` | `/desk…`, `/f…`, `/dev…` | the coordinator's Desk (with Abnahme, Abrechnung, each job's record and the disputes of failed visits), the firm's workspace (with its statements and records), the development pages |
 | offer | `offer.html` | `/a/<key>` | the firm's offer page |
 | field | `einsatz.html` | `/einsatz…` | the Monteur's field app (`src/field`, „Einsatz" on screen): the day, a job, one capture per screen, „Geht nicht" |
+| household | `termin.html` | `/t/<key>` | the household's appointment page (`src/termin`): the day, the calendar entry, a wish for other days |
 
 `npm run budget` measures the gzipped script each entry loads before its first
 screen (the entry and its static imports) and fails above the budget: **120 kB**
-for the offer page, **150 kB** for the field app, **250 kB** for the main entry, whose
+for the offer page and the household page, **150 kB** for the field app, **250 kB** for the main entry, whose
 screens add their own chunks on demand. What is imported on demand
 is not counted: the English words, the offer's confirmations, the development
 line, and the field app's development helpers.
@@ -47,6 +48,32 @@ feel is held by the web vitals of the throttled profile (`e2e/perf.spec.ts`). Th
 offer page and the field app stay lean by design, so
 that a phone paints them quickly; the Desk and the firm's workspace use the
 shared components wherever they serve the reader better.
+
+## The stack's design
+
+The screens look and behave like the Open Utility Stack's other platforms. Its
+generated `stack.css` and `Icon.tsx` are copied whole into `src/ui/`; `just design`
+compares them with the stack's checkout beside fieldlink, and `npm run guards` holds
+the rest:
+
+- `src/ui/tokens.css` adds only what the stack has no token for (spacing, touch
+  sizes, a control border at 3:1, the accent tint, a scrim, the roles of type) and
+  redefines no stack token. No other style writes a raw colour, duration or font
+  size, a weight other than 400 and 600, or letter-spacing.
+- The Desk reads at the stack's ramp. The light entries mark `<html data-entry="lite">`
+  and read at the page sizes of `tokens.css`, as phones are read outdoors.
+- A status is its word, the stack's icon and its tint (`Status`, `Band`):
+  `critical`, `soon`, `done`, `info`, or grey text in an outline.
+- A reversible action happens at once and offers „Rückgängig" for ten seconds
+  (`src/ui/undo.tsx`); one without an inverse route holds its request until the
+  window closes or the page hides. Only what leaves the house, takes access away or
+  destroys the only copy of evidence asks first, and the question names what goes out.
+- ⌘K or Ctrl K opens the palette of areas and commands; `?` lists the keys and holds
+  the language and the scheme (system, light, dark). An `aria-label` always comes
+  from the catalogue.
+- `/dev/gallery` shows every component in every state (`?theme=light|dark`);
+  `e2e/gallery.spec.ts` reads it with axe in light, dark and more contrast, and every
+  screen of the end-to-end roads is read in those three too.
 
 A firm's office and a Monteur come in by a link whose key is in the address's
 fragment (`/f#flf_…`, `/einsatz#flm_…`). `src/api/link.ts` stores it, takes it out

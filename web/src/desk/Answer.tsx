@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import type { Schemas } from "../api/client";
 import { useT } from "../i18n";
 import { formatDate } from "../i18n/format";
-import { shapes } from "../ui/icons";
+import { Icon } from "../ui/Icon";
 
 type Props = {
   title: string;
@@ -14,8 +14,6 @@ type Props = {
 /** The answer to „Darf er?": yes or no, each reason as its sentence, and the earliest day where waiting cures it. */
 export function Answer({ title, eligibility, fallback }: Props) {
   const t = useT();
-  const Yes = shapes.yes;
-  const No = shapes.no;
   const id = useId();
   return (
     <section className="card answer" aria-labelledby={id}>
@@ -23,7 +21,7 @@ export function Answer({ title, eligibility, fallback }: Props) {
       {eligibility ? (
         <>
           <p className={`verdict ${eligibility.eligible ? "yes" : "no"}`}>
-            {eligibility.eligible ? <Yes /> : <No />}
+            {eligibility.eligible ? <Icon name="check" className="icon" /> : <Icon name="warn" className="icon" />}
             {t(eligibility.eligible ? "eligibility.yes" : "eligibility.no")}
           </p>
           {eligibility.reasons.length > 0 ? (

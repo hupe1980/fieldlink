@@ -7,6 +7,11 @@ export const common = {
     back: "Zurück",
     close: "Schließen",
   },
+  undo: {
+    action: "Rückgängig",
+    region: "Meldungen",
+    failed: "{sentence} Es ist wieder da.",
+  },
   error: {
     title: "Das hat nicht geklappt",
     offline: "fieldlink antwortet gerade nicht. Prüfe die Verbindung und versuch es noch einmal.",

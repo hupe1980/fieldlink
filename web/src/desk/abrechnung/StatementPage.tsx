@@ -12,7 +12,7 @@ import { save, fileName } from "../../ui/record/Download";
 import { announce, focusOn } from "../../ui/announce";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
-import { shapes } from "../../ui/icons";
+import { Icon } from "../../ui/Icon";
 import { Page } from "../../ui/Page";
 import { Sheet } from "../../ui/Sheet";
 import { EmptyState, ErrorState, problemText, Skeleton } from "../../ui/states";
@@ -128,7 +128,6 @@ export function StatementPage() {
   const statement = useQuery(statementQuery(id));
   const lines = useInfiniteQuery({ ...statementLinesQuery(id), enabled: statement.isSuccess });
   const [done, setDone] = useState<string>();
-  const Yes = shapes.yes;
   const all = useMemo(() => lines.data?.pages.flatMap((page) => page.items) ?? [], [lines.data]);
   const close = (key: "zeile" | "bezahlt" | "antwort") => void navigate({ search: (prev) => ({ ...prev, [key]: undefined }), replace: true });
   const say = (sentence: string) => {
@@ -191,7 +190,7 @@ export function StatementPage() {
       </p>
       {done ? (
         <p className="notice mb-4" id="statement-result" tabIndex={-1}>
-          <Yes />
+          <Icon name="check" className="icon" />
           <span>{done}</span>
         </p>
       ) : null}

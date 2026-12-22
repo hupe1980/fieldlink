@@ -1,7 +1,7 @@
 // How Einsatz says a job, an address and a day.
 import type { Schemas } from "../api/lite";
 import { formatWeekday } from "../i18n/format";
-import type { Shape } from "../ui/shapes";
+import type { StatusKind } from "../ui/Status";
 
 type Site = Pick<Schemas["FieldBuilding"], "street" | "house_number" | "addition" | "postcode" | "town" | "location_label">;
 
@@ -13,7 +13,7 @@ export const addressLine = (site: Site) => site.location_label || [streetLine(si
 /** The last four characters of a serial after „…": enough to tell the meters of a cellar apart. */
 export const serialTail = (serial: string) => (serial.length > 8 ? `${serial.slice(0, 4)}…${serial.slice(-4)}` : serial);
 
-export const JOB_SHAPE: Record<Schemas["FieldJob"]["state"], Shape> = { open: "open", started: "wait", done: "yes", failed: "no" };
+export const JOB_KIND: Record<Schemas["FieldJob"]["state"], StatusKind> = { open: "neutral", started: "info", done: "done", failed: "critical" };
 
 /** „Mi, 25.11." */
 export const shortDay = (day: string) => formatWeekday(day).slice(0, -4);

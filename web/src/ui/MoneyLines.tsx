@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import type { LineState, MoneyLine } from "../api/contract";
-import type { Shape } from "./shapes";
+import type { StatusKind } from "./Status";
 import { Status } from "./Status";
 
 /** What a line's state looks like: nothing yet, waiting, settled, or not paid. */
-export const LINE_SHAPE: Record<LineState, Shape> = { expected: "open", owed: "wait", sealed: "yes", paid: "yes", "not-paid": "no", refused: "mark" };
+export const LINE_KIND: Record<LineState, StatusKind> = { expected: "neutral", owed: "info", sealed: "done", paid: "done", "not-paid": "critical", refused: "critical" };
 
 type Props = { lines: readonly MoneyLine[]; empty: string; statementLink: (id: string) => ReactNode };
 
@@ -17,7 +17,7 @@ export function MoneyLines({ lines, empty, statementLink }: Props) {
         <li key={line.key}>
           <p className="m-0">{line.sentence}</p>
           <p className="row gap-2 m-0">
-            <Status kind={LINE_SHAPE[line.state]}>{line.state_label}</Status>
+            <Status kind={LINE_KIND[line.state]}>{line.state_label}</Status>
             {line.statement_id ? statementLink(line.statement_id) : null}
           </p>
         </li>

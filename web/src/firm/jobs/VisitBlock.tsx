@@ -34,7 +34,7 @@ export function VisitBlock({ job, visit }: { job: string; visit: Visit }) {
       ) : null}
       {visit.dispute?.state === "open" ? (
         <p>
-          <Status kind="mark">{t("firm.job.disputed")}</Status>
+          <Status kind="info">{t("firm.job.disputed")}</Status>
         </p>
       ) : visit.dispute?.resolved_at ? (
         <p className="soft">{t("firm.job.resolved", { date: formatDate(visit.dispute.resolved_at) })}</p>
